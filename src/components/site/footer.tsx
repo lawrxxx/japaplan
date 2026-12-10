@@ -4,30 +4,43 @@ import { Logo } from "./logo";
 
 const groups = [
   {
-    title: "Destinations",
+    title: "Explore countries",
     links: [
       { href: "/countries/canada", label: "Canada" },
       { href: "/countries/united-kingdom", label: "United Kingdom" },
       { href: "/countries/australia", label: "Australia" },
       { href: "/countries/new-zealand", label: "New Zealand" },
       { href: "/countries/germany", label: "Germany" },
+      { href: "/compare", label: "Compare countries" },
     ],
   },
   {
-    title: "Planning tools",
+    title: "Migration pathways",
     links: [
-      { href: "/eligibility", label: "Get my free report" },
-      { href: "/compare", label: "Compare countries" },
+      { href: "/pathways?goal=work", label: "Work visas" },
+      { href: "/pathways?goal=permanent-residence", label: "Permanent residence" },
+      { href: "/pathways?goal=study", label: "Study routes" },
+      { href: "/pathways?goal=healthcare", label: "Healthcare careers" },
+      { href: "/pathways?goal=no-job-offer", label: "Routes without a job offer" },
+      { href: "/pathways", label: "All 15 pathways" },
+    ],
+  },
+  {
+    title: "Guides & tools",
+    links: [
+      { href: "/guides", label: "Migration guides" },
+      { href: "/eligibility", label: "Free migration report" },
       { href: "/calculator", label: "Cost calculator" },
+      { href: "/documents", label: "Document tracker" },
       { href: "/roadmap", label: "Migration roadmap" },
       { href: "/pricing", label: "Pricing (₦0 / ₦3,000)" },
-      { href: "/settings", label: "Data & purchases" },
     ],
   },
   {
-    title: "About & legal",
+    title: "About & support",
     links: [
       { href: "/glossary", label: "Terms explained" },
+      { href: "/settings", label: "Restore a purchase" },
       { href: "/privacy", label: "Privacy policy" },
       { href: "/terms", label: "Terms of service" },
       { href: "/disclaimer", label: "Disclaimer" },
@@ -39,11 +52,11 @@ const groups = [
 export function SiteFooter() {
   return (
     <footer className="no-print border-t border-navy-800 bg-navy-950 text-white">
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.5fr_repeat(3,1fr)]">
-        <div className="space-y-4">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
+        <div className="space-y-4 md:col-span-2 lg:col-span-1">
           <Logo inverted />
           <p className="max-w-xs text-sm leading-relaxed text-white/80">
-            A calm, practical relocation companion for Canada, the UK, Australia, New Zealand and Germany.
+            A calm, practical relocation guide for Canada, the UK, Australia, New Zealand and Germany.
           </p>
           <p className="max-w-sm text-xs leading-relaxed text-white/55">
             JapaPlan provides planning information and preliminary assessments only. It does not submit visa applications, guarantee approval or provide regulated immigration advice. Always confirm requirements on official government websites.

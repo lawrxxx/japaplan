@@ -75,8 +75,24 @@ async function checkAllImagesLoaded(page) {
 
   await page.goto(B + '/countries/germany');
   const deText = await page.locator('main').innerText();
-  ok('Germany guide shows EU Blue Card, Skilled Worker and Opportunity Card',
-    deText.includes('EU Blue Card') && deText.includes('Opportunity Card') && !deText.includes('—'));
+  ok('Germany guide shows EU Blue Card, Skilled Worker, Opportunity Card and country guides',
+    deText.includes('EU Blue Card') && deText.includes('Opportunity Card') && deText.includes('Helpful reading for Germany') && !deText.includes('—'));
+
+  await page.goto(B + '/pathways?goal=no-job-offer');
+  await page.getByText('Options without a job offer first').waitFor({ timeout: 10000 });
+  const pwText = await page.locator('main').innerText();
+  ok('Pathways interest discovery filters routes without a job offer',
+    pwText.includes('Express Entry') && pwText.includes('Opportunity Card') && !pwText.includes('—'));
+
+  await page.goto(B + '/guides');
+  const guidesText = await page.locator('main').innerText();
+  ok('Editorial guides hub loads featured and secondary guides',
+    guidesText.includes('Visa routes you can explore without a job offer first') && guidesText.includes('Relocation costs in naira') && !guidesText.includes('—'));
+
+  await page.goto(B + '/guides/routes-without-a-job-offer');
+  const guideDetailText = await page.locator('main').innerText();
+  ok('Guide detail page connects to pathways and official sources',
+    guideDetailText.includes('Visa routes mentioned in this guide') && guideDetailText.includes('Official government references') && !guideDetailText.includes('—'));
 
   await page.goto(B + '/compare');
   await page.selectOption('#c0', 'new-zealand');
@@ -148,7 +164,7 @@ async function checkAllImagesLoaded(page) {
 
   // Verify Resend email button works
   await page.getByRole('button', { name: /Resend to my email/ }).click();
-  await page.getByText(/simulated|sent|fresh copy/i).waitFor({ timeout: 10000 });
+  await page.getByText(/Email delivery was simulated|A fresh copy has been sent/i).waitFor({ timeout: 10000 });
   ok('Resend to my email action responds cleanly', true);
 
   // 5) Cross-device access: open /report/[token] in a brand-new context with empty localStorage!

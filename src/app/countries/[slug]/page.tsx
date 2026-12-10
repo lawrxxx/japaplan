@@ -5,20 +5,25 @@ import type { Metadata } from "next";
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Briefcase,
+  Calculator,
   Check,
+  Clock,
   Compass,
   FileText,
   GraduationCap,
   HeartPulse,
   Languages,
   MapPin,
+  Scale,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { countries, getCountry } from "@/data/countries";
 import { pathwaysFor } from "@/data/pathways";
 import { COUNTRY_MEDIA } from "@/data/country-media";
+import { GUIDE_CATEGORY_LABEL, guidesForCountry } from "@/data/guides";
 import { Section } from "@/components/site/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +33,7 @@ import { OfficialSourceNote, SourceList } from "@/components/site/info-status";
 import { formatMoney, formatNaira } from "@/lib/utils";
 import { minimumOfficialNgn } from "@/lib/costs";
 import { RCIP_PATHWAY_SLUG } from "@/data/rcip";
+import type { CountrySlug } from "@/lib/types";
 
 export function generateStaticParams() {
   return countries.map((c) => ({ slug: c.slug }));
@@ -45,12 +51,85 @@ const CATEGORY_META = {
   healthcare: { label: "Healthcare", icon: HeartPulse },
 } as const;
 
+const COUNTRY_SPOTLIGHT: Record<
+  CountrySlug,
+  {
+    eyebrow: string;
+    accent: "location" | "eligibility" | "pathway" | "document";
+    title: string;
+    body: string;
+    primaryHref: string;
+    primaryLabel: string;
+    secondaryHref: string;
+    secondaryLabel: string;
+    toneClass: string;
+  }
+> = {
+  canada: {
+    eyebrow: "Community route",
+    accent: "location",
+    title: "Move to a smaller Canadian community (RCIP)",
+    body: "The Rural Community Immigration Program offers permanent residence to skilled workers who secure a job offer from an approved employer in a participating smaller town or city.",
+    primaryHref: `/countries/canada/${RCIP_PATHWAY_SLUG}`,
+    primaryLabel: "Explore communities & rules",
+    secondaryHref: `/eligibility?country=canada&pathway=${RCIP_PATHWAY_SLUG}`,
+    secondaryLabel: "Get my free report",
+    toneClass: "border-brand-200 bg-brand-50/70",
+  },
+  "united-kingdom": {
+    eyebrow: "Healthcare & sponsorship",
+    accent: "eligibility",
+    title: "Check sponsor licences and Health & Care fee savings",
+    body: "UK work visas require an employer on the Home Office Register of Licensed Sponsors. Eligible healthcare roles qualify for the Health and Care Worker route with lower fees and no Immigration Health Surcharge.",
+    primaryHref: "/countries/united-kingdom/uk-health-care-worker",
+    primaryLabel: "Explore Health & Care route",
+    secondaryHref: "/guides/common-migration-planning-mistakes",
+    secondaryLabel: "Avoid sponsorship pitfalls",
+    toneClass: "border-accent-200 bg-accent-50/55",
+  },
+  australia: {
+    eyebrow: "Skills assessment first",
+    accent: "document",
+    title: "Start with your occupation list and skills assessment",
+    body: "Before you can be invited under Australia's points-based skilled migration routes, you need a positive skills assessment from the official assessing body for your occupation and an approved English test.",
+    primaryHref: "/countries/australia/australia-skilled-independent-189",
+    primaryLabel: "Explore Subclass 189",
+    secondaryHref: "/guides/comparing-australia-and-new-zealand",
+    secondaryLabel: "Compare Australia vs NZ",
+    toneClass: "border-brand-200 bg-brand-50/55",
+  },
+  "new-zealand": {
+    eyebrow: "Accredited employers & Green List",
+    accent: "location",
+    title: "Verify employer accreditation and Green List roles early",
+    body: "New Zealand's work and residence pathways centre on full-time offers from Accredited Employers. Roles on Green List Tier 1 offer a direct path to residence once you hold an eligible offer.",
+    primaryHref: "/countries/new-zealand/nz-green-list",
+    primaryLabel: "Explore Green List route",
+    secondaryHref: "/guides/comparing-australia-and-new-zealand",
+    secondaryLabel: "Compare NZ vs Australia",
+    toneClass: "border-brand-200 bg-brand-50/70",
+  },
+  germany: {
+    eyebrow: "With or without a job offer",
+    accent: "pathway",
+    title: "Opportunity Card vs EU Blue Card in Germany",
+    body: "Already have a German contract? Look at the EU Blue Card or Skilled Worker Visa. Still looking for a job? The Opportunity Card (Chancenkarte) lets qualified applicants enter Germany for up to 1 year to search.",
+    primaryHref: "/guides/germany-opportunity-card-vs-eu-blue-card",
+    primaryLabel: "Compare both German routes",
+    secondaryHref: "/countries/germany/de-opportunity-card",
+    secondaryLabel: "Read Opportunity Card guide",
+    toneClass: "border-accent-200 bg-accent-50/55",
+  },
+};
+
 export default async function CountryPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const country = getCountry(slug);
   if (!country) notFound();
   const list = pathwaysFor(country.slug);
   const media = COUNTRY_MEDIA[country.slug];
+  const spotlight = COUNTRY_SPOTLIGHT[country.slug];
+  const relatedGuides = guidesForCountry(country.slug).slice(0, 3);
   const minCost = Math.min(...list.map((p) => minimumOfficialNgn(p)).filter((n) => n > 0));
   const maxCost = Math.max(...list.map((p) => minimumOfficialNgn(p)));
   const commonDocs = [...new Set(list.flatMap((p) => p.documents))].slice(0, 6);
@@ -154,29 +233,22 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
       {/* Main Guide Body + Sticky Sidebar */}
       <Section className="grid gap-10 lg:grid-cols-[1fr_320px]">
         <div className="space-y-10">
-          {country.slug === "canada" && (
-            <div className="rounded-2xl border border-brand-200 bg-brand-50/70 p-6">
-              <SectionEyebrow tone="brand" accent="location">Community route</SectionEyebrow>
-              <h2 className="font-display mt-2 text-2xl font-semibold text-navy-950">
-                Move to a smaller Canadian community (RCIP)
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-navy-800">
-                The Rural Community Immigration Program offers permanent residence to skilled workers who secure a job offer from an approved employer in a participating smaller town or city.
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2.5">
-                <Button asChild variant="brand">
-                  <Link href={`/countries/canada/${RCIP_PATHWAY_SLUG}`}>
-                    Explore communities &amp; rules <ArrowRight />
-                  </Link>
-                </Button>
-                <Button asChild variant="outline">
-                  <Link href={`/eligibility?country=canada&pathway=${RCIP_PATHWAY_SLUG}`}>
-                    Get my free report
-                  </Link>
-                </Button>
-              </div>
+          {/* Destination-Specific Editorial Spotlight */}
+          <div className={`rounded-2xl border p-6 ${spotlight.toneClass}`}>
+            <SectionEyebrow tone="brand" accent={spotlight.accent}>{spotlight.eyebrow}</SectionEyebrow>
+            <h2 className="font-display mt-2 text-2xl font-semibold text-navy-950">{spotlight.title}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-navy-800">{spotlight.body}</p>
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              <Button asChild variant="brand">
+                <Link href={spotlight.primaryHref}>
+                  {spotlight.primaryLabel} <ArrowRight />
+                </Link>
+              </Button>
+              <Button asChild variant="outline" className="bg-white">
+                <Link href={spotlight.secondaryHref}>{spotlight.secondaryLabel}</Link>
+              </Button>
             </div>
-          )}
+          </div>
 
           {/* Key things to know */}
           <div>
@@ -276,12 +348,19 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
                           </div>
                         </div>
 
-                        <Button asChild variant="outline" className="mt-4 w-full bg-white">
-                          <Link href={`/countries/${country.slug}/${p.slug}`}>
-                            {p.rules.assessment === "rcip" ? "Explore program & communities" : "Read full pathway guide"}{" "}
-                            <ArrowRight />
-                          </Link>
-                        </Button>
+                        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                          <Button asChild variant="outline" className="flex-1 bg-white">
+                            <Link href={`/countries/${country.slug}/${p.slug}`}>
+                              {p.rules.assessment === "rcip" ? "Program & communities" : "Full pathway guide"}{" "}
+                              <ArrowRight />
+                            </Link>
+                          </Button>
+                          <Button asChild variant="ghost" size="sm" className="shrink-0">
+                            <Link href={`/calculator?pathway=${p.slug}`}>
+                              <Calculator className="size-3.5" /> Costs
+                            </Link>
+                          </Button>
+                        </div>
                       </div>
                     </CardContent>
                   </Card>
@@ -290,18 +369,63 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
             </div>
           </div>
 
+          {/* Connected Planning Guides for this country */}
+          {relatedGuides.length > 0 && (
+            <div>
+              <SectionEyebrow tone="brand" accent="document">Planning guides</SectionEyebrow>
+              <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
+                <h2 className="font-display text-2xl font-semibold text-navy-950">
+                  Helpful reading for {country.name}
+                </h2>
+                <Link href="/guides" className="text-xs font-semibold text-brand-700 hover:underline">
+                  All planning guides →
+                </Link>
+              </div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                {relatedGuides.map((g) => (
+                  <Link
+                    key={g.slug}
+                    href={`/guides/${g.slug}`}
+                    className="group flex flex-col rounded-xl border bg-white p-4 transition-all hover:border-brand-600/40 hover:shadow-[var(--shadow-soft)]"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold uppercase tracking-wider text-accent-600">
+                        {GUIDE_CATEGORY_LABEL[g.category]}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-muted">
+                        <Clock className="size-3" /> {g.readingMinutes}m
+                      </span>
+                    </div>
+                    <p className="font-display mt-2 text-base font-semibold leading-snug text-navy-950 group-hover:text-brand-700">
+                      {g.title}
+                    </p>
+                    <p className="mt-1.5 flex-1 text-xs leading-relaxed text-muted">{g.summary}</p>
+                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-brand-700">
+                      Read guide <ArrowRight className="size-3" />
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Documents commonly requested in this country */}
           <div className="rounded-2xl border bg-surface p-6">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-9 place-items-center rounded-xl bg-white text-brand-700 shadow-[var(--shadow-soft)]">
-                <FileText className="size-4" />
-              </span>
-              <div>
-                <h2 className="font-display text-xl font-semibold text-navy-950">
-                  Documents commonly needed for {country.name}
-                </h2>
-                <p className="text-xs text-muted">Exact lists depend on the visa route you choose.</p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="grid size-9 place-items-center rounded-xl bg-white text-brand-700 shadow-[var(--shadow-soft)]">
+                  <FileText className="size-4" />
+                </span>
+                <div>
+                  <h2 className="font-display text-xl font-semibold text-navy-950">
+                    Documents commonly needed for {country.name}
+                  </h2>
+                  <p className="text-xs text-muted">Exact lists depend on the visa route you choose.</p>
+                </div>
               </div>
+              <Link href="/documents" className="text-xs font-semibold text-brand-700 hover:underline">
+                Open document tracker →
+              </Link>
             </div>
             <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
               {commonDocs.map((doc) => (
@@ -331,6 +455,41 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
               <ShieldCheck className="size-3.5 text-brand-100" /> Free starting report · Full plan ₦3,000 once
             </p>
           </div>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Planning tools</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1.5">
+              <Link
+                href={`/calculator?pathway=${list[0]?.slug ?? ""}`}
+                className="flex items-center justify-between rounded-lg px-2.5 py-2 text-sm text-navy-800 hover:bg-surface hover:text-brand-700"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Calculator className="size-3.5 text-brand-700" /> Estimate {country.name} costs
+                </span>
+                <ArrowRight className="size-3.5 text-muted" />
+              </Link>
+              <Link
+                href="/compare"
+                className="flex items-center justify-between rounded-lg px-2.5 py-2 text-sm text-navy-800 hover:bg-surface hover:text-brand-700"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Scale className="size-3.5 text-brand-700" /> Compare with another country
+                </span>
+                <ArrowRight className="size-3.5 text-muted" />
+              </Link>
+              <Link
+                href="/guides"
+                className="flex items-center justify-between rounded-lg px-2.5 py-2 text-sm text-navy-800 hover:bg-surface hover:text-brand-700"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <BookOpen className="size-3.5 text-brand-700" /> Browse planning guides
+                </span>
+                <ArrowRight className="size-3.5 text-muted" />
+              </Link>
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader>

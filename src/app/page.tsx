@@ -5,26 +5,40 @@ import {
   Briefcase,
   Check,
   ClipboardList,
+  Clock,
   Compass,
   FileCheck,
   FileText,
   GraduationCap,
   HeartPulse,
+  Home,
   Lock,
   ShieldCheck,
+  Sparkles,
+  Users,
   Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { countries } from "@/data/countries";
+import { countries, countryName } from "@/data/countries";
 import { pathways, pathwaysFor } from "@/data/pathways";
 import { products } from "@/data/products";
-import { HERO_MEDIA } from "@/data/country-media";
+import { COUNTRY_MEDIA, HERO_MEDIA } from "@/data/country-media";
+import { GUIDE_CATEGORY_LABEL, MIGRATION_GUIDES, MIGRATION_INTERESTS } from "@/data/guides";
 import { formatNaira } from "@/lib/utils";
 import { DestinationCard } from "@/components/site/destination-card";
 import { RouteArcGraphic, SectionEyebrow } from "@/components/site/brand-visuals";
+
+const INTEREST_ICON = {
+  work: Briefcase,
+  "permanent-residence": Home,
+  study: GraduationCap,
+  healthcare: HeartPulse,
+  "no-job-offer": Sparkles,
+  family: Users,
+} as const;
 
 const threeSteps = [
   {
@@ -67,7 +81,7 @@ const featuredPathwaySlugs = [
 const faqs = [
   {
     q: "What does JapaPlan actually do?",
-    a: "JapaPlan helps you figure out where to start when planning a move abroad. You answer a few simple questions and get a clear free report showing which countries and initial visa options may suit you, a general cost range in naira and what to do next.",
+    a: "JapaPlan helps you explore destination countries, understand official visa pathways and estimate realistic relocation costs in naira. You can browse guides freely or answer a few simple questions to get a personalised migration report.",
   },
   {
     q: "What is the difference between the Free Report and the Full Migration Report?",
@@ -107,6 +121,10 @@ export default function HomePage() {
   const nz = countries.find((c) => c.slug === "new-zealand")!;
   const germany = countries.find((c) => c.slug === "germany")!;
 
+  const leadGuide = MIGRATION_GUIDES[0];
+  const leadGuideMedia = COUNTRY_MEDIA[leadGuide.coverCountry];
+  const secondaryGuides = MIGRATION_GUIDES.slice(1, 4);
+
   return (
     <>
       {/* Editorial Hero */}
@@ -121,7 +139,7 @@ export default function HomePage() {
               Explore your options, understand the costs and find out what it takes to move to another country.
             </p>
             <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
-              Moving abroad can feel overwhelming. JapaPlan explains official visa pathways in plain English and shows realistic costs in naira before you spend money on tests or applications.
+              Browse destination guides, compare real visa routes by goal, or answer a few plain-English questions to get a personalised starting report in naira.
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -178,7 +196,7 @@ export default function HomePage() {
               {[
                 { label: "Countries", value: "5", sub: "CA, UK, AU, NZ, DE" },
                 { label: "Visa routes", value: `${pathways.length}`, sub: "Official sources" },
-                { label: "Free report", value: "₦0", sub: "Saved to email" },
+                { label: "Guides", value: `${MIGRATION_GUIDES.length}`, sub: "Plain English" },
               ].map((item) => (
                 <div key={item.label} className="rounded-xl border bg-white px-3.5 py-3 shadow-[var(--shadow-soft)]">
                   <p className="text-[11px] font-medium uppercase tracking-wider text-muted">{item.label}</p>
@@ -191,9 +209,190 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* How JapaPlan Works: Split Corridor Visual + Numbered Steps */}
+      {/* Interest-Based Discovery Hub (Inspired by japan-guide's "Find your interest") */}
+      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-16">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="max-w-2xl">
+            <SectionEyebrow tone="brand" accent="pathway">Explore by goal</SectionEyebrow>
+            <h2 className="font-display mt-2.5 text-3xl font-semibold tracking-tight text-navy-950">
+              Start with what you want to achieve.
+            </h2>
+            <p className="mt-2 text-sm text-muted">
+              Not sure which country fits yet? Pick your goal to jump straight to relevant visa routes and guides.
+            </p>
+          </div>
+          <Button asChild variant="outline">
+            <Link href="/pathways">Browse all {pathways.length} pathways</Link>
+          </Button>
+        </div>
+
+        <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {MIGRATION_INTERESTS.map((interest) => {
+            const Icon = INTEREST_ICON[interest.filterKey];
+            return (
+              <Link
+                key={interest.id}
+                href={interest.href}
+                className="group flex items-start gap-3.5 rounded-2xl border bg-white p-4 transition-all hover:border-brand-600/40 hover:shadow-[var(--shadow-card)] sm:p-5"
+              >
+                <span className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl bg-surface text-brand-700 transition-colors group-hover:bg-brand-50">
+                  <Icon className="size-4.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-navy-950 group-hover:text-brand-700 sm:text-[15px]">
+                      {interest.title}
+                    </h3>
+                    <ArrowRight className="size-3.5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700" />
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">{interest.description}</p>
+                  <p className="mt-2 font-mono text-[11px] text-accent-600">
+                    {interest.countries.slice(0, 3).map(countryName).join(" · ")}
+                    {interest.countries.length > 3 ? ` +${interest.countries.length - 3}` : ""}
+                  </p>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Five Destination Countries: Asymmetric Editorial Photo Grid */}
+      <section className="border-y bg-surface py-16 sm:py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="max-w-2xl">
+              <SectionEyebrow accent="location">Destinations</SectionEyebrow>
+              <h2 className="font-display mt-3 text-3xl font-semibold tracking-tight text-navy-950 sm:text-4xl">
+                Five country hubs, explained clearly.
+              </h2>
+              <p className="mt-2.5 text-sm leading-relaxed text-muted sm:text-[15px]">
+                Open any destination to explore its visa routes, language rules, official fees in naira, documents and practical planning guides.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline">
+                <Link href="/compare">Compare two countries</Link>
+              </Button>
+              <Button asChild variant="ghost">
+                <Link href="/countries">
+                  All guides <ArrowRight />
+                </Link>
+              </Button>
+            </div>
+          </div>
+
+          <div className="mt-9 grid gap-5 md:grid-cols-3">
+            <DestinationCard country={canada} pathways={pathwaysFor(canada.slug)} featured />
+            <DestinationCard country={uk} pathways={pathwaysFor(uk.slug)} />
+            <DestinationCard country={australia} pathways={pathwaysFor(australia.slug)} />
+            <DestinationCard country={nz} pathways={pathwaysFor(nz.slug)} />
+            <DestinationCard country={germany} pathways={pathwaysFor(germany.slug)} />
+          </div>
+        </div>
+      </section>
+
+      {/* Featured Editorial Migration Guides (Inspired by japan-guide Featured Stories) */}
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-        <div className="grid gap-10 lg:grid-cols-[0.95fr_1.05fr] lg:items-center">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="max-w-2xl">
+            <SectionEyebrow tone="brand" accent="document">Planning guides</SectionEyebrow>
+            <h2 className="font-display mt-3 text-3xl font-semibold tracking-tight text-navy-950 sm:text-4xl">
+              Practical reading before you apply.
+            </h2>
+            <p className="mt-2 text-sm text-muted sm:text-[15px]">
+              Clear explainers covering job-offer rules, naira budgets, common mistakes and country comparisons.
+            </p>
+          </div>
+          <Button asChild variant="outline">
+            <Link href="/guides">
+              All {MIGRATION_GUIDES.length} guides <ArrowRight />
+            </Link>
+          </Button>
+        </div>
+
+        <div className="mt-8 grid gap-6 lg:grid-cols-[1.15fr_1fr]">
+          {/* Lead Featured Story */}
+          <Link
+            href={`/guides/${leadGuide.slug}`}
+            className="group card-interactive flex flex-col overflow-hidden rounded-2xl border bg-white shadow-[var(--shadow-card)]"
+          >
+            <div className="relative aspect-[16/10] w-full overflow-hidden bg-navy-900">
+              <Image
+                src={leadGuideMedia.image}
+                alt={leadGuideMedia.alt}
+                fill
+                sizes="(max-width: 1024px) 100vw, 55vw"
+                className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-navy-950/75 via-navy-950/15 to-transparent" />
+              <span className="absolute left-4 top-4 rounded-md bg-navy-950/75 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+                {GUIDE_CATEGORY_LABEL[leadGuide.category]}
+              </span>
+            </div>
+            <div className="flex flex-1 flex-col p-6">
+              <div className="flex items-center gap-3 text-xs text-muted">
+                <span>{leadGuide.countries.map(countryName).join(" · ")}</span>
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="size-3" /> {leadGuide.readingMinutes} min read
+                </span>
+              </div>
+              <h3 className="font-display mt-2 text-2xl font-semibold leading-snug text-navy-950 group-hover:text-brand-700">
+                {leadGuide.title}
+              </h3>
+              <p className="mt-2.5 flex-1 text-sm leading-relaxed text-muted">{leadGuide.summary}</p>
+              <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700">
+                Read guide <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+              </span>
+            </div>
+          </Link>
+
+          {/* Compact Editorial Guide List */}
+          <div className="flex flex-col divide-y overflow-hidden rounded-2xl border bg-white shadow-[var(--shadow-card)]">
+            {secondaryGuides.map((g) => {
+              const gMedia = COUNTRY_MEDIA[g.coverCountry];
+              return (
+                <Link
+                  key={g.slug}
+                  href={`/guides/${g.slug}`}
+                  className="group flex flex-1 items-center gap-4 p-4 transition-colors hover:bg-surface/60 sm:p-5"
+                >
+                  <div className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-navy-900">
+                    <Image
+                      src={gMedia.image}
+                      alt={gMedia.alt}
+                      fill
+                      sizes="80px"
+                      className="object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <span className="font-semibold uppercase tracking-wider text-accent-600">
+                        {GUIDE_CATEGORY_LABEL[g.category]}
+                      </span>
+                      <span className="text-muted">· {g.readingMinutes} min</span>
+                    </div>
+                    <h3 className="font-display mt-1 text-base font-semibold leading-snug text-navy-950 group-hover:text-brand-700">
+                      {g.title}
+                    </h3>
+                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">{g.summary}</p>
+                  </div>
+                </Link>
+              );
+            })}
+            <div className="bg-surface/60 px-5 py-3.5">
+              <Link href="/calculator" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline">
+                Or open the free naira cost calculator directly <ArrowRight className="size-3.5" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* How JapaPlan Works: Split Corridor Visual + Numbered Steps */}
+      <section className="border-y bg-surface py-16 sm:py-20">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[0.95fr_1.05fr] lg:items-center">
           <div className="space-y-5">
             <SectionEyebrow tone="brand" accent="number" marker="01">How it works</SectionEyebrow>
             <h2 className="font-display text-3xl font-semibold tracking-tight text-navy-950 sm:text-4xl">
@@ -231,42 +430,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Five Destination Countries: Asymmetric Editorial Photo Grid */}
-      <section className="border-y bg-surface py-16 sm:py-20">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div className="max-w-2xl">
-              <SectionEyebrow accent="location">Destinations</SectionEyebrow>
-              <h2 className="font-display mt-3 text-3xl font-semibold tracking-tight text-navy-950 sm:text-4xl">
-                Five countries, explained clearly.
-              </h2>
-              <p className="mt-2.5 text-sm leading-relaxed text-muted sm:text-[15px]">
-                Explore real study, work and permanent residence options across Canada, the United Kingdom, Australia, New Zealand and Germany.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline">
-                <Link href="/compare">Compare two countries</Link>
-              </Button>
-              <Button asChild variant="ghost">
-                <Link href="/countries">
-                  All guides <ArrowRight />
-                </Link>
-              </Button>
-            </div>
-          </div>
-
-          {/* Row 1: Canada (2-col featured) + UK (1-col); Row 2: Australia + New Zealand + Germany */}
-          <div className="mt-9 grid gap-5 md:grid-cols-3">
-            <DestinationCard country={canada} pathways={pathwaysFor(canada.slug)} featured />
-            <DestinationCard country={uk} pathways={pathwaysFor(uk.slug)} />
-            <DestinationCard country={australia} pathways={pathwaysFor(australia.slug)} />
-            <DestinationCard country={nz} pathways={pathwaysFor(nz.slug)} />
-            <DestinationCard country={germany} pathways={pathwaysFor(germany.slug)} />
-          </div>
-        </div>
-      </section>
-
       {/* Popular Visa Options: Clean Editorial Index Rows */}
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -280,7 +443,7 @@ export default function HomePage() {
             </p>
           </div>
           <Button asChild variant="outline">
-            <Link href="/countries">View all {pathways.length} pathways</Link>
+            <Link href="/pathways">View all {pathways.length} pathways</Link>
           </Button>
         </div>
 
@@ -462,7 +625,7 @@ export default function HomePage() {
                 variant="outline"
                 className="border-white/25 bg-transparent text-white hover:bg-white/10"
               >
-                <Link href="/countries">Explore countries</Link>
+                <Link href="/guides">Read planning guides</Link>
               </Button>
             </div>
           </div>

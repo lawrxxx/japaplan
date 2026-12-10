@@ -1,13 +1,17 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { ChevronLeft, Scale } from "lucide-react";
-import { getCountry } from "@/data/countries";
-import { getPathway, pathways } from "@/data/pathways";
+import { ArrowRight, BookOpen, Calculator, CheckCircle2, ChevronLeft, FileCheck2, MapPin, Scale } from "lucide-react";
+import { countryName, getCountry } from "@/data/countries";
+import { getPathway, pathways, pathwaysFor } from "@/data/pathways";
+import { COUNTRY_MEDIA } from "@/data/country-media";
+import { GUIDE_CATEGORY_LABEL, guidesForPathway } from "@/data/guides";
 import { PageHeader, Section } from "@/components/site/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { OfficialSourceNote, SourceList } from "@/components/site/info-status";
 import { SelectPathwayButton } from "@/components/site/select-pathway-button";
+import { DestinationStamp, SectionEyebrow } from "@/components/site/brand-visuals";
 import { Disclaimer } from "@/components/site/disclaimer";
 import { formatDate, formatMoney, formatNaira } from "@/lib/utils";
 import { pathwayGuides } from "@/data/pathway-guides";
@@ -24,7 +28,12 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ pathway: string }> }): Promise<Metadata> {
   const { pathway } = await params;
   const p = getPathway(pathway);
-  if (p?.rules.assessment === "rcip") return { title: "Rural Community Immigration Program (Canada)", description: "Move to a smaller Canadian community: requirements, participating communities, costs in naira and a step-by-step plan." };
+  if (p?.rules.assessment === "rcip") {
+    return {
+      title: "Rural Community Immigration Program (Canada)",
+      description: "Move to a smaller Canadian community: requirements, participating communities, costs in naira and a step-by-step plan.",
+    };
+  }
   return { title: p?.name ?? "Pathway" };
 }
 
@@ -44,8 +53,10 @@ function Block({ n, id, title, children }: { n: number; id: string; title: strin
   return (
     <Card id={id} className="scroll-mt-24">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2.5">
-          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-semibold">{n}</span>
+        <CardTitle className="font-display flex items-center gap-2.5 text-xl">
+          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 font-mono text-xs font-semibold text-navy-900">
+            {n}
+          </span>
           {title}
         </CardTitle>
       </CardHeader>
@@ -71,9 +82,17 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
   const p = getPathway(pslug);
   if (!country || !p || p.country !== country.slug) notFound();
   if (p.rules.assessment === "rcip") return <RcipLanding pathway={p} />;
+
   const g = pathwayGuides[p.slug];
+  const media = COUNTRY_MEDIA[country.slug];
   const minFees = p.fees.reduce((sum, f) => sum + toNaira(officialFeeAmount(f, 1, p.defaultVisaYears || 1), f.currency, DEFAULT_RATES), 0);
   const funds = p.proofOfFunds;
+
+  // Connected exploration: other pathways in this country + similar category pathways elsewhere + related guides
+  const sameCountryOther = pathwaysFor(country.slug).filter((x) => x.slug !== p.slug);
+  const similarElsewhere = pathways.filter((x) => x.country !== country.slug && x.category === p.category).slice(0, 2);
+  const relatedPathways = [...sameCountryOther, ...similarElsewhere].slice(0, 4);
+  const relatedGuides = guidesForPathway(p.slug, country.slug);
 
   return (
     <>
@@ -83,14 +102,52 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
           <OfficialSourceNote />
         </div>
       </PageHeader>
+
+      {/* Connected Exploration Journey Bar */}
+      <div className="border-b bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-3 text-xs text-muted sm:px-6">
+          <Link href={`/countries/${country.slug}`} className="inline-flex items-center gap-1 font-medium text-navy-900 hover:text-brand-700">
+            <MapPin className="size-3 text-accent-600" /> {country.name} hub
+          </Link>
+          <span>/</span>
+          <span className="font-semibold text-navy-950">{p.shortName}</span>
+          <span className="hidden sm:inline">·</span>
+          <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
+            <Link href={`/eligibility?country=${p.country}&pathway=${p.slug}`} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline">
+              <CheckCircle2 className="size-3" /> Check eligibility
+            </Link>
+            <Link href={`/calculator?pathway=${p.slug}`} className="inline-flex items-center gap-1 font-medium text-navy-700 hover:text-brand-700">
+              <Calculator className="size-3" /> Estimate costs
+            </Link>
+            <Link href="/documents" className="inline-flex items-center gap-1 font-medium text-navy-700 hover:text-brand-700">
+              <FileCheck2 className="size-3" /> Track documents
+            </Link>
+          </div>
+        </div>
+      </div>
+
       <Section className="grid gap-8 lg:grid-cols-[1fr_320px]">
         <div className="space-y-6">
-          <Link href={`/countries/${country.slug}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-navy-950">
-            <ChevronLeft className="size-4" /> All {country.name} options
-          </Link>
+          {/* Compact Destination Context Strip */}
+          <div className="relative flex items-center justify-between gap-4 overflow-hidden rounded-2xl bg-navy-950 p-4 text-white">
+            <Image src={media.image} alt={media.alt} fill sizes="(max-width: 1024px) 100vw, 740px" className="object-cover opacity-35" />
+            <div className="absolute inset-0 bg-gradient-to-r from-navy-950/90 via-navy-950/70 to-navy-950/40" />
+            <div className="relative flex flex-wrap items-center gap-3">
+              <DestinationStamp code={country.code} coordinates={media.coordinates} />
+              <span className="text-xs text-white/85">{media.city}</span>
+            </div>
+            <Link
+              href={`/countries/${country.slug}`}
+              className="relative inline-flex shrink-0 items-center gap-1 text-xs font-medium text-white/90 hover:text-white"
+            >
+              <ChevronLeft className="size-3.5" /> All {country.name} routes
+            </Link>
+          </div>
 
           <Card className="border-navy-950">
-            <CardHeader><CardTitle>At a glance</CardTitle></CardHeader>
+            <CardHeader>
+              <CardTitle className="font-display text-xl">At a glance</CardTitle>
+            </CardHeader>
             <CardContent>
               <dl className="grid gap-4 text-sm sm:grid-cols-2">
                 <div>
@@ -98,7 +155,9 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
                   <dd className="font-medium text-navy-900">{g?.leadsTo ?? "Check official guidance."}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">Government fees (one adult{p.fees.some((f) => f.perYear) ? `, ${p.defaultVisaYears || 1}-year visa` : ""})</dt>
+                  <dt className="text-xs text-muted">
+                    Government fees (one adult{p.fees.some((f) => f.perYear) ? `, ${p.defaultVisaYears || 1}-year visa` : ""})
+                  </dt>
                   <dd className="font-medium text-navy-900">
                     about {formatNaira(minFees)}
                     <span className="block text-xs font-normal text-muted">
@@ -109,7 +168,14 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
                 <div>
                   <dt className="text-xs text-muted">Money you need to show</dt>
                   <dd className="font-medium text-navy-900">
-                    {funds ? <>{formatMoney(funds.amount, funds.currency)} <span className="font-normal text-muted">(approx. {formatNaira(toNaira(funds.amount, funds.currency, DEFAULT_RATES))})</span></> : "No fixed savings amount published. See money section below."}
+                    {funds ? (
+                      <>
+                        {formatMoney(funds.amount, funds.currency)}{" "}
+                        <span className="font-normal text-muted">(approx. {formatNaira(toNaira(funds.amount, funds.currency, DEFAULT_RATES))})</span>
+                      </>
+                    ) : (
+                      "No fixed savings amount published. See money section below."
+                    )}
                   </dd>
                 </div>
                 <div>
@@ -127,7 +193,9 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
                   <dt className="text-xs text-muted">On this page</dt>
                   <dd className="flex flex-wrap gap-x-3 gap-y-1">
                     {SECTIONS.map(([id, t]) => (
-                      <a key={id} href={`#${id}`} className="text-brand-700 hover:underline">{t}</a>
+                      <a key={id} href={`#${id}`} className="text-brand-700 hover:underline">
+                        {t}
+                      </a>
                     ))}
                   </dd>
                 </div>
@@ -181,7 +249,9 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
               <p className="mt-0.5 text-navy-800">{p.language}</p>
             </div>
             <p className="text-sm">
-              <Link href={`/eligibility?country=${p.country}`} className="font-medium text-brand-700 hover:underline">Check how your profile fits (free) →</Link>
+              <Link href={`/eligibility?country=${p.country}&pathway=${p.slug}`} className="font-medium text-brand-700 hover:underline">
+                Check how your profile fits (free) →
+              </Link>
             </p>
           </Block>
 
@@ -191,17 +261,25 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
               <div className="rounded-xl bg-surface p-3">
                 <p className="text-lg font-semibold">{formatMoney(funds.amount, funds.currency)}</p>
                 <p className="text-xs text-muted">{funds.basis}</p>
-                <p className="mt-1 text-xs text-muted">Approx. {formatNaira(toNaira(funds.amount, funds.currency, DEFAULT_RATES))} at our planning rate. This is money you show in your bank account to support yourself when you arrive, not a government fee you lose.</p>
-                <a href={funds.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs text-brand-700 hover:underline">Official source</a>
+                <p className="mt-1 text-xs text-muted">
+                  Approx. {formatNaira(toNaira(funds.amount, funds.currency, DEFAULT_RATES))} at our planning rate. This is money you show in your bank account to support yourself when you arrive, not a government fee you lose.
+                </p>
+                <a href={funds.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs text-brand-700 hover:underline">
+                  Official source
+                </a>
               </div>
             )}
-            <p className="text-xs text-muted">Not sure what <Term id="proof-of-funds">proof of funds</Term> means? Tap to read.</p>
+            <p className="text-xs text-muted">
+              Not sure what <Term id="proof-of-funds">proof of funds</Term> means? Tap to read.
+            </p>
           </Block>
 
           <Block n={5} id="documents" title="Documents to prepare">
             <List items={p.documents} />
             <p className="text-sm">
-              <Link href="/documents" className="font-medium text-brand-700 hover:underline">Track these in your document checklist →</Link>
+              <Link href="/documents" className="font-medium text-brand-700 hover:underline">
+                Track these in your document checklist →
+              </Link>
             </p>
           </Block>
 
@@ -209,7 +287,7 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
             <ol className="space-y-3">
               {p.steps.map((s, i) => (
                 <li key={s.title} className="flex gap-3">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-medium">{i + 1}</span>
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 font-mono text-xs font-medium">{i + 1}</span>
                   <div>
                     <p className="text-[15px] text-navy-900">{s.title}</p>
                     <p className="text-xs text-muted">{stagesFor(p).find((x) => x.id === s.stage)?.title}</p>
@@ -218,7 +296,9 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
               ))}
             </ol>
             <p className="text-sm">
-              <Link href="/roadmap" className="font-medium text-brand-700 hover:underline">See each step explained in your roadmap →</Link>
+              <Link href="/roadmap" className="font-medium text-brand-700 hover:underline">
+                See each step explained in your roadmap →
+              </Link>
             </p>
           </Block>
 
@@ -234,7 +314,9 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
                     </span>
                   </div>
                   {(f.per || f.note) && <p className="mt-1 text-xs text-muted">{[f.per, f.note].filter(Boolean).join(" · ")}</p>}
-                  <a href={f.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs text-brand-700 hover:underline">Official source</a>
+                  <a href={f.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs text-brand-700 hover:underline">
+                    Official source
+                  </a>
                 </div>
               ))}
             </div>
@@ -251,24 +333,88 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
             <SourceList sources={p.sources} />
           </Block>
 
+          {/* Related Pathways (No dead ends) */}
+          {relatedPathways.length > 0 && (
+            <div className="space-y-4 pt-2">
+              <SectionEyebrow tone="brand" accent="pathway">Keep exploring</SectionEyebrow>
+              <h2 className="font-display text-2xl font-semibold text-navy-950">Related migration pathways</h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {relatedPathways.map((rel) => (
+                  <Link
+                    key={rel.slug}
+                    href={`/countries/${rel.country}/${rel.slug}`}
+                    className="group rounded-xl border bg-white p-4 transition-all hover:border-brand-600/40 hover:shadow-[var(--shadow-soft)]"
+                  >
+                    <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent-600">
+                      {countryName(rel.country)}
+                    </p>
+                    <p className="font-display mt-1 text-base font-semibold text-navy-950 group-hover:text-brand-700">
+                      {rel.name}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-muted">{rel.summary}</p>
+                    <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-brand-700">
+                      Read pathway <ArrowRight className="size-3" />
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
           <Disclaimer />
         </div>
-        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+
+        <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
           <Card>
-            <CardHeader><CardTitle>What to do next</CardTitle></CardHeader>
+            <CardHeader>
+              <CardTitle className="font-display text-lg">What to do next</CardTitle>
+            </CardHeader>
             <CardContent className="flex flex-col gap-2">
               <SelectPathwayButton slug={p.slug} country={p.country} className="w-full" />
-              <Link href={`/eligibility?country=${p.country}`} className="rounded-xl border px-4 py-2.5 text-center text-sm font-medium hover:bg-surface">
+              <Link
+                href={`/eligibility?country=${p.country}&pathway=${p.slug}`}
+                className="rounded-xl border px-4 py-2.5 text-center text-sm font-medium hover:bg-surface"
+              >
                 Get my free report
               </Link>
-              <Link href={`/calculator?pathway=${p.slug}`} className="rounded-xl border px-4 py-2.5 text-center text-sm font-medium hover:bg-surface">
+              <Link
+                href={`/calculator?pathway=${p.slug}`}
+                className="rounded-xl border px-4 py-2.5 text-center text-sm font-medium hover:bg-surface"
+              >
                 Estimate my costs
               </Link>
-              <Link href="/compare" className="inline-flex items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-center text-sm font-medium hover:bg-surface">
+              <Link
+                href="/compare"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-center text-sm font-medium hover:bg-surface"
+              >
                 <Scale className="size-4" /> Compare with another country
               </Link>
             </CardContent>
           </Card>
+
+          {relatedGuides.length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <BookOpen className="size-4 text-brand-700" /> Helpful guides
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {relatedGuides.map((rg) => (
+                  <Link
+                    key={rg.slug}
+                    href={`/guides/${rg.slug}`}
+                    className="group block border-b pb-3 last:border-b-0 last:pb-0"
+                  >
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-accent-600">
+                      {GUIDE_CATEGORY_LABEL[rg.category]}
+                    </p>
+                    <p className="mt-0.5 text-sm font-medium text-navy-950 group-hover:text-brand-700">{rg.title}</p>
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
         </aside>
       </Section>
     </>

@@ -431,4 +431,20 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
     });
     expect(saved.token).toBe(token);
   });
+
+  it("wires all editorial guides and interest categories to real pathways and official government sources", async () => {
+    const { MIGRATION_GUIDES, MIGRATION_INTERESTS, guidesForCountry, guidesForPathway } = await import("@/data/guides");
+    expect(MIGRATION_GUIDES.length).toBeGreaterThanOrEqual(6);
+    expect(MIGRATION_INTERESTS.length).toBe(6);
+    for (const g of MIGRATION_GUIDES) {
+      expect(g.sources.length).toBeGreaterThanOrEqual(2);
+      for (const pw of g.relatedPathways) {
+        expect(getPathway(pw)).toBeDefined();
+      }
+    }
+    for (const c of countries) {
+      expect(guidesForCountry(c.slug).length).toBeGreaterThanOrEqual(2);
+    }
+    expect(guidesForPathway("de-opportunity-card", "germany").length).toBeGreaterThanOrEqual(2);
+  });
 });
