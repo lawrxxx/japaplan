@@ -1,17 +1,16 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowRight, Award, ExternalLink, ShieldCheck, Stethoscope } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import { PageHeader, Section } from "@/components/site/page-header";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Disclaimer } from "@/components/site/disclaimer";
-import { getRegulatedProfessionsDirectory } from "@/lib/qualifications";
+import { LicensingExplorer } from "./licensing-explorer";
 
 export const metadata: Metadata = {
   title: "Professional Recognition and Licensing Abroad",
   description:
-    "How medicine, dentistry, nursing, physiotherapy, pharmacy, lab science, radiography, engineering, teaching, accounting and law are recognised and licensed across Canada, the UK, Australia, New Zealand and Germany.",
+    "Search and filter official regulators, exams and registration rules for medicine, dentistry, nursing, physiotherapy, pharmacy, lab science, radiography, engineering, teaching, accounting and law across Canada, the UK, Australia, New Zealand and Germany.",
 };
 
 const FOUR_PILLARS = [
@@ -34,8 +33,6 @@ const FOUR_PILLARS = [
 ];
 
 export default function LicensingPage() {
-  const directory = getRegulatedProfessionsDirectory();
-
   return (
     <>
       <PageHeader
@@ -43,7 +40,7 @@ export default function LicensingPage() {
         eyebrowAccent="eligibility"
         eyebrowTone="brand"
         title="Professional licensing and qualification recognition abroad"
-        description="A foreign degree or an active Nigerian licence does not automatically give you permission to practise in Canada, the UK, Australia, New Zealand or Germany. Explore official regulators and steps by profession."
+        description="A foreign degree or an active Nigerian licence does not automatically give you permission to practise in Canada, the UK, Australia, New Zealand or Germany. Filter by profession, destination or exam name."
       >
         <div className="flex flex-wrap gap-3">
           <Button asChild variant="brand">
@@ -78,62 +75,9 @@ export default function LicensingPage() {
           </div>
         </div>
 
-        {/* Jump nav across 11 professions */}
-        <nav aria-label="Regulated professions" className="mb-8 flex flex-wrap gap-2">
-          {directory.map((entry) => (
-            <a
-              key={entry.field}
-              href={`#prof-${entry.field}`}
-              className="rounded-full border bg-white px-3.5 py-1.5 text-xs font-medium text-navy-800 transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-800"
-            >
-              {entry.label}
-            </a>
-          ))}
-        </nav>
-
-        <div className="space-y-6">
-          {directory.map((entry) => (
-            <Card key={entry.field} id={`prof-${entry.field}`} className="scroll-mt-24">
-              <CardHeader className="border-b bg-surface/40">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle className="font-display flex items-center gap-2 text-xl">
-                    {entry.field === "medicine" || entry.field === "nursing" || entry.field === "dentistry" ? (
-                      <Stethoscope className="size-5 text-brand-700" />
-                    ) : (
-                      <Award className="size-5 text-brand-700" />
-                    )}
-                    {entry.label}
-                  </CardTitle>
-                  <Badge variant="outline">5 destination countries</Badge>
-                </div>
-                <CardDescription>
-                  Official regulatory authorities, exams, language standards and registration notes across JapaPlan&apos;s five countries.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-5">
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {entry.regulators.map((reg) => (
-                    <div key={reg.country} className="flex flex-col justify-between rounded-xl border bg-surface/35 p-4 text-sm">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">{reg.countryName}</p>
-                        <p className="mt-1 font-semibold text-navy-950">{reg.body}</p>
-                        <p className="mt-2 text-xs leading-relaxed text-navy-800">{reg.note}</p>
-                      </div>
-                      <a
-                        href={reg.source.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"
-                      >
-                        <ExternalLink className="size-3" /> {reg.source.label}
-                      </a>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-surface" aria-busy="true" />}>
+          <LicensingExplorer />
+        </Suspense>
 
         <div className="mt-8">
           <Disclaimer />

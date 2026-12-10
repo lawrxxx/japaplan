@@ -213,22 +213,41 @@ export function EligibilityForm() {
 
     const c = params.get("country");
     const pw = params.get("pathway");
-    if (c && countries.some((x) => x.slug === c)) {
+    const profParam = params.get("profession");
+    const validProf =
+      profParam && PROFESSIONAL_FIELD_OPTIONS.some((opt) => opt.value === profParam && opt.value !== "none")
+        ? (profParam as ProfessionalBackground["field"])
+        : "";
+    if ((c && countries.some((x) => x.slug === c)) || pw || validProf) {
       update((s) => {
-        const list = s.profile.interestedCountries?.length ? s.profile.interestedCountries : [c as CountrySlug];
-        const nextCountries = list.includes(c as CountrySlug) ? list : [...list, c as CountrySlug];
+        const hasValidCountry = Boolean(c && countries.some((x) => x.slug === c));
+        const list = s.profile.interestedCountries?.length
+          ? s.profile.interestedCountries
+          : hasValidCountry
+            ? [c as CountrySlug]
+            : [];
+        const nextCountries =
+          hasValidCountry && !list.includes(c as CountrySlug) ? [...list, c as CountrySlug] : list;
         return {
           ...s,
           selectedPathway: pw || s.selectedPathway,
           profile: {
             ...s.profile,
-            preferredCountry: c as CountrySlug,
-            interestedCountries: nextCountries,
+            ...(hasValidCountry
+              ? { preferredCountry: c as CountrySlug, interestedCountries: nextCountries }
+              : {}),
+            ...(validProf
+              ? {
+                  professional: {
+                    hasRegistration: s.profile.professional?.hasRegistration ?? "",
+                    ...(s.profile.professional ?? {}),
+                    field: validProf,
+                  },
+                }
+              : {}),
           },
         };
       });
-    } else if (pw) {
-      update((s) => ({ ...s, selectedPathway: pw }));
     }
 
     if (savedStep > 0 && savedStep < STEPS.length) {
