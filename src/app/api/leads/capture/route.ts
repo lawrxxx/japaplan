@@ -2,6 +2,7 @@ import { z } from "zod";
 import { calculatorSchema, countrySlugSchema, emailSchema, profileSchema, whatsappSchema } from "@/lib/validation";
 import { buildFreeReport } from "@/lib/server/free-report-builder";
 import { sendFreeReportDeliveryEmail } from "@/lib/server/followups";
+import { createStatelessReportToken, REPORT_TOKEN_RE } from "@/lib/server/report-token";
 import { recordAnalyticsEvent, saveStoredReport, upsertLead } from "@/lib/server/store";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { badRequest, handleError, json, readJson } from "@/lib/server/http";
@@ -20,13 +21,14 @@ const captureBody = z.object({
   profile: profileSchema,
   pathwaySlug: z.string().max(80).optional().default(""),
   calculator: calculatorSchema.nullable().optional().default(null),
-  existingReportToken: z.string().regex(/^rpt_[a-f0-9]{16,64}$/).optional(),
+  existingReportToken: z.string().regex(REPORT_TOKEN_RE).optional(),
 });
 
 /**
  * Captures contact details and explicit optional marketing consent, generates the
- * 6-section Free Migration Report, saves a secure cross-device report link, and
- * emails the report link immediately.
+ * Free Migration Report, mints a tamper-proof stateless cross-device report token
+ * (so links work permanently on Vercel even without a database), and emails the
+ * report summary + link immediately.
  */
 export async function POST(req: Request) {
   if (!rateLimit(clientKey(req, "lead-capture"), 20)) {
@@ -67,15 +69,23 @@ export async function POST(req: Request) {
     });
 
     const freeReport = buildFreeReport({ firstName: lead.firstName, profile: enrichedProfile });
+    const resolvedPathway = data.pathwaySlug || freeReport.possibleOptions[0]?.pathwaySlug || "";
+    const statelessToken = createStatelessReportToken({
+      firstName: lead.firstName,
+      email: lead.email,
+      pathwaySlug: resolvedPathway,
+      createdAt: freeReport.generatedAt,
+      profile: enrichedProfile,
+    });
     const stored = await saveStoredReport({
       leadId: lead.id,
       email: lead.email,
       firstName: lead.firstName,
       profile: enrichedProfile,
-      pathwaySlug: data.pathwaySlug || freeReport.possibleOptions[0]?.pathwaySlug || "",
+      pathwaySlug: resolvedPathway,
       calculator: data.calculator as CalculatorState | null,
       freeReport,
-      existingToken: data.existingReportToken ?? lead.freeReportToken,
+      existingToken: statelessToken,
     });
 
     const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || new URL(req.url).origin;
@@ -103,7 +113,7 @@ export async function POST(req: Request) {
     let emailStatus = "failed";
     let emailError: string | undefined;
     try {
-      const emailRes = await sendFreeReportDeliveryEmail(updatedLead, origin);
+      const emailRes = await sendFreeReportDeliveryEmail(updatedLead, origin, { freeReport });
       emailStatus = emailRes?.status ?? "failed";
       emailError = emailRes?.error;
     } catch (err) {

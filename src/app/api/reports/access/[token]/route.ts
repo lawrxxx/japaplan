@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
-import { entitlementsFor } from "@/lib/server/entitlements";
+import { entitlementsFor, isValidReference } from "@/lib/server/entitlements";
+import { buildFreeReport } from "@/lib/server/free-report-builder";
 import { buildPremiumReport } from "@/lib/server/report-builder";
+import { isValidReportToken, verifyStatelessReportToken } from "@/lib/server/report-token";
 import {
   attachFullReportToToken,
   getLeadByEmail,
@@ -14,70 +16,97 @@ export const runtime = "nodejs";
 
 /**
  * Fetches a user's saved report by secure token so it works across devices and after closing the browser.
+ * Supports both store-backed tokens (`rpt_...`) and tamper-proof stateless signed tokens (`rpt_s_...`)
+ * so emailed links work permanently on Vercel even with zero database configured.
+ *
  * Free report is always returned. Full report is ONLY unlocked and returned when a Bachs payment
- * reference is verified server-side.
+ * reference is verified server-side (and, when supplied via `?ref=`, matches the report owner's email).
  */
-export async function GET(_req: Request, context: { params: Promise<{ token: string }> }) {
+export async function GET(req: Request, context: { params: Promise<{ token: string }> }) {
   const { token } = await context.params;
-  if (!token || !/^rpt_[a-f0-9]{16,64}$/.test(token)) {
+  if (!isValidReportToken(token)) {
     return json({ error: "Invalid report link." }, 400);
   }
   try {
     const stored = await getStoredReport(token);
-    if (!stored) {
+    const stateless = stored ? null : verifyStatelessReportToken(token);
+    if (!stored && !stateless) {
       return json({ error: "We could not find a saved report for this link." }, 404);
     }
 
-    await markFreeReportViewed(token).catch(() => {});
+    const firstName = stored?.firstName ?? stateless!.firstName;
+    const email = (stored?.email ?? stateless!.email).toLowerCase();
+    const profile = stored?.profile ?? stateless!.profile;
+    const pathwaySlug = stored?.pathwaySlug ?? stateless!.pathwaySlug;
+    const calculator = stored?.calculator ?? null;
+    const createdAt = stored?.createdAt ?? stateless!.createdAt;
+    const freeReport = stored?.freeReport ?? buildFreeReport({ firstName, profile });
 
-    // Check whether this report or its owner's email has a verified purchase reference.
-    const lead = await getLeadByEmail(stored.email).catch(() => null);
-    const candidateRef = stored.unlockedReference || lead?.purchaseReference || "";
+    if (stored) {
+      await markFreeReportViewed(token).catch(() => {});
+    }
+
+    // Check store-linked reference OR optional `?ref=chk_...` query param (always verified live with Bachs).
+    const url = new URL(req.url);
+    const queryRefRaw = (url.searchParams.get("ref") ?? "").trim();
+    const queryRef = isValidReference(queryRefRaw) ? queryRefRaw : "";
+
+    const lead = await getLeadByEmail(email).catch(() => null);
+    const storeRef = stored?.unlockedReference || lead?.purchaseReference || "";
+    const candidateRef = storeRef || queryRef;
+    const fromQueryOnly = !storeRef && Boolean(queryRef);
+
     let fullReport = null;
     let unlocked = false;
     let unlockedReference: string | null = null;
 
     if (candidateRef) {
       const { receipts, grants } = await entitlementsFor([candidateRef]);
-      if (grants.length > 0 && receipts[0]) {
+      const verifiedReceipt = receipts[0];
+      const emailMatches =
+        !fromQueryOnly ||
+        !verifiedReceipt?.email ||
+        verifiedReceipt.email.toLowerCase() === email;
+
+      if (grants.length > 0 && verifiedReceipt && emailMatches) {
         unlocked = true;
-        unlockedReference = receipts[0].reference;
+        unlockedReference = verifiedReceipt.reference;
         fullReport =
-          stored.fullReport ??
+          stored?.fullReport ??
           buildPremiumReport({
-            profile: stored.profile,
-            pathwaySlug: stored.pathwaySlug,
-            calculator: stored.calculator,
+            profile,
+            pathwaySlug,
+            calculator,
             grants,
             references: receipts.map((r) => r.reference),
           });
-        if (!stored.fullReport) {
-          await attachFullReportToToken(token, receipts[0].reference, fullReport).catch(() => {});
+        if (stored && !stored.fullReport) {
+          await attachFullReportToToken(token, verifiedReceipt.reference, fullReport).catch(() => {});
         }
         await recordAnalyticsEvent({
           name: "full_report_accessed",
-          leadId: stored.leadId,
-          email: stored.email,
-          reference: receipts[0].reference,
-          country: stored.profile.preferredCountry || stored.profile.interestedCountries?.[0] || "",
+          leadId: stored?.leadId ?? lead?.id,
+          email,
+          reference: verifiedReceipt.reference,
+          country: profile.preferredCountry || profile.interestedCountries?.[0] || "",
         }).catch(() => {});
       }
     }
 
     return NextResponse.json(
       {
-        token: stored.token,
-        firstName: stored.firstName,
-        email: stored.email,
-        profile: stored.profile,
-        pathwaySlug: stored.pathwaySlug,
-        freeReport: stored.freeReport,
+        token,
+        firstName,
+        email,
+        profile,
+        pathwaySlug,
+        freeReport,
         unlocked,
         unlockedReference,
         fullReport,
-        emailDeliveryStatus: stored.emailDeliveryStatus ?? lead?.emailDeliveryStatus ?? null,
-        emailDeliveryError: stored.emailDeliveryError ?? lead?.emailDeliveryError ?? null,
-        createdAt: stored.createdAt,
+        emailDeliveryStatus: stored?.emailDeliveryStatus ?? lead?.emailDeliveryStatus ?? null,
+        emailDeliveryError: stored?.emailDeliveryError ?? lead?.emailDeliveryError ?? null,
+        createdAt,
       },
       { headers: { "Cache-Control": "no-store" } },
     );

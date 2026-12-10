@@ -384,4 +384,38 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
     expect(verifyAdminSessionToken(cookie, 1000 + 13 * 3600)).toBe(false);
     expect(verifyAdminSessionToken(`${cookie}x`, 1005)).toBe(false);
   });
+
+  it("creates and verifies tamper-proof stateless report tokens without requiring a database", async () => {
+    const { createStatelessReportToken, isValidReportToken, verifyStatelessReportToken } = await import("@/lib/server/report-token");
+    const token = createStatelessReportToken({
+      firstName: "Adaeze",
+      email: "Adaeze@Example.com",
+      pathwaySlug: "de-opportunity-card",
+      createdAt: "2026-12-10T10:00:00.000Z",
+      profile: {
+        ...emptyProfile(),
+        age: 30,
+        education: "bachelors",
+        occupation: "technology",
+        experienceYears: 5,
+        interestedCountries: ["germany", "new-zealand"],
+        preferredCountry: "germany",
+        budgetNgn: 15000000,
+      },
+    });
+    expect(token.startsWith("rpt_s_")).toBe(true);
+    expect(isValidReportToken(token)).toBe(true);
+    expect(token.length).toBeLessThan(600);
+
+    const decoded = verifyStatelessReportToken(token);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.firstName).toBe("Adaeze");
+    expect(decoded?.email).toBe("adaeze@example.com");
+    expect(decoded?.profile.age).toBe(30);
+    expect(decoded?.profile.interestedCountries).toEqual(["germany", "new-zealand"]);
+
+    // Tampered token must be rejected
+    expect(verifyStatelessReportToken(`${token}x`)).toBeNull();
+    expect(verifyStatelessReportToken(token.replace("rpt_s_", "rpt_s_A"))).toBeNull();
+  });
 });

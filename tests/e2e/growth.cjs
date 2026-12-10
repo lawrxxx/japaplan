@@ -168,7 +168,7 @@ async function checkAllImagesLoaded(page) {
   await page.waitForURL('**/payment/callback**', { timeout: 15000 });
   await page.getByText('Payment confirmed').waitFor({ timeout: 15000 });
   await page.getByRole('button', { name: /Open my Full Migration Report/ }).click();
-  await page.waitForURL(`**/report/${reportToken}`, { timeout: 15000 });
+  await page.waitForURL(`**/report/${reportToken}**`, { timeout: 15000 });
   await page.getByText(/Full Migration Report · Unlocked/i).waitFor({ timeout: 10000 });
   const fullText = await page.locator('main').innerText();
   ok('Paid Full Report unlocked at /report/[token] with all 8 sections, Met vs Still Needed split, and zero em dashes',

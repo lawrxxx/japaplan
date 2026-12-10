@@ -5,6 +5,7 @@ import { buildPremiumReport } from "@/lib/server/report-builder";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { handleError, json, readJson } from "@/lib/server/http";
 import { attachFullReportToToken, recordAnalyticsEvent } from "@/lib/server/store";
+import { REPORT_TOKEN_RE } from "@/lib/server/report-token";
 import type { CalculatorState, MigrationProfile } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -14,7 +15,7 @@ const body = z.object({
   profile: profileSchema,
   pathwaySlug: z.string().max(80).optional().default(""),
   calculator: calculatorSchema.nullable().optional().default(null),
-  reportToken: z.string().regex(/^rpt_[a-f0-9]{16,64}$/).optional(),
+  reportToken: z.string().regex(REPORT_TOKEN_RE).optional(),
 });
 
 /**

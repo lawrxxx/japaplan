@@ -108,7 +108,10 @@ export function ReportTokenView({ token }: { token: string }) {
 
   useEffect(() => {
     let active = true;
-    fetch(`/api/reports/access/${encodeURIComponent(token)}`, { cache: "no-store" })
+    const qs = new URLSearchParams(window.location.search);
+    const refParam = qs.get("ref") || "";
+    const accessUrl = `/api/reports/access/${encodeURIComponent(token)}${refParam ? `?ref=${encodeURIComponent(refParam)}` : ""}`;
+    fetch(accessUrl, { cache: "no-store" })
       .then(async (res) => {
         const body = (await res.json()) as AccessResponse;
         if (!active) return;
@@ -155,10 +158,11 @@ export function ReportTokenView({ token }: { token: string }) {
     setResending(true);
     setResendFeedback("");
     try {
+      const refParam = new URLSearchParams(window.location.search).get("ref") || data.unlockedReference || undefined;
       const res = await fetch("/api/reports/resend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: data.token }),
+        body: JSON.stringify({ token: data.token, ref: refParam }),
       });
       const body = (await res.json()) as {
         ok?: boolean;

@@ -3,6 +3,7 @@ import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { isValidReportToken } from "./report-token";
 import type { CalculatorState, CountrySlug, MigrationProfile, ProductId } from "@/lib/types";
 import type { FreeReport, PremiumReport } from "@/lib/report-types";
 
@@ -314,7 +315,7 @@ export async function saveStoredReport(input: {
 }
 
 export async function getStoredReport(token: string): Promise<StoredReport | null> {
-  if (!token || !/^rpt_[a-f0-9]{16,64}$/.test(token)) return null;
+  if (!isValidReportToken(token)) return null;
   const store = await readStore();
   return store.reports[token] ?? null;
 }

@@ -4,6 +4,7 @@ import type { ProductId, PurchaseReceipt } from "@/lib/types";
 import { INDIVIDUAL_PRODUCTS, expandGrants, isProductId, priceFor, products } from "@/data/products";
 import { getCheckoutSession, parseDecimalToKobo, type BachsCheckoutSession } from "./bachs";
 import { isLegacyPaystackReference, verifyLegacyPaystackReference } from "./legacy-paystack";
+import { isValidReportToken } from "./report-token";
 
 export const APP_TAG = "japaplan";
 const BACHS_CHECKOUT_RE = /^chk_[A-Za-z0-9_-]{6,80}$/;
@@ -201,7 +202,7 @@ async function validateCheckoutSession(session: BachsCheckoutSession, depth = 0)
     email: buyerEmail,
     grants: products[productId].grants,
   };
-  const rawReportToken = typeof meta.report_token === "string" && /^rpt_[a-f0-9]{16,64}$/.test(meta.report_token) ? meta.report_token : undefined;
+  const rawReportToken = typeof meta.report_token === "string" && isValidReportToken(meta.report_token) ? meta.report_token : undefined;
   return { ok: true, receipt, snapshot: snapshotFrom(meta), reportToken: rawReportToken };
 }
 

@@ -137,60 +137,79 @@ function countryTip(countries: CountrySlug[]): { headline: string; tip: string; 
 export async function sendFreeReportDeliveryEmail(
   lead: LeadRecord,
   origin?: string,
-  opts?: { resendAttempt?: number },
+  opts?: { resendAttempt?: number; freeReport?: import("@/lib/report-types").FreeReport },
 ): Promise<EmailSendResult | null> {
   if (!lead.freeReportToken) return null;
   const base = siteOrigin(origin);
   const reportUrl = `${base}/report/${lead.freeReportToken}`;
   const name = lead.firstName || "there";
   const subject = "Your JapaPlan free migration report is ready";
+
+  const fr = opts?.freeReport;
+  const countriesText = fr?.countriesWorthExploring.map((c) => `${c.countryName} (${c.matchLabel})`).join(", ");
+  const optionsHighlights = fr?.possibleOptions.map((o) => `${o.countryName}: ${o.pathwayName} (${o.jobOfferNeeded})`) ?? [];
+  const costText = fr
+    ? `NGN ${fr.costRange.lowNgn.toLocaleString("en-NG")} to NGN ${fr.costRange.highNgn.toLocaleString("en-NG")}`
+    : "";
+
   const paragraphs = [
     `Hi ${name},`,
     "Your free JapaPlan migration report is ready to view. Keep this email so you can open your report again on any phone or computer at any time.",
-    "Your free report gives you a clear starting point: your profile summary, countries worth exploring, initial visa suggestions and a broad cost range in naira.",
-    "Whenever you are ready for the complete breakdown of requirements, itemised naira budget, document preparation checklist, step-by-step roadmap and downloadable PDF, you can unlock your Full Migration Report for a one-time payment of NGN 3,000 from inside your report link.",
+    ...(countriesText ? [`Countries worth exploring first: ${countriesText}.`] : []),
+    ...(costText ? [`General planning cost range: ${costText} (includes official fees and estimated living funds where applicable).`] : []),
+    "Whenever you are ready for the complete 5-country comparison, requirement-by-requirement eligibility breakdown, itemised naira budget, document checklist, dated migration roadmap and downloadable PDF, you can unlock your Full Migration Report for a one-time payment of NGN 3,000 from inside your report link.",
   ];
 
+  const highlights = fr
+    ? [
+        ...optionsHighlights,
+        ...(fr.nextSteps.slice(0, 2).map((s) => `Next step: ${s}`)),
+      ]
+    : [
+        "Your migration profile summary",
+        "Countries worth exploring across our 5 destinations",
+        "Initial visa pathway suggestions and broad cost range",
+        "Saved securely so you can return on any device",
+      ];
+
   const idempotencyKey = opts?.resendAttempt
-    ? `free-report-${lead.freeReportToken}-resend-${opts.resendAttempt}`
-    : `free-report-${lead.freeReportToken}-initial`;
+    ? `free-report-${lead.freeReportToken.slice(0, 48)}-resend-${opts.resendAttempt}`
+    : `free-report-${lead.freeReportToken.slice(0, 48)}-initial`;
 
   const res = await sendEmail({
     to: lead.email,
     subject,
     idempotencyKey,
-    text: [...paragraphs, `Open your saved report: ${reportUrl}`].join("\n\n"),
+    text: [...paragraphs, ...highlights.map((h) => `- ${h}`), `Open your saved report: ${reportUrl}`].join("\n\n"),
     html: renderBrandedEmailHtml({
       eyebrow: "JapaPlan · Free Migration Report",
       headline: "Your free migration report is ready",
       paragraphs,
-      highlights: [
-        "Your migration profile summary",
-        "Countries worth exploring across our 5 destinations",
-        "Initial visa pathway suggestions and broad cost range",
-        "Saved securely so you can return on any device",
-      ],
+      highlights,
       cta: { label: "Open my free report", url: reportUrl },
     }),
   });
 
-  await markFollowupSent(lead.id, "immediate", {
-    channel: "email",
-    step: opts?.resendAttempt ? `immediate-resend-${opts.resendAttempt}` : "immediate",
-    leadId: lead.id,
-    to: lead.email,
-    subject,
-    preview: `Free report link (${reportUrl})`,
-    status: res.status,
-    providerId: res.providerId,
-    error: res.error,
-  });
+  if (lead.id) {
+    await markFollowupSent(lead.id, "immediate", {
+      channel: "email",
+      step: opts?.resendAttempt ? `immediate-resend-${opts.resendAttempt}` : "immediate",
+      leadId: lead.id,
+      to: lead.email,
+      subject,
+      preview: `Free report link (${reportUrl})`,
+      status: res.status,
+      providerId: res.providerId,
+      error: res.error,
+    }).catch(() => {});
+  }
   return res;
 }
 
 /**
  * Transactional service email sent ONCE after a verified Bachs payment unlocks the Full Migration Report.
  * Deduplicated by checkout reference so verify + webhook never send duplicate emails.
+ * Includes `?ref=<reference>` on the link so cross-device verification works via Bachs even without a database.
  */
 export async function sendFullReportDeliveryEmail(input: {
   email?: string;
@@ -202,21 +221,22 @@ export async function sendFullReportDeliveryEmail(input: {
   const targetEmail = input.email?.trim().toLowerCase();
   if (!targetEmail) return null;
   const lead = await getLeadByEmail(targetEmail).catch(() => null);
-  if (lead?.followupsSent?.fullReportEmail) {
+  if (lead?.followupsSent?.fullReportEmail && !input.reference.includes("-resend-")) {
     // Already delivered for this buyer; prevent duplicate emails from verify + webhook.
     return null;
   }
 
   const base = siteOrigin(input.origin);
+  const cleanRef = input.reference.replace(/-resend-\d+$/, "");
   const reportUrl = input.reportToken
-    ? `${base}/report/${input.reportToken}`
+    ? `${base}/report/${input.reportToken}?ref=${encodeURIComponent(cleanRef)}`
     : `${base}/reports`;
   const name = input.firstName || lead?.firstName || "there";
   const subject = "Your JapaPlan Full Migration Report is unlocked";
   const paragraphs = [
     `Hi ${name},`,
     "Thank you for your payment. Your Full Migration Report has been verified and unlocked.",
-    `Payment reference: ${input.reference}. Keep this reference safe in case you ever want to restore access on another device.`,
+    `Payment reference: ${cleanRef}. Keep this reference safe in case you ever want to restore access on another device.`,
     "You can now view your complete 5-country comparison, requirement-by-requirement eligibility breakdown, itemised naira budget, document checklist, dated migration roadmap and downloadable PDF.",
   ];
 
@@ -247,11 +267,11 @@ export async function sendFullReportDeliveryEmail(input: {
       leadId: lead.id,
       to: targetEmail,
       subject,
-      preview: `Full Migration Report unlocked (${input.reference})`,
+      preview: `Full Migration Report unlocked (${cleanRef})`,
       status: res.status,
       providerId: res.providerId,
       error: res.error,
-    });
+    }).catch(() => {});
   }
   return res;
 }
