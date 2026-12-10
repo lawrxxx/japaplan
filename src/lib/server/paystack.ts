@@ -57,6 +57,8 @@ export async function initializeTransaction(input: {
   reference: string;
   callbackUrl: string;
   metadata: Record<string, unknown>;
+  /** Paystack channel values to offer at checkout, e.g. ["bank_transfer"]. */
+  channels?: string[];
 }) {
   return call<{ authorization_url: string; access_code: string; reference: string }>("/transaction/initialize", {
     method: "POST",
@@ -67,6 +69,7 @@ export async function initializeTransaction(input: {
       reference: input.reference,
       callback_url: input.callbackUrl,
       metadata: input.metadata,
+      ...(input.channels?.length ? { channels: input.channels } : {}),
     }),
   });
 }

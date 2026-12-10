@@ -7,6 +7,8 @@ import { APP_TAG, entitlementsFor, purchasesForEmail } from "@/lib/server/entitl
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { handleError, json, readJson } from "@/lib/server/http";
 import { randomId } from "@/lib/utils";
+import { PAYMENT_METHOD_IDS } from "@/data/payment-methods";
+import { enabledMethod } from "@/lib/server/payment-methods";
 
 export const runtime = "nodejs";
 
@@ -17,6 +19,8 @@ const body = z.object({
   ownedReferences: referenceList.optional().default([]),
   /** Buyer chose to pay full price even though this email has earlier purchases they haven't restored. */
   acceptFullPrice: z.boolean().optional().default(false),
+  /** The payment method the buyer picked. Must be enabled on this deployment. */
+  method: z.enum(PAYMENT_METHOD_IDS),
   snapshot: z.object({ profile: profileSchema, pathwaySlug: z.string().max(80) }).nullable().optional().default(null),
 });
 
@@ -26,6 +30,8 @@ export async function POST(req: Request) {
   if (!parsed.success || !isProductId(parsed.data.productId)) return json({ error: "Something was wrong with this request. Please refresh the page and try again." }, 400);
   const { email, clientId, ownedReferences, acceptFullPrice, snapshot } = parsed.data;
   const productId = parsed.data.productId as ProductId;
+  const method = enabledMethod(parsed.data.method);
+  if (!method) return json({ error: "That payment method isn't available right now. Please choose another one." }, 400);
 
   try {
     // 1. Purchases this browser can PROVE (it holds the references) — verified with Paystack.
@@ -80,7 +86,9 @@ export async function POST(req: Request) {
       amountKobo: finalNgn * 100,
       reference,
       callbackUrl: `${origin}/payment/callback`,
+      channels: [method.channel],
       metadata: {
+        payment_method: method.id,
         app: APP_TAG,
         product_id: productId,
         client_id: clientId,

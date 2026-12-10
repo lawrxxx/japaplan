@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import type { PaymentMethodId } from "@/data/payment-methods";
 import type { MigrationProfile, ProductId, PurchaseReceipt } from "./types";
 import type { PremiumReport } from "./report-types";
 import { getState, update } from "./storage/local-store";
@@ -104,7 +105,38 @@ export type CheckoutResult =
   | { kind: "needs-reference"; message: string; creditAvailable: boolean }
   | { kind: "error"; message: string };
 
-export async function startCheckout(productId: ProductId, email: string, opts: { acceptFullPrice?: boolean } = {}): Promise<CheckoutResult> {
+export interface AvailableMethod {
+  id: PaymentMethodId;
+  label: string;
+  hint: string;
+  needsApplePay: boolean;
+  mayBePending: boolean;
+}
+
+/** Payment methods the server says are enabled. Apple Pay is dropped where the browser can't use it. */
+export async function fetchPaymentMethods(): Promise<{ ok: true; configured: boolean; methods: AvailableMethod[] } | { ok: false; message: string }> {
+  try {
+    const res = await fetch("/api/payments/methods", { cache: "no-store" });
+    if (!res.ok) return { ok: false, message: "We couldn't load payment options. Check your connection and try again." };
+    const data = (await res.json()) as { configured: boolean; methods: AvailableMethod[] };
+    const w = window as unknown as { ApplePaySession?: { canMakePayments?: () => boolean } };
+    let applePay = false;
+    try {
+      applePay = !!w.ApplePaySession?.canMakePayments?.();
+    } catch {
+      applePay = false;
+    }
+    return { ok: true, configured: data.configured, methods: data.methods.filter((m) => !m.needsApplePay || applePay) };
+  } catch {
+    return { ok: false, message: "We couldn't load payment options. Check your connection and try again." };
+  }
+}
+
+export async function startCheckout(
+  productId: ProductId,
+  email: string,
+  opts: { acceptFullPrice?: boolean; method: PaymentMethodId },
+): Promise<CheckoutResult> {
   const s = getState();
   update((st) => ({ ...st, preferences: { ...st.preferences, email } }));
   // The plan answers travel with the payment so the report can be rebuilt on another device.
@@ -128,6 +160,7 @@ export async function startCheckout(productId: ProductId, email: string, opts: {
       clientId: s.clientId,
       ownedReferences: s.receipts.map((r) => r.reference).slice(0, 12),
       acceptFullPrice: !!opts.acceptFullPrice,
+      method: opts.method,
       snapshot,
     });
   } catch {
@@ -162,6 +195,14 @@ export type VerifyOutcome =
   | { status: "success"; receipt: PurchaseReceipt }
   | { status: "pending" | "failed" | "abandoned" | "invalid" | "not_found" | "mismatch" | "error"; message: string };
 
+/** Plain explanations for each Paystack status. Nothing unlocks unless the status is success. */
+const STATUS_TEXT: Partial<Record<VerifyOutcome["status"], string>> = {
+  pending: "Paystack hasn't confirmed this payment yet. Bank transfers and USSD can take a few minutes. Your report will unlock once it's confirmed.",
+  abandoned: "This payment wasn't completed — it may have been cancelled or the page was closed. If you sent a bank transfer or USSD payment, check again in a few minutes.",
+  failed: "The payment failed and your report was not unlocked. If money left your account, your bank will usually reverse it; contact us with the reference if it doesn't.",
+  mismatch: "This payment doesn't match the price of the report, so it can't unlock anything. Contact us with the reference.",
+};
+
 export async function verifyPayment(reference: string): Promise<VerifyOutcome> {
   try {
     const { data } = await post<{ status: VerifyOutcome["status"]; receipt?: PurchaseReceipt; message?: string; error?: string }>(
@@ -173,10 +214,12 @@ export async function verifyPayment(reference: string): Promise<VerifyOutcome> {
       await refreshEntitlements(true);
       return { status: "success", receipt: data.receipt };
     }
-    if (data.status === "failed" || data.status === "abandoned") {
+    // "abandoned" stays in the pending list: a bank transfer or USSD payment can still arrive later.
+    if (data.status === "failed") {
       update((s) => ({ ...s, pending: s.pending.filter((p) => p.reference !== reference) }));
     }
-    return { status: (data.status as Exclude<VerifyOutcome["status"], "success">) ?? "error", message: data.message ?? data.error ?? "Could not verify payment." };
+    const st = (data.status as Exclude<VerifyOutcome["status"], "success">) ?? "error";
+    return { status: st, message: STATUS_TEXT[st] ?? data.message ?? data.error ?? "Could not verify payment." };
   } catch {
     return { status: "error", message: "Network error while verifying. Your payment reference is saved — try again." };
   }

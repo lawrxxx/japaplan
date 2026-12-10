@@ -10,6 +10,7 @@ import { verifyPayment, generateReport, type VerifyOutcome } from "@/lib/payment
 import { products } from "@/data/products";
 import { formatNaira } from "@/lib/utils";
 import { CopyButton } from "@/components/site/copy-button";
+import { useAppState } from "@/lib/storage/local-store";
 
 /**
  * Paystack redirects here with ?reference=…  The redirect itself proves nothing:
@@ -23,6 +24,12 @@ export function CallbackView() {
   const [busy, setBusy] = useState(true);
   const [genMsg, setGenMsg] = useState("");
   const attempts = useRef(0);
+  // Remember which product this was, even after a failed attempt is cleared from the pending list.
+  const pendingProduct = useAppState((s) => s.pending.find((p) => p.reference === reference)?.productId);
+  const [productId, setProductId] = useState(pendingProduct);
+  useEffect(() => {
+    if (pendingProduct) setProductId(pendingProduct);
+  }, [pendingProduct]);
 
   const check = useCallback(async () => {
     if (!reference) {
@@ -36,7 +43,7 @@ export function CallbackView() {
     setResult(r);
     setBusy(false);
     // Bank transfers can take a moment to confirm — retry a few times automatically.
-    if (r.status === "pending" && attempts.current < 4) setTimeout(check, 4000);
+    if (r.status === "pending" && attempts.current < 6) setTimeout(check, 5000);
   }, [reference]);
 
   useEffect(() => {
@@ -121,14 +128,21 @@ export function CallbackView() {
             If you paid by bank transfer it can take a few minutes. Your reference is saved — you can check again from your dashboard.
           </p>
         )}
-        {(result?.status === "abandoned" || result?.status === "failed") && <p className="text-sm text-muted">You have not been charged for this attempt. You can try again any time.</p>}
+        {(result?.status === "abandoned" || result?.status === "failed") && (
+          <p className="text-sm text-muted">Your report has not been unlocked. You can try again with any payment method.</p>
+        )}
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-          {(pending || unreachable) && (
+          {(pending || unreachable || result?.status === "abandoned") && (
             <Button onClick={check} disabled={busy}>
               {busy && <Loader2 className="animate-spin" />} Check again
             </Button>
           )}
-          <Button asChild variant={pending || unreachable ? "outline" : "default"}>
+          {(result?.status === "abandoned" || result?.status === "failed") && productId && (
+            <Button asChild variant="outline">
+              <Link href={`/checkout?product=${productId}`}>Try again</Link>
+            </Button>
+          )}
+          <Button asChild variant={pending || unreachable ? "outline" : "ghost"}>
             <Link href="/plan">Back to my plan</Link>
           </Button>
         </div>

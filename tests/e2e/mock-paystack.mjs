@@ -3,6 +3,7 @@ import http from "node:http";
 const txs = new Map();
 const customers = new Map();
 let nextId = 1;
+let nextOutcome = "success"; // set by tests via /__next?outcome=success|fail|pending|cancel
 const send = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
 http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
@@ -11,14 +12,21 @@ http.createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/transaction/initialize") {
     const b = JSON.parse(body);
     if (!customers.has(b.email)) customers.set(b.email, nextId++);
-    txs.set(b.reference, { id: nextId++, status: "abandoned", reference: b.reference, amount: b.amount, currency: b.currency, paid_at: null, customer: { email: b.email, id: customers.get(b.email) }, metadata: b.metadata, callback: b.callback_url });
+    txs.set(b.reference, { id: nextId++, status: "abandoned", reference: b.reference, amount: b.amount, currency: b.currency, paid_at: null, customer: { email: b.email, id: customers.get(b.email) }, metadata: b.metadata, callback: b.callback_url, channels: b.channels });
     return send(res, 200, { status: true, message: "ok", data: { authorization_url: `http://localhost:${process.env.MOCK_PORT}/checkout/${b.reference}`, access_code: "x", reference: b.reference } });
   }
+  if (url.pathname === "/__next") { nextOutcome = url.searchParams.get("outcome") || "success"; return send(res, 200, { ok: true, nextOutcome }); }
+  const peek = url.pathname.match(/^\/__tx\/(.+)$/);
+  if (peek) return send(res, 200, txs.get(decodeURIComponent(peek[1])) ?? null);
+  const settle = url.pathname.match(/^\/__settle\/(.+)$/);
+  if (settle) { const tx = txs.get(decodeURIComponent(settle[1])); tx.status = "success"; tx.paid_at = new Date().toISOString(); return send(res, 200, { ok: true }); }
   const co = url.pathname.match(/^\/checkout\/(.+)$/);
   if (co) {
     const tx = txs.get(co[1]);
-    tx.status = url.searchParams.get("fail") ? "failed" : "success";
-    tx.paid_at = new Date().toISOString();
+    const outcome = url.searchParams.get("fail") ? "fail" : nextOutcome;
+    nextOutcome = "success";
+    tx.status = outcome === "fail" ? "failed" : outcome === "pending" ? "pending" : outcome === "cancel" ? "abandoned" : "success";
+    tx.paid_at = tx.status === "success" ? new Date().toISOString() : null;
     res.writeHead(302, { location: `${tx.callback}?trxref=${tx.reference}&reference=${tx.reference}` });
     return res.end();
   }

@@ -42,6 +42,7 @@ export function DashboardView() {
   const reports = useReports();
   const [checking, setChecking] = useState("");
   const [pendingMsg, setPendingMsg] = useState<Record<string, string>>({});
+  const [confirmed, setConfirmed] = useState("");
 
   const pathway = getPathway(s.selectedPathway);
   const tasks = useMemo(() => (pathway ? standardTasks(pathway) : []), [pathway]);
@@ -55,9 +56,61 @@ export function DashboardView() {
   const assessment = pathway && s.profile.updatedAt ? assessPathway(s.profile, pathway) : null;
   const currentStage = outstanding[0] ? STAGES.find((st) => st.id === outstanding[0].stage) : null;
 
+  const confirmedNote = confirmed ? (
+    <Card className="border-brand-200 bg-brand-50">
+      <CardContent className="flex flex-col gap-3 pt-5 text-sm text-brand-800 sm:flex-row sm:items-center sm:justify-between sm:pt-6" role="status">
+        <span>{confirmed}</span>
+        <Button asChild size="sm">
+          <Link href="/reports">Open my reports</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  ) : null;
+  const pendingCard = s.pending.length > 0 && (
+        <Card className="border-warn-200">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Clock className="size-4 text-warn-700" /> Payments awaiting confirmation
+            </CardTitle>
+            <CardDescription>Bank transfers and USSD can take a few minutes. Check the status here — nothing unlocks until Paystack confirms the payment. If you didn&apos;t finish paying, you can dismiss it.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {s.pending.map((p) => (
+              <div key={p.reference} className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium">{products[p.productId].name}</p>
+                  <p className="font-mono text-xs text-muted">{p.reference} · {formatDate(p.createdAt)}</p>
+                  {pendingMsg[p.reference] && <p className="mt-1 text-xs text-navy-700">{pendingMsg[p.reference]}</p>}
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    disabled={checking === p.reference}
+                    onClick={async () => {
+                      setChecking(p.reference);
+                      const r = await verifyPayment(p.reference);
+                      setChecking("");
+                      if (r.status === "success") setConfirmed(`Payment confirmed — ${products[r.receipt.productId].name} is unlocked.`);
+                      else setPendingMsg((m) => ({ ...m, [p.reference]: r.message }));
+                    }}
+                  >
+                    {checking === p.reference && <Loader2 className="animate-spin" />} Check status
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => dismissPending(p.reference)}>
+                    Dismiss
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      );
+
   if (!s.profile.updatedAt && !s.selectedPathway) {
     return (
       <div className="space-y-6">
+        {confirmedNote}
+        {pendingCard}
         <Card className="mx-auto max-w-xl text-center">
           <CardHeader>
             <CardTitle className="text-lg">Your dashboard is empty for now</CardTitle>
@@ -80,44 +133,8 @@ export function DashboardView() {
     <div className="space-y-6">
       <StorageNotice />
 
-      {s.pending.length > 0 && (
-        <Card className="border-warn-200">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Clock className="size-4 text-warn-700" /> Payments awaiting confirmation
-            </CardTitle>
-            <CardDescription>If you completed a payment, check its status. If you didn&apos;t, you can dismiss it — you were not charged.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {s.pending.map((p) => (
-              <div key={p.reference} className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm font-medium">{products[p.productId].name}</p>
-                  <p className="font-mono text-xs text-muted">{p.reference} · {formatDate(p.createdAt)}</p>
-                  {pendingMsg[p.reference] && <p className="mt-1 text-xs text-navy-700">{pendingMsg[p.reference]}</p>}
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    disabled={checking === p.reference}
-                    onClick={async () => {
-                      setChecking(p.reference);
-                      const r = await verifyPayment(p.reference);
-                      setChecking("");
-                      setPendingMsg((m) => ({ ...m, [p.reference]: r.status === "success" ? "Confirmed — unlocked." : r.message }));
-                    }}
-                  >
-                    {checking === p.reference && <Loader2 className="animate-spin" />} Check status
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => dismissPending(p.reference)}>
-                    Dismiss
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
+      {confirmedNote}
+        {pendingCard}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Profile" value={`${completeness}%`} pct={completeness} sub={completeness < 100 ? "Complete your profile for better results" : "Complete"} />

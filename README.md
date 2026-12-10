@@ -59,6 +59,12 @@ src/
     pdf.ts                  PDF export
 ```
 
+### Payment methods and checkout
+
+`/checkout?product=…` lists the payment methods this deployment offers (from `GET /api/payments/methods`), and **Make Payment** stays disabled until one is chosen. The server checks that the method is enabled and starts the Paystack transaction with `channels: [that channel]`, so Paystack Checkout opens on that method. Apple Pay is shown only where the browser supports it and only if you enable it (it also needs your domain registered with Paystack). Opay, PocketApp and Zap stay hidden until you set their channel value (see Environment variables). Payment-method logos aren't reproduced; generic icons and letter marks are used instead.
+
+Statuses: **success** unlocks after server verification. **Pending** (common for bank transfer and USSD) unlocks nothing, retries automatically on the confirmation page and stays on the dashboard with **Check status**. **Failed** offers **Try again**. **Abandoned/cancelled** stays checkable in case a transfer arrives late.
+
 ### Payment security model
 
 - The **browser never sends an amount**. `initialize` looks up the price in `src/data/products.ts`, subtracts credit only for purchases **verified with Paystack** that used the same email, and refuses (HTTP 409) if you already own the product.
@@ -132,6 +138,8 @@ Open http://localhost:3000. The free tools work without a Paystack key. Without 
 | `PAYSTACK_SECRET_KEY` | For payments | `sk_test_…` or `sk_live_…`. Server-side only. Never prefix with `NEXT_PUBLIC_`. |
 | `NEXT_PUBLIC_SITE_URL` | Recommended in production | Used for the Paystack callback URL, e.g. `https://japaplan.example`. |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | Optional | Shown on `/contact`. |
+| `PAYSTACK_PAYMENT_METHODS` | Optional | Comma-separated methods to offer at checkout. Default `card,bank_transfer,bank,ussd`. Possible ids: `card`, `bank_transfer`, `opay`, `bank`, `ussd`, `pocketapp`, `apple_pay`, `zap`. List only what is switched on for your Paystack business. |
+| `PAYSTACK_CHANNEL_OPAY`, `PAYSTACK_CHANNEL_POCKETAPP`, `PAYSTACK_CHANNEL_ZAP` | Optional | The Paystack `channels` value for these methods. No value is built in, because we didn't guess one: get the exact value from Paystack's docs or support. A method without a value is never shown, even if listed above. |
 | `PAYSTACK_API_BASE` | Tests only | Points the server at the local Paystack mock. Ignored in production builds unless `JAPAPLAN_E2E=1`. |
 
 ## Testing
@@ -180,6 +188,12 @@ node tests/e2e/journey.cjs
 node tests/e2e/premium.cjs
 ```
 
+```bash
+node tests/e2e/checkout.cjs
+```
+
+`checkout.cjs` runs on mobile and desktop. It checks that only enabled methods are listed, Make Payment stays disabled until one is chosen, and Paystack is asked for the chosen channel only. It covers pending USSD (nothing unlocks until confirmed, then it unlocks from the dashboard), failed card, cancelled bank transfer, a successful bank payment, and that an owned product can't be paid for again. It also checks that a disabled method or a browser-supplied amount is refused, and that the webhook rejects bad signatures and re-verifies. It waits a minute in the middle because checkout starts are rate-limited.
+
 `journey.cjs` walks the free flow on an iPhone viewport: eligibility in 4 steps, result, choose pathway, plan, paywall, calculator, roadmap, documents, dashboard, and reload persistence. `premium.cjs` buys a ₦1,000 report, checks the bundle is discounted to ₦2,000, buys it, generates the report, downloads the PDF, checks duplicate prevention, rejects a forged local receipt, checks that an email lookup only shows masked hints, restores purchases and plan answers on a fresh browser with the payment reference, and checks that re-buying with a known email is refused without leaking receipts.
 
 ### Manual test with Paystack test mode
@@ -194,7 +208,8 @@ node tests/e2e/premium.cjs
 1. Push the repository to GitHub and import it in Vercel (framework: Next.js; defaults are fine).
 2. Add `PAYSTACK_SECRET_KEY` (live key for production, test key for preview deployments) and `NEXT_PUBLIC_SITE_URL`.
 3. Deploy. API routes run as Node.js serverless functions.
-4. In the Paystack dashboard you don't need a webhook for this flow, because verification happens on callback and on every visit. You can add one later if you introduce a database.
+4. Optional: in the Paystack dashboard set the webhook URL to `https://<your-domain>/api/payments/webhook`. It checks the `x-paystack-signature` HMAC-SHA512 signature, then re-verifies `charge.success` references with the Paystack API (idempotent, safe to receive repeatedly). With no database it only pre-verifies; access is always granted when the buyer's browser presents a verified reference, so the app works without it.
+5. Set `PAYSTACK_PAYMENT_METHODS` to match the channels switched on in your Paystack dashboard.
 
 ## Known limitations
 
