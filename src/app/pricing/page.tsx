@@ -182,7 +182,7 @@ export default function PricingPage() {
         <div className="grid gap-4 rounded-2xl border bg-surface p-6 text-sm text-navy-800 md:grid-cols-3">
           <div>
             <p className="font-medium">Verified, secure payments</p>
-            <p className="mt-1 text-muted">Paystack processes your payment. We confirm every transaction with Paystack on our server before unlocking anything.</p>
+            <p className="mt-1 text-muted">Bachs processes your payment, by bank transfer or card. You pay its processing fee, shown with the total before you pay. We confirm every payment with Bachs on our server before unlocking anything.</p>
           </div>
           <div>
             <p className="font-medium">Never charged twice</p>
@@ -190,7 +190,7 @@ export default function PricingPage() {
           </div>
           <div>
             <p className="font-medium">Restore on any device</p>
-            <p className="mt-1 text-muted">Enter the payment reference from your Paystack receipt on the <Link href="/settings" className="text-brand-700 hover:underline">Data &amp; purchases</Link> page.</p>
+            <p className="mt-1 text-muted">Enter the payment ID from your confirmation page on the <Link href="/settings" className="text-brand-700 hover:underline">Data &amp; purchases</Link> page.</p>
           </div>
         </div>
       </Section>

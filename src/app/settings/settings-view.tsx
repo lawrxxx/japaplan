@@ -35,7 +35,7 @@ export function SettingsView() {
       const text = await file.text();
       await repo.importAll(JSON.parse(text));
       await refreshEntitlements(true);
-      setMsg({ kind: "success", text: "Backup restored. Purchases are being re-verified with Paystack." });
+      setMsg({ kind: "success", text: "Backup restored. Purchases are being re-verified with our payment provider." });
     } catch (e) {
       setMsg({ kind: "danger", text: e instanceof Error ? e.message : "Could not read this file." });
     }
@@ -53,7 +53,7 @@ export function SettingsView() {
         <CardHeader>
           <CardTitle>Restore purchases</CardTitle>
           <CardDescription>
-            Paid on another phone or computer, or cleared your browser? Enter your payment reference to unlock your reports here. If you have no saved answers on this device, we&apos;ll also bring back the answers you gave when you paid.
+            Paid on another phone or computer, or cleared your browser? Enter your payment ID to unlock your reports here. If you have no saved answers on this device, we&apos;ll also bring back the answers you gave when you paid.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -96,7 +96,7 @@ export function SettingsView() {
               <DialogContent>
                 <DialogTitle>Reset all data on this device?</DialogTitle>
                 <DialogDescription>
-                  This deletes your profile, progress, saved calculations, reports and saved payment references from this browser. You can still restore paid purchases later with the payment reference from your Paystack receipt email.
+                  This deletes your profile, progress, saved calculations, reports and saved payment references from this browser. You can still restore paid purchases later with the payment ID from your confirmation page — save it before you delete.
                 </DialogDescription>
                 <div className="mt-6 flex justify-end gap-2">
                   <DialogClose asChild>

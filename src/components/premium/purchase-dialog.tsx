@@ -54,8 +54,8 @@ export function PurchaseButton({
           <p className="mt-2 text-xs text-muted">Includes credit for reports you already own on this device. Use the same email you paid with before.</p>
         )}
         <ol className="mt-4 space-y-1 text-xs text-muted">
-          <li>1. Choose how to pay (card, bank transfer, USSD and other options available on Paystack).</li>
-          <li>2. We confirm the payment with Paystack before unlocking anything.</li>
+          <li>1. Choose bank transfer or card. You see the price, the processing fee and the total before you pay.</li>
+          <li>2. We confirm the payment with our payment provider, Bachs, before unlocking anything.</li>
           <li>3. Your report opens straight away and is saved on this device. You can download it as a PDF.</li>
         </ol>
         <Button asChild className="mt-5 w-full" size="lg" variant="brand">
@@ -64,7 +64,7 @@ export function PurchaseButton({
           </Link>
         </Button>
         <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted">
-          <ShieldCheck className="size-3.5" /> Payments are processed securely by Paystack. We never see your card details.
+          <ShieldCheck className="size-3.5" /> Payments are processed securely by Bachs. We never see your card details.
         </p>
       </DialogContent>
     </Dialog>

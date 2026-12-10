@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import type { PaymentMethodId } from "@/data/payment-methods";
+import type { FeeRule, PaymentMethodId } from "@/data/payment-methods";
 import type { MigrationProfile, PendingPayment, ProductId, PurchaseReceipt } from "./types";
 import type { PremiumReport } from "./report-types";
 import { getState, update } from "./storage/local-store";
@@ -9,7 +9,7 @@ import { repo } from "./storage/repository";
 
 /**
  * Entitlements are held in memory only and always come from the server, which
- * re-verifies every stored reference with Paystack. A local "premium" flag is never trusted.
+ * re-verifies every stored payment ID with the payment provider (Bachs). A local "premium" flag is never trusted.
  */
 
 type EntStatus = "idle" | "loading" | "ready" | "error";
@@ -100,34 +100,41 @@ export function useEntitlements() {
 
 export type CheckoutResult =
   | { kind: "redirect" }
-  /** In-app bank transfer: show the one-time account Paystack returned. */
-  | { kind: "transfer"; pending: PendingPayment }
-  /** In-app USSD: show the code Paystack returned. */
-  | { kind: "ussd"; pending: PendingPayment }
   | { kind: "already-owned"; message: string }
-  /** This email has purchases this browser hasn't restored. creditAvailable: they could get bundle credit. */
-  | { kind: "needs-reference"; message: string; creditAvailable: boolean }
+  | { kind: "total-changed"; message: string; priceNgn: number; feeNgn: number }
   | { kind: "error"; message: string; code?: string; retryable?: boolean };
 
 export interface AvailableMethod {
   id: PaymentMethodId;
   label: string;
   hint: string;
+  fee: FeeRule;
   mayBePending: boolean;
 }
 
-export type MethodsReason = "missing" | "public_key" | "invalid_format" | "rejected" | "no_methods" | null;
+export type MethodsReason =
+  | "missing"
+  | "not_secret_key"
+  | "invalid_format"
+  | "base_url_invalid"
+  | "environment_mismatch"
+  | "sandbox_in_production"
+  | "rejected"
+  | "forbidden"
+  | "account_not_activated"
+  | "no_methods"
+  | "unreachable"
+  | null;
 
 export interface MethodsInfo {
   configured: boolean;
   /** Why checkout is off, when it is. Never contains a secret. */
   reason?: MethodsReason;
-  mode?: "test" | "live" | null;
+  mode?: "live" | "sandbox" | null;
   methods: AvailableMethod[];
-  inApp: { transfer: boolean; ussdBanks: { name: string; type: string }[] };
 }
 
-/** Payment methods the server says are enabled, in display order. */
+/** Payment methods the Bachs account has enabled, in display order. */
 export async function fetchPaymentMethods(): Promise<({ ok: true } & MethodsInfo) | { ok: false; message: string }> {
   try {
     const res = await fetch("/api/payments/methods", { cache: "no-store" });
@@ -138,66 +145,59 @@ export async function fetchPaymentMethods(): Promise<({ ok: true } & MethodsInfo
       };
     }
     const data = (await res.json()) as MethodsInfo;
-    return {
-      ok: true,
-      configured: data.configured,
-      reason: data.reason ?? null,
-      mode: data.mode ?? null,
-      methods: data.methods ?? [],
-      inApp: data.inApp ?? { transfer: false, ussdBanks: [] },
-    };
+    return { ok: true, configured: data.configured, reason: data.reason ?? null, mode: data.mode ?? null, methods: data.methods ?? [] };
   } catch {
     return { ok: false, message: "We couldn't load payment options. Check your connection and try again." };
   }
 }
 
 interface CheckoutResponse {
-  mode?: "transfer" | "ussd" | "redirect";
-  reference?: string;
-  authorizationUrl?: string;
-  amountNgn?: number;
-  accountNumber?: string;
-  accountName?: string;
-  bankName?: string;
-  expiresAt?: string;
-  displayText?: string;
-  ussdCode?: string;
+  checkoutId?: string;
+  checkoutUrl?: string;
+  expiresAt?: string | null;
+  priceNgn?: number;
+  feeNgn?: number;
   receipts?: PurchaseReceipt[];
   alreadyOwned?: boolean;
-  needsReference?: boolean;
-  creditAvailable?: boolean;
   message?: string;
   error?: string;
   code?: string;
   retryable?: boolean;
 }
 
+/** An unfinished checkout for this product and method that can still be paid, if there is one. */
+export function resumablePayment(productId: ProductId, method: string): PendingPayment | undefined {
+  return getState().pending.find(
+    (p) => p.productId === productId && p.method === method && !!p.checkoutUrl && !!p.expiresAt && Date.parse(p.expiresAt) - Date.now() > 2 * 60_000,
+  );
+}
+
 /**
- * Start paying for a product. Bank transfer and USSD go through `/api/payments/charge` (details shown
- * in JapaPlan, with a hosted-page fallback); other methods open Paystack's hosted checkout.
- * The server sets the price — the browser never sends an amount.
+ * Start paying for a product: the server creates a Bachs hosted checkout and we send the buyer there.
+ * The server sets the price — the browser only sends the total it showed, so a stale page is caught.
+ * An unfinished checkout for the same product and method is reopened instead of creating a second one.
  */
-export async function startCheckout(
-  productId: ProductId,
-  email: string,
-  opts: { acceptFullPrice?: boolean; method: PaymentMethodId; inApp?: boolean; ussdType?: string },
-): Promise<CheckoutResult> {
+export async function startCheckout(productId: ProductId, email: string, opts: { method: PaymentMethodId; expectedTotalNgn: number }): Promise<CheckoutResult> {
   const s = getState();
   update((st) => ({ ...st, preferences: { ...st.preferences, email } }));
+  const resume = resumablePayment(productId, opts.method);
+  if (resume?.checkoutUrl && resume.email === email && (resume.amountNgn ?? 0) + (resume.feeNgn ?? 0) === opts.expectedTotalNgn) {
+    window.location.assign(resume.checkoutUrl);
+    return { kind: "redirect" };
+  }
   // The plan answers travel with the payment so the report can be rebuilt on another device.
   const snapshot = s.profile.updatedAt
     ? { profile: { ...s.profile, fullName: "", occupationTitle: s.profile.occupationTitle ?? "" }, pathwaySlug: s.selectedPathway }
     : null;
   let res: Awaited<ReturnType<typeof post<CheckoutResponse>>>;
   try {
-    res = await post(opts.inApp ? "/api/payments/charge" : "/api/payments/initialize", {
+    res = await post("/api/payments/initialize", {
       productId,
       email,
       clientId: s.clientId,
       ownedReferences: s.receipts.map((r) => r.reference).slice(0, 12),
-      acceptFullPrice: !!opts.acceptFullPrice,
       method: opts.method,
-      ...(opts.ussdType ? { ussdType: opts.ussdType } : {}),
+      expectedTotalNgn: opts.expectedTotalNgn,
       snapshot,
     });
   } catch {
@@ -205,15 +205,15 @@ export async function startCheckout(
   }
   const { status, data } = res;
 
-  if (status === 409 && data.needsReference) {
-    return { kind: "needs-reference", message: data.message ?? "", creditAvailable: !!data.creditAvailable };
-  }
   if (status === 409 && data.alreadyOwned) {
     mergeReceipts(data.receipts ?? []);
     await refreshEntitlements(true);
     return { kind: "already-owned", message: data.message ?? "You already own this." };
   }
-  if (status >= 400 || !data.reference) {
+  if (status === 409 && data.code === "total_changed" && typeof data.priceNgn === "number") {
+    return { kind: "total-changed", message: data.error ?? "The total has changed.", priceNgn: data.priceNgn, feeNgn: data.feeNgn ?? 0 };
+  }
+  if (status >= 400 || !data.checkoutId || !data.checkoutUrl) {
     return {
       kind: "error",
       message: data.error ?? (status >= 500 ? "Our payment service had a temporary problem. Nothing was charged. Please try again." : "We couldn't start the payment. Please try again."),
@@ -223,57 +223,60 @@ export async function startCheckout(
   }
   mergeReceipts(data.receipts ?? []);
   const pending: PendingPayment = {
-    reference: data.reference,
+    reference: data.checkoutId,
     productId,
     email,
     createdAt: new Date().toISOString(),
     method: opts.method,
-    amountNgn: data.amountNgn,
-    ...(data.mode === "transfer" && data.accountNumber && data.bankName
-      ? { transfer: { accountNumber: data.accountNumber, accountName: data.accountName, bankName: data.bankName, expiresAt: data.expiresAt, displayText: data.displayText } }
-      : {}),
-    ...(data.mode === "ussd" && data.ussdCode ? { ussd: { code: data.ussdCode, displayText: data.displayText } } : {}),
+    amountNgn: data.priceNgn,
+    feeNgn: data.feeNgn,
+    checkoutUrl: data.checkoutUrl,
+    expiresAt: data.expiresAt ?? undefined,
   };
-  update((st) => ({ ...st, pending: [...st.pending.filter((p) => p.reference !== pending.reference), pending] }));
-
-  if (pending.transfer) return { kind: "transfer", pending };
-  if (pending.ussd) return { kind: "ussd", pending };
-  if (!data.authorizationUrl) return { kind: "error", message: data.error ?? "We couldn't start the payment. Please try again." };
-  window.location.assign(data.authorizationUrl);
+  // One open checkout per product and method: a newer one replaces an older unfinished one.
+  update((st) => ({
+    ...st,
+    pending: [...st.pending.filter((p) => p.reference !== pending.reference && !(p.productId === productId && p.method === opts.method && !isLate(p))), pending],
+  }));
+  window.location.assign(data.checkoutUrl);
   return { kind: "redirect" };
+}
+
+/** Bank transfers can still arrive after a checkout expires, so keep recent entries checkable. */
+function isLate(p: PendingPayment) {
+  return !!p.expiresAt && Date.parse(p.expiresAt) < Date.now();
 }
 
 export type VerifyOutcome =
   | { status: "success"; receipt: PurchaseReceipt }
-  | { status: "pending" | "failed" | "abandoned" | "invalid" | "not_found" | "mismatch" | "error"; message: string };
+  | { status: "pending" | "failed" | "expired" | "cancelled" | "refunded" | "invalid" | "not_found" | "mismatch" | "legacy_unavailable" | "error"; message: string };
 
-/** Plain explanations for each Paystack status. Nothing unlocks unless the status is success. */
+/** Plain explanations for each state. Nothing unlocks unless the payment is confirmed. */
 const STATUS_TEXT: Partial<Record<VerifyOutcome["status"], string>> = {
-  pending: "Paystack hasn't confirmed this payment yet. Bank transfers and USSD can take a few minutes. Your report will unlock once it's confirmed.",
-  abandoned: "This payment wasn't completed — it may have been cancelled or the page was closed. If you sent a bank transfer or USSD payment, check again in a few minutes.",
-  failed: "The payment failed and your report was not unlocked. If money left your account, your bank will usually reverse it; contact us with the reference if it doesn't.",
-  mismatch: "This payment doesn't match the price of the report, so it can't unlock anything. Contact us with the reference.",
+  pending: "We haven't received confirmation of this payment yet. Bank transfers can take a few minutes. Your report unlocks as soon as it's confirmed.",
+  failed: "The payment didn't go through, so nothing was unlocked. If money left your account, your bank will usually reverse it; contact us with your payment ID if it doesn't.",
+  expired: "This payment page expired before a payment was received. If you already sent a bank transfer, check again in a few minutes — it can still be confirmed. Otherwise, start a new payment.",
+  cancelled: "This payment was cancelled, so nothing was charged or unlocked.",
+  refunded: "This payment was refunded, so it no longer unlocks anything.",
+  mismatch: "This payment doesn't match the price of the report, so it can't unlock anything. Contact us with your payment ID and we'll sort it out.",
 };
 
 export async function verifyPayment(reference: string): Promise<VerifyOutcome> {
   try {
-    const { data } = await post<{ status: VerifyOutcome["status"]; receipt?: PurchaseReceipt; message?: string; error?: string }>(
-      "/api/payments/verify",
-      { reference },
-    );
+    const { data } = await post<{ status: VerifyOutcome["status"]; receipt?: PurchaseReceipt; message?: string; error?: string }>("/api/payments/verify", { reference });
     if (data.status === "success" && data.receipt) {
       mergeReceipts([data.receipt]);
       await refreshEntitlements(true);
       return { status: "success", receipt: data.receipt };
     }
-    // "abandoned" stays in the pending list: a bank transfer or USSD payment can still arrive later.
-    if (data.status === "failed") {
+    // Failed or cancelled checkouts are dropped from the pending list; expired ones stay (late transfers).
+    if (data.status === "cancelled" || data.status === "refunded" || data.status === "invalid") {
       update((s) => ({ ...s, pending: s.pending.filter((p) => p.reference !== reference) }));
     }
     const st = (data.status as Exclude<VerifyOutcome["status"], "success">) ?? "error";
     return { status: st, message: STATUS_TEXT[st] ?? data.message ?? data.error ?? "Could not verify payment." };
   } catch {
-    return { status: "error", message: "Network error while verifying. Your payment reference is saved — try again." };
+    return { status: "error", message: "Network error while checking your payment. Your payment ID is saved — try again." };
   }
 }
 
@@ -281,13 +284,7 @@ export function dismissPending(reference: string) {
   update((s) => ({ ...s, pending: s.pending.filter((p) => p.reference !== reference) }));
 }
 
-export interface PurchaseHint {
-  product: string;
-  paidAt: string;
-  referenceEnding: string;
-}
-
-/** Restore access with a payment reference. Also restores saved plan answers if this browser has none. */
+/** Restore access with a payment ID. Also restores saved plan answers if this browser has none. */
 export async function restoreWithReference(reference: string): Promise<{ ok: boolean; message: string; restoredAnswers: boolean }> {
   try {
     const { status, data } = await post<{
@@ -296,9 +293,9 @@ export async function restoreWithReference(reference: string): Promise<{ ok: boo
       message?: string;
       error?: string;
     }>("/api/payments/recover", { reference });
-    if (status >= 400) return { ok: false, message: data.error ?? "We couldn't check that reference.", restoredAnswers: false };
+    if (status >= 400) return { ok: false, message: data.error ?? "We couldn't check that payment ID.", restoredAnswers: false };
     const receipts = data.receipts ?? [];
-    if (!receipts.length) return { ok: false, message: data.message ?? "No JapaPlan purchase was found for that reference.", restoredAnswers: false };
+    if (!receipts.length) return { ok: false, message: data.message ?? "No JapaPlan purchase was found for that payment ID.", restoredAnswers: false };
     mergeReceipts(receipts);
     let restoredAnswers = false;
     if (data.snapshot && !getState().profile.updatedAt) {
@@ -314,17 +311,6 @@ export async function restoreWithReference(reference: string): Promise<{ ok: boo
     };
   } catch {
     return { ok: false, message: "Network error. Check your connection and try again.", restoredAnswers: false };
-  }
-}
-
-/** Look up which purchases exist for an email. Returns hints only — access still needs the reference. */
-export async function findPurchaseHints(email: string): Promise<{ hints: PurchaseHint[]; message?: string }> {
-  try {
-    const { status, data } = await post<{ hints?: PurchaseHint[]; error?: string }>("/api/payments/recover", { email });
-    if (status >= 400) return { hints: [], message: data.error ?? "We couldn't look that up." };
-    return { hints: data.hints ?? [] };
-  } catch {
-    return { hints: [], message: "Network error. Check your connection and try again." };
   }
 }
 

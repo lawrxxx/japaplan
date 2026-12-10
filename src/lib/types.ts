@@ -286,8 +286,10 @@ export type DocumentStatus = "not-started" | "in-progress" | "ready";
 export type ProductId = "eligibility_report" | "budget_report" | "roadmap" | "bundle";
 
 export interface PurchaseReceipt {
+  /** Payment ID: a Bachs checkout ID (chk_…), or jp_… for purchases made before the move to Bachs. */
   reference: string;
   productId: ProductId;
+  /** The product price paid, in kobo (processing fee not included). */
   amountKobo: number;
   currency: "NGN";
   paidAt: string;
@@ -297,16 +299,19 @@ export interface PurchaseReceipt {
   grants: ProductId[];
 }
 
+/** A checkout started on this device that hasn't been confirmed yet. */
 export interface PendingPayment {
+  /** Bachs checkout ID (chk_…). */
   reference: string;
   productId: ProductId;
   createdAt: string;
   email: string;
   /** Payment method id the buyer picked (see src/data/payment-methods.ts). */
   method?: string;
+  /** Product price and the processing fee shown before paying. */
   amountNgn?: number;
-  /** Details Paystack returned for an in-app bank transfer (one-time account, not sensitive). */
-  transfer?: { accountNumber: string; accountName?: string; bankName: string; expiresAt?: string; displayText?: string };
-  /** Code Paystack returned for an in-app USSD payment. */
-  ussd?: { code: string; displayText?: string };
+  feeNgn?: number;
+  /** Bachs hosted checkout page, so an unfinished payment can be resumed instead of started again. */
+  checkoutUrl?: string;
+  expiresAt?: string;
 }

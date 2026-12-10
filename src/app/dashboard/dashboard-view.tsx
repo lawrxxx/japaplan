@@ -72,7 +72,7 @@ export function DashboardView() {
             <CardTitle className="flex items-center gap-2">
               <Clock className="size-4 text-warn-700" /> Payments awaiting confirmation
             </CardTitle>
-            <CardDescription>Bank transfers and USSD can take a few minutes. Check the status here — nothing unlocks until Paystack confirms the payment. If you didn&apos;t finish paying, you can dismiss it.</CardDescription>
+            <CardDescription>Bank transfers can take a few minutes. Check the status here — nothing unlocks until the payment is confirmed. If you didn&apos;t finish paying, you can dismiss it.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {s.pending.map((p) => (
@@ -96,6 +96,11 @@ export function DashboardView() {
                   >
                     {checking === p.reference && <Loader2 className="animate-spin" />} Check status
                   </Button>
+                  {p.checkoutUrl && p.expiresAt && Date.parse(p.expiresAt) > Date.now() && (
+                    <Button asChild size="sm" variant="outline">
+                      <a href={p.checkoutUrl}>Continue payment</a>
+                    </Button>
+                  )}
                   <Button size="sm" variant="ghost" onClick={() => dismissPending(p.reference)}>
                     Dismiss
                   </Button>

@@ -13,13 +13,13 @@ import { CopyButton } from "@/components/site/copy-button";
 import { useAppState } from "@/lib/storage/local-store";
 
 /**
- * Paystack redirects here with ?reference=…  The redirect itself proves nothing:
- * we ask our server to verify the reference with Paystack before unlocking.
+ * Bachs redirects here with ?checkout_id=chk_…  The redirect itself proves nothing:
+ * our server re-reads the checkout from Bachs and checks it before anything unlocks.
  */
 export function CallbackView() {
   const params = useSearchParams();
   const router = useRouter();
-  const reference = params.get("reference") || params.get("trxref") || "";
+  const reference = params.get("checkout_id") || params.get("reference") || "";
   const [result, setResult] = useState<VerifyOutcome | null>(null);
   const [busy, setBusy] = useState(true);
   const [genMsg, setGenMsg] = useState("");
@@ -38,7 +38,7 @@ export function CallbackView() {
   const check = useCallback(async () => {
     if (!reference) {
       setBusy(false);
-      setResult({ status: "invalid", message: "No payment reference was found in the link." });
+      setResult({ status: "invalid", message: "No payment ID was found in the link." });
       return;
     }
     setBusy(true);
@@ -46,8 +46,8 @@ export function CallbackView() {
     attempts.current += 1;
     setResult(r);
     setBusy(false);
-    // Bank transfers can take a moment to confirm — retry a few times automatically.
-    if (r.status === "pending" && attempts.current < 6) setTimeout(check, 5000);
+    // Bank transfers can take a few minutes to confirm — keep checking automatically for ~3 minutes.
+    if (r.status === "pending" && attempts.current < 36) setTimeout(check, 5000);
   }, [reference]);
 
   useEffect(() => {
@@ -67,7 +67,7 @@ export function CallbackView() {
         <CardHeader>
           <Loader2 className="mx-auto size-8 animate-spin text-muted" />
           <CardTitle className="mt-3 text-lg">Confirming your payment…</CardTitle>
-          <CardDescription>We&apos;re verifying this transaction with Paystack. Please don&apos;t close this page.</CardDescription>
+          <CardDescription>We&apos;re checking this payment with our payment provider. Please don&apos;t close this page.</CardDescription>
         </CardHeader>
       </Card>
     );
@@ -86,13 +86,13 @@ export function CallbackView() {
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="rounded-xl border bg-surface p-3 text-left">
-            <p className="text-xs text-muted">Your payment reference</p>
+            <p className="text-xs text-muted">Your payment ID</p>
             <div className="mt-1 flex items-center justify-between gap-2">
               <span className="break-all font-mono text-sm text-navy-900">{result.receipt.reference}</span>
               <CopyButton text={result.receipt.reference} />
             </div>
             <p className="mt-2 text-xs text-muted">
-              It&apos;s saved on this device and in your Paystack receipt email. Keep it: you need it to open your report on another phone or computer.
+              It&apos;s saved on this device. Copy it somewhere safe (or screenshot this page): you need it to open your report on another phone or computer.
             </p>
           </div>
           <Button size="lg" className="w-full" onClick={openReport}>
@@ -107,54 +107,64 @@ export function CallbackView() {
     );
   }
 
-  const pending = result?.status === "pending";
-  const unreachable = result?.status === "error";
+  const st = result?.status;
+  const pending = st === "pending";
+  const unreachable = st === "error";
+  const expired = st === "expired";
+  const retryable = st === "failed" || st === "cancelled" || expired;
+  const title =
+    st === "failed"
+      ? "Payment didn't go through"
+      : st === "cancelled"
+        ? "Payment cancelled"
+        : expired
+          ? "Payment page expired"
+          : pending
+            ? "Still confirming your payment"
+            : unreachable
+              ? "We couldn't check your payment just now"
+              : st === "legacy_unavailable"
+                ? "Older payment — contact us"
+                : "We couldn't verify this payment";
   return (
     <Card className="mx-auto max-w-lg text-center">
       <CardHeader>
-        {pending || unreachable ? <Clock className="mx-auto size-10 text-warn-700" /> : <XCircle className="mx-auto size-10 text-danger-600" />}
-        <CardTitle className="mt-3 text-xl">
-          {result?.status === "abandoned"
-            ? "Payment not completed"
-            : result?.status === "failed"
-              ? "Payment failed"
-              : pending
-                ? "Still confirming your payment"
-                : unreachable
-                  ? "We couldn't reach payment verification"
-                  : "We couldn't verify this payment"}
-        </CardTitle>
+        {pending || unreachable || expired ? <Clock className="mx-auto size-10 text-warn-700" /> : <XCircle className="mx-auto size-10 text-danger-600" />}
+        <CardTitle className="mt-3 text-xl">{title}</CardTitle>
         <CardDescription>{result?.message}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {(pending || unreachable) && (
           <p className="text-sm text-muted">
-            If you paid by bank transfer it can take a few minutes. Your reference is saved — you can check again from your dashboard.
+            If you paid by bank transfer it can take a few minutes. We keep checking while this page is open, and your payment ID is saved — you can also check later from your dashboard.
           </p>
         )}
-        {(result?.status === "abandoned" || result?.status === "failed") && (
-          <p className="text-sm text-muted">Your report has not been unlocked. You can try again with any payment method.</p>
-        )}
-        {result?.status === "failed" && method === "card" && (
+        {(st === "failed" || st === "cancelled") && <p className="text-sm text-muted">Your report has not been unlocked and nothing was charged. You can try again with any payment method.</p>}
+        {st === "failed" && method === "card" && (
           <ul className="list-disc space-y-1 pl-5 text-left text-sm text-muted">
             <li>Check that your card is enabled for online payments and has enough balance.</li>
             <li>Enter the OTP your bank sends you before it expires.</li>
             <li>If your card keeps being declined, try Bank Transfer — no card needed.</li>
           </ul>
         )}
+        {reference && (pending || unreachable || expired || st === "mismatch" || st === "legacy_unavailable") && (
+          <p className="text-xs text-muted">
+            Payment ID <span className="font-mono text-navy-900">{reference}</span>
+          </p>
+        )}
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-          {(pending || unreachable || result?.status === "abandoned") && (
+          {(pending || unreachable || expired) && (
             <Button onClick={check} disabled={busy}>
               {busy && <Loader2 className="animate-spin" />} Check again
             </Button>
           )}
-          {(result?.status === "abandoned" || result?.status === "failed") && productId && (
+          {retryable && productId && (
             <Button asChild variant="outline">
               <Link href={`/checkout?product=${productId}`}>Try again</Link>
             </Button>
           )}
           <Button asChild variant={pending || unreachable ? "outline" : "ghost"}>
-            <Link href="/plan">Back to my plan</Link>
+            <Link href="/dashboard">Back to dashboard</Link>
           </Button>
         </div>
       </CardContent>

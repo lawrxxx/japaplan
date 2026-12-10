@@ -43,7 +43,7 @@ export function ReportsList() {
         <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle>Purchased features</CardTitle>
-            <CardDescription>Confirmed with Paystack each time you open JapaPlan.</CardDescription>
+            <CardDescription>Confirmed with our payment provider each time you open JapaPlan.</CardDescription>
           </div>
           <Button variant="outline" size="sm" onClick={() => ent.refresh()} disabled={ent.status === "loading"}>
             {ent.status === "loading" ? <Loader2 className="animate-spin" /> : <RefreshCw />} Re-check

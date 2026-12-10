@@ -63,7 +63,7 @@ export function SiteFooter() {
       <div className="border-t">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-muted sm:flex-row sm:justify-between sm:px-6">
           <span>© {new Date().getFullYear()} JapaPlan. Built for people planning their move from Nigeria.</span>
-          <span>Payments securely processed by Paystack.</span>
+          <span>Payments securely processed by Bachs.</span>
         </div>
       </div>
     </footer>

@@ -16,6 +16,15 @@ export function formatNaira(amount: number): string {
   return nairaFormatter.format(Math.round(amount));
 }
 
+const nairaKoboFormatter = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Naira to the kobo when there are kobo (₦7.50), whole naira otherwise (₦3,045). For fees and totals. */
+export function formatNairaExact(amount: number): string {
+  if (!Number.isFinite(amount)) return "₦—";
+  const kobo = Math.round(amount * 100);
+  return kobo % 100 === 0 ? nairaFormatter.format(kobo / 100) : nairaKoboFormatter.format(kobo / 100);
+}
+
 export function formatMoney(amount: number, currency: string): string {
   try {
     return new Intl.NumberFormat("en-GB", {

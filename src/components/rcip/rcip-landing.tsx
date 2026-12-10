@@ -324,7 +324,7 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
                       </div>
                     );
                   })}
-                  <p className="text-xs text-muted">No subscriptions. Pay once with Paystack.</p>
+                  <p className="text-xs text-muted">No subscriptions. Pay once by bank transfer or card.</p>
                   <Button asChild className="w-full">
                     <Link href="/plan">See my personalised plan</Link>
                   </Button>

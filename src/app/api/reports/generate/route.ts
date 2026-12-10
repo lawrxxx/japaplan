@@ -17,7 +17,7 @@ const body = z.object({
 
 /**
  * Premium content is generated here, on the server, only after every reference is
- * re-verified with Paystack. The browser never decides what is unlocked.
+ * re-verified with the payment provider. The browser never decides what is unlocked.
  */
 export async function POST(req: Request) {
   if (!rateLimit(clientKey(req, "report"), 15)) return json({ error: "Too many attempts. Please wait a minute." }, 429);

@@ -31,7 +31,7 @@ export interface LocalState {
   savedCalculations: SavedCalculation[];
   completedTasks: Record<string, string>;
   documents: Record<string, { status: DocumentStatus; note?: string; updatedAt: string }>;
-  /** Cached receipts. NOT proof of payment — the server re-verifies each reference with Paystack. */
+  /** Cached receipts. NOT proof of payment — the server re-verifies each payment ID with the payment provider. */
   receipts: PurchaseReceipt[];
   pending: PendingPayment[];
   /** Last onboarding step the user was on, so they can pick up where they left off. */
