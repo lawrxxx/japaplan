@@ -243,6 +243,10 @@ export async function neonUpsertLead(input: {
       ? now
       : null;
 
+  const eduLevel = input.profile.education || null;
+  const profField = input.profile.professional?.field || null;
+  const regStatus = input.profile.professional?.registrationStatus || null;
+
   if (existingAssessment[0]) {
     await sql`
       UPDATE assessments
@@ -250,6 +254,9 @@ export async function neonUpsertLead(input: {
           selected_countries = ${input.interestedCountries}::text[],
           pathway_slug = CASE WHEN ${input.pathwaySlug} <> '' THEN ${input.pathwaySlug} ELSE pathway_slug END,
           calculator = COALESCE(${input.calculator ? JSON.stringify(input.calculator) : null}::jsonb, calculator),
+          education_level = ${eduLevel},
+          professional_field = ${profField},
+          registration_status = ${regStatus},
           status = ${status},
           completed_at = ${completedAt},
           updated_at = ${now}
@@ -258,11 +265,13 @@ export async function neonUpsertLead(input: {
   } else {
     await sql`
       INSERT INTO assessments (
-        id, contact_id, answers, selected_countries, pathway_slug, calculator, status, completed_at, created_at, updated_at
+        id, contact_id, answers, selected_countries, pathway_slug, calculator,
+        education_level, professional_field, registration_status, status, completed_at, created_at, updated_at
       ) VALUES (
         ${newId("asm")}, ${contactId}, ${JSON.stringify(input.profile)}::jsonb,
         ${input.interestedCountries}::text[], ${input.pathwaySlug},
         ${input.calculator ? JSON.stringify(input.calculator) : null}::jsonb,
+        ${eduLevel}, ${profField}, ${regStatus},
         ${status}, ${completedAt}, ${now}, ${now}
       )
     `;

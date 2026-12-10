@@ -14,7 +14,61 @@ export type InfoStatus = "verified" | "needs-verification";
 export type MigrationObjective = "study" | "work" | "permanent-residence" | "healthcare-career" | "family";
 export type PathwayCategory = "study" | "work" | "skilled-pr" | "healthcare";
 
-export type EducationLevel = "secondary" | "diploma" | "bachelors" | "masters" | "doctorate";
+export type CurrentEducationLevel =
+  | "secondary"
+  | "ond"
+  | "nce"
+  | "hnd"
+  | "bachelors"
+  | "mbbs"
+  | "bds"
+  | "pgd"
+  | "masters"
+  | "doctorate";
+
+/**
+ * Preserved legacy values from earlier combined dropdown options so existing user records
+ * are never silently converted into a different qualification without clarification.
+ */
+export type LegacyEducationLevel = "diploma" | "bachelors_or_hnd_legacy";
+
+export type EducationLevel = CurrentEducationLevel | LegacyEducationLevel;
+
+export type ProfessionalField =
+  | "medicine"
+  | "dentistry"
+  | "nursing"
+  | "physiotherapy"
+  | "pharmacy"
+  | "medical-laboratory-science"
+  | "radiography"
+  | "engineering"
+  | "teaching"
+  | "accounting"
+  | "law"
+  | "other"
+  | "none";
+
+export type RegistrationStatus = "active" | "inactive" | "in-progress" | "not-registered" | "";
+
+export interface QualificationDetails {
+  exactTitle?: string;
+  fieldOfStudy?: string;
+  awardingInstitution?: string;
+  countryObtained?: string;
+  yearCompleted?: number | null;
+}
+
+export interface ProfessionalBackground {
+  field: ProfessionalField | "";
+  otherField?: string;
+  hasRegistration: "yes" | "no" | "";
+  registrationBody?: string;
+  registrationCountry?: string;
+  registrationStatus?: RegistrationStatus;
+  relevantExperienceYears?: number | null;
+}
+
 export type MaritalStatus = "single" | "married" | "partner" | "divorced" | "widowed";
 export type OccupationGroup =
   | "nursing-midwifery"
@@ -175,6 +229,8 @@ export interface MigrationProfile {
   nationality: string;
   residence: string;
   education: EducationLevel | "";
+  qualificationDetails?: QualificationDetails;
+  professional?: ProfessionalBackground;
   occupation: OccupationGroup | "";
   occupationTitle?: string;
   experienceYears: number | null;

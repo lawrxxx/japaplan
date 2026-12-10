@@ -8,7 +8,7 @@ import type {
 import { randomId } from "@/lib/utils";
 import { DEFAULT_RATES } from "@/lib/rates";
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 export const STORAGE_KEY = "japaplan:state";
 
 export interface SavedCalculation {
@@ -55,6 +55,22 @@ export function emptyProfile(): MigrationProfile {
     nationality: "Nigerian",
     residence: "Nigeria",
     education: "",
+    qualificationDetails: {
+      exactTitle: "",
+      fieldOfStudy: "",
+      awardingInstitution: "",
+      countryObtained: "",
+      yearCompleted: null,
+    },
+    professional: {
+      field: "",
+      otherField: "",
+      hasRegistration: "",
+      registrationBody: "",
+      registrationCountry: "",
+      registrationStatus: "",
+      relevantExperienceYears: null,
+    },
     occupation: "",
     occupationTitle: "",
     experienceYears: null,
@@ -112,6 +128,20 @@ export const MIGRATIONS: Record<number, Migration> = {
       ...s,
       profile: { ...profile, interestedCountries: Array.isArray(profile.interestedCountries) ? profile.interestedCountries : pref, germanLevel: profile.germanLevel ?? "" },
       schemaVersion: 3,
+    };
+  },
+  3: (s) => {
+    // Preserve earlier combined "Bachelor's degree / HND" selections as ambiguous rather than
+    // silently assigning them to either Bachelor's degree or HND.
+    const profile = (s.profile && typeof s.profile === "object" ? s.profile : {}) as Record<string, unknown>;
+    const preservedEducation = profile.education === "bachelors" ? "bachelors_or_hnd_legacy" : profile.education;
+    return {
+      ...s,
+      profile: {
+        ...profile,
+        education: preservedEducation,
+      },
+      schemaVersion: 4,
     };
   },
 };

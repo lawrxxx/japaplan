@@ -185,12 +185,28 @@ export function ReportContent({ report }: { report: PremiumReport }) {
           <CardTitle className="font-display text-xl">1. Your migration profile</CardTitle>
           <CardDescription>Details used when this report was prepared on {formatDate(report.generatedAt)}.</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          {report.qualificationAndLicensing?.needsClarification && report.qualificationAndLicensing.clarificationMessage && (
+            <div className="rounded-xl border border-warn-200 bg-warn-50 p-3.5 text-sm text-warn-800" role="alert">
+              {report.qualificationAndLicensing.clarificationMessage}
+            </div>
+          )}
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             {[
               ["Countries of interest", countriesList],
               ["Age", p.age != null ? `${p.age} years` : "Not given"],
-              ["Highest education", p.education ? EDUCATION_LABEL[p.education] : "Not given"],
+              ["Highest qualification", p.education ? EDUCATION_LABEL[p.education] : "Not given"],
+              ...(p.qualificationDetails?.exactTitle?.trim() ? [["Qualification title", p.qualificationDetails.exactTitle.trim()]] : []),
+              ...(p.qualificationDetails?.fieldOfStudy?.trim() ? [["Field of study", p.qualificationDetails.fieldOfStudy.trim()]] : []),
+              ...(p.qualificationDetails?.awardingInstitution?.trim() ? [["Awarding institution", p.qualificationDetails.awardingInstitution.trim()]] : []),
+              ...(p.qualificationDetails?.countryObtained?.trim() ? [["Country obtained", p.qualificationDetails.countryObtained.trim()]] : []),
+              ...(p.qualificationDetails?.yearCompleted ? [["Year completed", String(p.qualificationDetails.yearCompleted)]] : []),
+              ...(report.qualificationAndLicensing?.regulatedProfession.applies
+                ? [
+                    ["Regulated profession", report.qualificationAndLicensing.regulatedProfession.professionLabel],
+                    ["Current registration", report.qualificationAndLicensing.regulatedProfession.currentRegistrationSummary],
+                  ]
+                : []),
               ["Work field", occupationLabel(p)],
               ["Work experience", p.experienceYears != null ? `${p.experienceYears} year(s)` : "Not given"],
               ["English test", languageLabel(p)],
@@ -208,6 +224,100 @@ export function ReportContent({ report }: { report: PremiumReport }) {
           </dl>
         </CardContent>
       </Card>
+
+      {/* Academic qualification assessment & professional licensing */}
+      {report.qualificationAndLicensing && (
+        <Card id="rep-qualifications">
+          <CardHeader>
+            <CardTitle className="font-display text-xl">Qualification recognition and professional licensing</CardTitle>
+            <CardDescription>
+              How your academic qualification is assessed across your target countries, kept separate from professional registration and permission to practise.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <p className="text-sm leading-relaxed text-navy-800">{report.qualificationAndLicensing.academicOverview}</p>
+
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-navy-700">
+                Country-by-country academic credential assessment
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {report.qualificationAndLicensing.credentialAssessments.map((ca) => (
+                  <div key={ca.country} className="rounded-xl border bg-surface/40 p-4 text-sm">
+                    <p className="font-semibold text-navy-950">{ca.countryName}</p>
+                    <p className="mt-1 text-xs font-medium text-muted">{ca.authority}</p>
+                    <p className="mt-2 text-xs leading-relaxed text-navy-800">{ca.summary}</p>
+                    <a
+                      href={ca.source.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"
+                    >
+                      <ExternalLink className="size-3" /> {ca.source.label}
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {report.qualificationAndLicensing.regulatedProfession.applies && (
+              <div className="space-y-4 rounded-2xl border border-navy-950/15 bg-surface/50 p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">
+                      Regulated profession guidance: {report.qualificationAndLicensing.regulatedProfession.professionLabel}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      Current registration reported: {report.qualificationAndLicensing.regulatedProfession.currentRegistrationSummary}
+                    </p>
+                  </div>
+                  <Badge variant="outline">Visa != licence to practise</Badge>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {[
+                    ["1. Immigration eligibility", report.qualificationAndLicensing.regulatedProfession.fourPillars.immigrationEligibility],
+                    ["2. Professional recognition", report.qualificationAndLicensing.regulatedProfession.fourPillars.professionalRecognition],
+                    ["3. Professional registration", report.qualificationAndLicensing.regulatedProfession.fourPillars.professionalRegistration],
+                    ["4. Permission to practise", report.qualificationAndLicensing.regulatedProfession.fourPillars.permissionToPractise],
+                  ].map(([title, body]) => (
+                    <div key={title} className="rounded-xl border bg-white p-3.5 text-xs">
+                      <p className="font-semibold text-navy-950">{title}</p>
+                      <p className="mt-1 leading-relaxed text-navy-800">{body}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {report.qualificationAndLicensing.regulatedProfession.countryRegulators.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-navy-700">
+                      Official regulatory bodies to check
+                    </p>
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {report.qualificationAndLicensing.regulatedProfession.countryRegulators.map((reg) => (
+                        <div key={reg.country} className="rounded-xl border bg-white p-3 text-xs">
+                          <p className="font-semibold text-navy-950">
+                            {reg.countryName}: {reg.body}
+                          </p>
+                          <p className="mt-1 leading-relaxed text-muted">{reg.note}</p>
+                          <a
+                            href={reg.source.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1.5 inline-flex items-center gap-1 font-medium text-brand-700 hover:underline"
+                          >
+                            <ExternalLink className="size-3" /> {reg.source.label}
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* 2. Recommended countries */}
       {report.eligibility && report.eligibility.recommendedCountries?.length > 0 && (

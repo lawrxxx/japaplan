@@ -12,21 +12,28 @@ import { pathways } from "@/data/pathways";
 import { DEFAULT_RATES } from "./rates";
 import { minimumOfficialNgn } from "./costs";
 import { assessRcip } from "./rcip-assessment";
+import {
+  EDUCATION_LABEL,
+  hasRegulatedProfession,
+  isLegacyAmbiguousEducation,
+  professionalFieldDisplay,
+} from "./qualifications";
+
+export { EDUCATION_LABEL };
 
 export const EDUCATION_RANK: Record<EducationLevel, number> = {
   secondary: 1,
+  ond: 2,
+  nce: 2,
   diploma: 2,
+  hnd: 2.5,
+  bachelors_or_hnd_legacy: 0,
   bachelors: 3,
+  mbbs: 3,
+  bds: 3,
+  pgd: 3.5,
   masters: 4,
   doctorate: 5,
-};
-
-export const EDUCATION_LABEL: Record<EducationLevel, string> = {
-  secondary: "Secondary school (WAEC/NECO)",
-  diploma: "Diploma / OND / NCE",
-  bachelors: "Bachelor's degree / HND",
-  masters: "Master's degree",
-  doctorate: "Doctorate (PhD)",
 };
 
 export const OCCUPATION_LABEL: Record<string, string> = {
@@ -89,10 +96,36 @@ export function canadaFswPoints(p: MigrationProfile): PointsEstimate {
   const ageTable: Record<number, number> = { 36: 11, 37: 10, 38: 9, 39: 8, 40: 7, 41: 6, 42: 5, 43: 4, 44: 3, 45: 2, 46: 1 };
   const agePts = age >= 18 && age <= 35 ? 12 : ageTable[age] ?? 0;
 
-  const eduPts: Record<EducationLevel, number> = { doctorate: 25, masters: 23, bachelors: 21, diploma: 19, secondary: 5 };
+  // Conservative Canada FSW education estimate.
+  // HND is NOT automatically given bachelor's points; MBBS/BDS are NOT automatically given
+  // professional-degree bonus points; final points depend strictly on the designated ECA/MCC report.
+  const eduPts: Record<EducationLevel, number> = {
+    doctorate: 25,
+    masters: 23,
+    pgd: 21,
+    bachelors: 21,
+    mbbs: 21,
+    bds: 21,
+    hnd: 19,
+    ond: 19,
+    nce: 19,
+    secondary: 5,
+    diploma: 0,
+    bachelors_or_hnd_legacy: 0,
+  };
   const edu = p.education ? eduPts[p.education] : 0;
+  let eduNote = "Foreign qualifications need an Educational Credential Assessment (ECA) from an IRCC-designated body.";
+  if (isLegacyAmbiguousEducation(p.education)) {
+    eduNote = "Clarify your exact qualification first (for example Bachelor's degree vs HND) before estimating education points.";
+  } else if (p.education === "hnd") {
+    eduNote = "Estimated conservatively as a 2-year post-secondary credential (19 pts). An HND is not automatically equivalent to a 4-year bachelor's degree; final points depend on your designated ECA report.";
+  } else if (p.education === "mbbs" || p.education === "bds") {
+    eduNote = "Estimated conservatively at standard degree level (21 pts). A medical or dental degree does not automatically receive extra points; final equivalency depends on MCC or your designated ECA body.";
+  } else if (p.education === "pgd") {
+    eduNote = "Estimated conservatively at 21 pts. Extra points for two or more credentials apply only if your ECA confirms both credentials.";
+  }
 
-  const yrs = p.experienceYears ?? 0;
+  const yrs = p.professional?.relevantExperienceYears ?? p.experienceYears ?? 0;
   const expPts = yrs >= 6 ? 15 : yrs >= 4 ? 13 : yrs >= 2 ? 11 : yrs >= 1 ? 9 : 0;
 
   const band = p.languageBand;
@@ -101,7 +134,7 @@ export function canadaFswPoints(p: MigrationProfile): PointsEstimate {
 
   const lines: PointsLine[] = [
     { factor: "Language (first official language)", points: langPts, max: 28, note: "Assumes your score applies to reading, writing, listening and speaking. French can add up to 4 more points." },
-    { factor: "Education", points: edu, max: 25, note: "Foreign degrees need an Educational Credential Assessment (ECA)." },
+    { factor: "Education", points: edu, max: 25, note: eduNote },
     { factor: "Work experience", points: expPts, max: 15 },
     { factor: "Age", points: agePts, max: 12 },
     { factor: "Arranged employment", points: arranged, max: 10, note: arranged ? "Counts only if your job offer meets IRCC rules." : "No qualifying Canadian job offer yet." },
@@ -122,10 +155,35 @@ export function australiaPoints(p: MigrationProfile): PointsEstimate {
   const agePts = age >= 25 && age <= 32 ? 30 : (age >= 18 && age <= 24) || (age >= 33 && age <= 39) ? 25 : age >= 40 && age <= 44 ? 15 : 0;
   const band = p.languageBand;
   const engPts = band >= 8 ? 20 : band >= 7 ? 10 : 0;
-  const yrs = p.experienceYears ?? 0;
+  const yrs = p.professional?.relevantExperienceYears ?? p.experienceYears ?? 0;
   const expPts = yrs >= 8 ? 15 : yrs >= 5 ? 10 : yrs >= 3 ? 5 : 0;
-  const eduPts: Record<EducationLevel, number> = { doctorate: 20, masters: 15, bachelors: 15, diploma: 10, secondary: 0 };
+
+  // Conservative Australia Skilled qualification points.
+  // HND/OND/NCE are NOT automatically given bachelor's points; MBBS/BDS are NOT given Doctorate points.
+  const eduPts: Record<EducationLevel, number> = {
+    doctorate: 20,
+    masters: 15,
+    pgd: 15,
+    bachelors: 15,
+    mbbs: 15,
+    bds: 15,
+    hnd: 10,
+    ond: 10,
+    nce: 10,
+    secondary: 0,
+    diploma: 0,
+    bachelors_or_hnd_legacy: 0,
+  };
   const edu = p.education ? eduPts[p.education] : 0;
+  let eduNote: string | undefined;
+  if (isLegacyAmbiguousEducation(p.education)) {
+    eduNote = "Clarify your exact qualification first before estimating Australian qualification points.";
+  } else if (p.education === "hnd" || p.education === "ond" || p.education === "nce") {
+    eduNote = "Estimated at diploma level (10 pts). An HND, OND or NCE is not automatically equivalent to an Australian bachelor's degree; final level depends on your skills assessing authority.";
+  } else if (p.education === "mbbs" || p.education === "bds") {
+    eduNote = "Estimated at degree level (15 pts, not Doctorate). Medical and dental degrees require separate assessment by AMC or ADC.";
+  }
+
   const single = p.maritalStatus === "single" || p.maritalStatus === "divorced" || p.maritalStatus === "widowed";
   const partnerPts = single ? 10 : 0;
 
@@ -133,7 +191,7 @@ export function australiaPoints(p: MigrationProfile): PointsEstimate {
     { factor: "Age", points: agePts, max: 30 },
     { factor: "English language", points: engPts, max: 20, note: "Competent = 0, Proficient = 10, Superior = 20." },
     { factor: "Overseas skilled work (last 10 years)", points: expPts, max: 15 },
-    { factor: "Qualifications", points: edu, max: 20 },
+    { factor: "Qualifications", points: edu, max: 20, note: eduNote },
     {
       factor: "Partner",
       points: partnerPts,
@@ -180,18 +238,49 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
     checks.push({ factor: "Age", outcome: "met", detail: r.maxAge ? `Within the age limit (${r.maxAge} or younger).` : "No strict upper age limit." });
   }
 
-  // Education
+  // Education (distinguishing HND from Bachelor's, MBBS/BDS non-automatic equivalency, and legacy ambiguous records)
   if (r.minEducation) {
-    if (!profile.education) {
-      checks.push({ factor: "Education", outcome: "unknown", detail: "Add your highest level of education." });
-    } else if (EDUCATION_RANK[profile.education] >= EDUCATION_RANK[r.minEducation]) {
-      checks.push({ factor: "Education", outcome: "met", detail: `${EDUCATION_LABEL[profile.education]} meets the general education requirement.` });
-    } else if (pathway.slug === "de-eu-blue-card" && profile.occupation === "technology" && (profile.experienceYears ?? 0) >= 3) {
+    if (pathway.slug === "de-eu-blue-card" && profile.occupation === "technology" && (profile.experienceYears ?? 0) >= 3) {
       checks.push({
         factor: "Education",
         outcome: "met",
-        detail: "Germany allows IT specialists with at least 3 years of comparable IT work to apply for an EU Blue Card without a degree.",
+        detail: "Germany allows IT specialists with at least 3 years of comparable IT work to apply for an EU Blue Card without a university degree.",
       });
+    } else if (!profile.education) {
+      checks.push({ factor: "Education", outcome: "unknown", detail: "Add your highest completed qualification." });
+    } else if (isLegacyAmbiguousEducation(profile.education)) {
+      checks.push({
+        factor: "Education",
+        outcome: "unknown",
+        detail: "Your earlier record used a combined qualification option. Please clarify your exact qualification (for example Bachelor's degree vs HND) before relying on a detailed assessment.",
+      });
+    } else if (profile.education === "hnd" && EDUCATION_RANK[r.minEducation] >= EDUCATION_RANK.bachelors) {
+      checks.push({
+        factor: "Education",
+        outcome: "partial",
+        detail:
+          "An HND is not automatically equivalent to a bachelor's degree. Whether it meets this route depends on the destination country's credential assessment authority (such as ECA, NZQA, Anabin/ZAB or the Australian assessing body).",
+      });
+    } else if (EDUCATION_RANK[profile.education] >= EDUCATION_RANK[r.minEducation]) {
+      if (profile.education === "mbbs" || profile.education === "bds") {
+        checks.push({
+          factor: "Education",
+          outcome: "met",
+          detail: `${EDUCATION_LABEL[profile.education]} meets the general academic degree benchmark, subject to official foreign credential assessment. It does not automatically grant extra immigration points or clinical practice rights.`,
+        });
+      } else if (profile.education === "hnd") {
+        checks.push({
+          factor: "Education",
+          outcome: "met",
+          detail: `${EDUCATION_LABEL[profile.education]} meets the general post-secondary requirement, subject to official credential assessment (an HND is assessed separately from a bachelor's degree).`,
+        });
+      } else {
+        checks.push({
+          factor: "Education",
+          outcome: "met",
+          detail: `${EDUCATION_LABEL[profile.education]} meets the general education requirement, subject to official foreign credential assessment where required.`,
+        });
+      }
     } else {
       checks.push({ factor: "Education", outcome: "not-met", detail: `Usually needs at least ${EDUCATION_LABEL[r.minEducation].toLowerCase()}.` });
     }
@@ -212,12 +301,42 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
 
   // Work experience
   if (r.minExperienceYears && r.minExperienceYears > 0) {
-    if (profile.experienceYears == null) {
+    const yrs = profile.professional?.relevantExperienceYears ?? profile.experienceYears;
+    if (yrs == null) {
       checks.push({ factor: "Work experience", outcome: "unknown", detail: "Add your years of paid work experience." });
-    } else if (profile.experienceYears >= r.minExperienceYears) {
-      checks.push({ factor: "Work experience", outcome: "met", detail: `${profile.experienceYears} year(s) meets the ${r.minExperienceYears}-year minimum.` });
+    } else if (yrs >= r.minExperienceYears) {
+      checks.push({ factor: "Work experience", outcome: "met", detail: `${yrs} year(s) meets the ${r.minExperienceYears}-year minimum.` });
     } else {
       checks.push({ factor: "Work experience", outcome: "not-met", detail: `Usually needs at least ${r.minExperienceYears} year(s) of relevant work.` });
+    }
+  }
+
+  // Separate Professional Registration & Licensing check for regulated professions (non-study pathways)
+  if (pathway.category !== "study" && hasRegulatedProfession(profile)) {
+    const profLabel = professionalFieldDisplay(profile);
+    const prof = profile.professional;
+    const hasActiveHomeReg = prof?.hasRegistration === "yes" && prof?.registrationStatus === "active";
+    const explicitlyUnregistered =
+      prof?.hasRegistration === "no" ||
+      (prof?.hasRegistration === "yes" && (prof.registrationStatus === "inactive" || prof.registrationStatus === "not-registered"));
+    if (hasActiveHomeReg) {
+      checks.push({
+        factor: "Professional licensing",
+        outcome: "partial",
+        detail: `You hold an active registration (${prof.registrationBody?.trim() || profLabel}), which supports verification, but a licence in Nigeria or another country does not automatically allow you to practise abroad. Separate registration in the destination country is required before practising.`,
+      });
+    } else if (explicitlyUnregistered) {
+      checks.push({
+        factor: "Professional licensing",
+        outcome: "not-met",
+        detail: `${profLabel} is a regulated profession and you have not reported an active professional registration. Receiving a visa does not grant permission to practise; check both home-country standing and destination licensing rules.`,
+      });
+    } else {
+      checks.push({
+        factor: "Professional licensing",
+        outcome: "unknown",
+        detail: `${profLabel} is a regulated profession. Confirm your home-country registration status and check the destination regulator before assuming you can practise.`,
+      });
     }
   }
 
@@ -295,13 +414,20 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
   // Points test (Canada FSW & Australia only)
   const pts = pointsFor(profile, pathway);
   if (pts) {
-    const complete = profile.age != null && !!profile.education && profile.experienceYears != null && profile.languageBand > 0;
+    const complete =
+      profile.age != null &&
+      !!profile.education &&
+      !isLegacyAmbiguousEducation(profile.education) &&
+      (profile.professional?.relevantExperienceYears ?? profile.experienceYears) != null &&
+      profile.languageBand > 0;
     checks.push({
       factor: "Points test",
       outcome: !complete ? "unknown" : pts.total >= pts.passMark ? "met" : pts.total >= pts.passMark - 8 ? "partial" : "not-met",
       detail: complete
-        ? `Estimated score is ${pts.total} out of a ${pts.passMark} pass mark.`
-        : "Add your age, education, work experience and English score to estimate points.",
+        ? `Estimated score is ${pts.total} out of a ${pts.passMark} pass mark (subject to official credential assessment).`
+        : isLegacyAmbiguousEducation(profile.education)
+          ? "Clarify your exact qualification (for example Bachelor's degree vs HND) before estimating points."
+          : "Add your age, education, work experience and English score to estimate points.",
     });
   }
 
@@ -321,9 +447,14 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
     });
   }
 
-  const score = checks.length ? checks.reduce((s, c) => s + WEIGHT[c.outcome], 0) / checks.length : 0;
-  const hardFail = checks.some((c) => c.outcome === "not-met" && HARD_FACTORS.has(c.factor));
-  const anyNotMet = checks.some((c) => c.outcome === "not-met");
+  // Compute immigration match score strictly from immigration criteria so professional licensing
+  // remains visible as a separate regulatory requirement rather than conflating visa with licence.
+  const immigrationChecks = checks.filter((c) => c.factor !== "Professional licensing");
+  const score = immigrationChecks.length
+    ? immigrationChecks.reduce((s, c) => s + WEIGHT[c.outcome], 0) / immigrationChecks.length
+    : 0;
+  const hardFail = immigrationChecks.some((c) => c.outcome === "not-met" && HARD_FACTORS.has(c.factor));
+  const anyNotMet = immigrationChecks.some((c) => c.outcome === "not-met");
   let level: MatchLevel;
   if (hardFail) level = "not-yet";
   else if (anyNotMet) level = "needs-work";

@@ -12,6 +12,7 @@ import type {
 } from "./types";
 import type { PointsEstimate } from "./eligibility";
 import type { CostTotals } from "./costs";
+import type { QualificationAndLicensingSection, QualificationFreeSummary } from "./qualifications";
 
 export interface ReportAssessment extends PathwayAssessment {
   name: string;
@@ -58,6 +59,7 @@ export interface FreeReport {
     label: string;
     value: string;
   }[];
+  qualificationSummary?: QualificationFreeSummary;
   countriesWorthExploring: FreeReportCountry[];
   possibleOptions: FreeReportOption[];
   costRange: {
@@ -151,6 +153,7 @@ export interface PremiumReport {
   destination: CountrySlug | "";
   pathwaySlug: string;
   eligibility?: EligibilitySection;
+  qualificationAndLicensing?: QualificationAndLicensingSection;
   budget?: BudgetSection;
   roadmap?: RoadmapSection;
   rcip?: RcipSection;

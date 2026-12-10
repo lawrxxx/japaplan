@@ -89,7 +89,15 @@ export async function downloadReportPdf(report: PremiumReport) {
     ["Name", p.fullName || "Not given"],
     ["Countries of interest", countriesList],
     ["Age", p.age != null ? `${p.age} years` : "Not given"],
-    ["Highest education", p.education ? EDUCATION_LABEL[p.education] : "Not given"],
+    ["Highest qualification", p.education ? EDUCATION_LABEL[p.education] : "Not given"],
+    ...(p.qualificationDetails?.exactTitle?.trim() ? [["Qualification title", p.qualificationDetails.exactTitle.trim()] as [string, string]] : []),
+    ...(p.qualificationDetails?.fieldOfStudy?.trim() ? [["Field of study", p.qualificationDetails.fieldOfStudy.trim()] as [string, string]] : []),
+    ...(report.qualificationAndLicensing?.regulatedProfession.applies
+      ? [
+          ["Regulated profession", report.qualificationAndLicensing.regulatedProfession.professionLabel] as [string, string],
+          ["Current registration", report.qualificationAndLicensing.regulatedProfession.currentRegistrationSummary] as [string, string],
+        ]
+      : []),
     ["Work field", occupationLabel(p)],
     ["Work experience", p.experienceYears != null ? `${p.experienceYears} year(s)` : "Not given"],
     ["Marital status / family moving", `${p.maritalStatus || "Not given"} / ${p.dependants}`],
@@ -103,6 +111,27 @@ export async function downloadReportPdf(report: PremiumReport) {
     if (p.rcip.settlementFundsNgn != null) prof.push(["Living funds available", ngn(p.rcip.settlementFundsNgn)]);
   }
   for (const [k, v] of prof) row(k, v);
+
+  if (report.qualificationAndLicensing) {
+    const q = report.qualificationAndLicensing;
+    heading("Qualification recognition & professional licensing");
+    if (q.needsClarification && q.clarificationMessage) text(q.clarificationMessage, { bold: true, size: 9, gap: 4 });
+    text(q.academicOverview, { size: 9, gap: 4 });
+    for (const ca of q.credentialAssessments) {
+      bullet(`${ca.countryName} (${ca.authority}): ${ca.summary}`, MUTED);
+    }
+    if (q.regulatedProfession.applies) {
+      y += 4;
+      text(`Regulated profession: ${q.regulatedProfession.professionLabel} (${q.regulatedProfession.currentRegistrationSummary})`, { bold: true, size: 10, gap: 2 });
+      bullet(`Immigration eligibility: ${q.regulatedProfession.fourPillars.immigrationEligibility}`, MUTED);
+      bullet(`Professional recognition: ${q.regulatedProfession.fourPillars.professionalRecognition}`, MUTED);
+      bullet(`Professional registration: ${q.regulatedProfession.fourPillars.professionalRegistration}`, MUTED);
+      bullet(`Permission to practise: ${q.regulatedProfession.fourPillars.permissionToPractise}`, MUTED);
+      for (const reg of q.regulatedProfession.countryRegulators) {
+        bullet(`${reg.countryName} regulator (${reg.body}): ${reg.note}`, MUTED);
+      }
+    }
+  }
 
   if (report.eligibility) {
     const e = report.eligibility;

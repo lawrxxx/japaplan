@@ -9,8 +9,9 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
 import { countries, countryName } from "@/data/countries";
+import { EDUCATION_LABEL, hasRegulatedProfession, professionalFieldDisplay, registrationSummary } from "@/lib/qualifications";
 import { formatDate, formatNaira } from "@/lib/utils";
-import type { CountrySlug } from "@/lib/types";
+import type { CountrySlug, MigrationProfile } from "@/lib/types";
 
 type DeliveryStatus = "queued" | "accepted" | "delivered" | "bounced" | "failed" | "simulated" | "unconfigured" | "sent";
 type PurchaseStatus = "pending" | "verified" | "failed" | "expired" | "cancelled" | "underpaid";
@@ -21,6 +22,7 @@ interface LeadRow {
   email: string;
   whatsappNumber: string;
   interestedCountries: CountrySlug[];
+  profile?: MigrationProfile;
   assessmentCompletedAt: string | null;
   freeReportToken: string | null;
   freeReportGeneratedAt: string | null;
@@ -435,7 +437,15 @@ export function AdminView() {
                         {l.interestedCountries.length ? l.interestedCountries.map((c) => countryName(c)).join(", ") : "All 5"}
                       </td>
                       <td className="px-4 py-3 text-xs text-muted">
-                        {l.assessmentCompletedAt ? formatDate(l.assessmentCompletedAt) : "Incomplete"}
+                        <p>{l.assessmentCompletedAt ? formatDate(l.assessmentCompletedAt) : "Incomplete"}</p>
+                        {l.profile?.education && (
+                          <p className="mt-1 font-medium text-navy-900">{EDUCATION_LABEL[l.profile.education]}</p>
+                        )}
+                        {l.profile && hasRegulatedProfession(l.profile) && (
+                          <p className="mt-0.5 text-[11px] text-navy-700">
+                            {professionalFieldDisplay(l.profile)} · {registrationSummary(l.profile)}
+                          </p>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-xs">
                         {l.freeReportGeneratedAt ? (

@@ -30,14 +30,26 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Alert } from "@/components/ui/alert";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
-import { EDUCATION_LABEL, GERMAN_LABEL } from "@/lib/eligibility";
+import { GERMAN_LABEL } from "@/lib/eligibility";
+import {
+  CURRENT_EDUCATION_OPTIONS,
+  PROFESSIONAL_FIELD_OPTIONS,
+  isLegacyAmbiguousEducation,
+  isPostSecondaryEducation,
+} from "@/lib/qualifications";
 import { emptyRcipAnswers } from "@/lib/rcip-assessment";
 import { RCIP_COMMUNITIES, RCIP_PATHWAY_SLUG } from "@/data/rcip";
 import { SCORE_HINT, SCORE_OPTIONS, TEST_NAME } from "@/lib/language";
 import { countries } from "@/data/countries";
 import { COUNTRY_MEDIA } from "@/data/country-media";
 import { trackEvent } from "@/lib/analytics-client";
-import type { CountrySlug, MigrationProfile, RcipAnswers } from "@/lib/types";
+import type {
+  CountrySlug,
+  MigrationProfile,
+  ProfessionalBackground,
+  QualificationDetails,
+  RcipAnswers,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
@@ -268,6 +280,49 @@ export function EligibilityForm() {
       },
     }));
 
+  const qualDetails: QualificationDetails = {
+    exactTitle: "",
+    fieldOfStudy: "",
+    awardingInstitution: "",
+    countryObtained: "",
+    yearCompleted: null,
+    ...(profile.qualificationDetails ?? {}),
+  };
+  const setQual = <K extends keyof QualificationDetails>(key: K, value: QualificationDetails[K]) =>
+    update((s) => ({
+      ...s,
+      profile: {
+        ...s.profile,
+        qualificationDetails: { ...(s.profile.qualificationDetails ?? {}), [key]: value },
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+
+  const prof: ProfessionalBackground = {
+    field: "",
+    otherField: "",
+    hasRegistration: "",
+    registrationBody: "",
+    registrationCountry: "",
+    registrationStatus: "",
+    relevantExperienceYears: null,
+    ...(profile.professional ?? {}),
+  };
+  const setProf = (patch: Partial<ProfessionalBackground>) =>
+    update((s) => ({
+      ...s,
+      profile: {
+        ...s.profile,
+        professional: {
+          field: "",
+          hasRegistration: "",
+          ...(s.profile.professional ?? {}),
+          ...patch,
+        },
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+
   const rcipFocus = params.get("pathway") === RCIP_PATHWAY_SLUG || state.selectedPathway === RCIP_PATHWAY_SLUG;
   const germanySelected = selectedCountries.length === 0 || selectedCountries.includes("germany");
 
@@ -281,7 +336,20 @@ export function EligibilityForm() {
       if (!profile.maritalStatus) e.push("Please choose your family or marital status.");
     }
     if (i === 2) {
-      if (!profile.education) e.push("Please choose your highest level of education.");
+      if (!profile.education) {
+        e.push("Please choose your highest completed qualification.");
+      } else if (isLegacyAmbiguousEducation(profile.education)) {
+        e.push("Your earlier answer combined multiple qualifications. Please choose your exact qualification from the updated list.");
+      }
+      if (prof.field === "other" && !prof.otherField?.trim()) {
+        e.push("Please specify your regulated or professional occupation.");
+      }
+      if (prof.field && prof.field !== "none" && !prof.hasRegistration) {
+        e.push("Please tell us whether you are currently registered with a professional body.");
+      }
+      if (prof.field && prof.field !== "none" && prof.hasRegistration === "yes" && !prof.registrationStatus) {
+        e.push("Please tell us whether your professional registration is currently active.");
+      }
       if (!profile.occupation) e.push("Please choose your main work field.");
       if (profile.experienceYears == null) e.push("Please enter how many years of work experience you have (0 if none).");
     }
@@ -583,23 +651,249 @@ export function EligibilityForm() {
             </>
           )}
 
-          {/* STEP 2: EDUCATION & WORK */}
+          {/* STEP 2: EDUCATION, PROFESSIONAL BACKGROUND & WORK */}
           {step === 2 && (
             <>
-              <Field
-                label="What is your highest completed qualification?"
-                htmlFor="edu"
-                why="Many skilled visas require a university degree, polytechnic diploma or formal trade qualification."
-              >
-                <NativeSelect id="edu" value={profile.education} onChange={(e) => set("education", e.target.value as MigrationProfile["education"])}>
-                  <option value="">Choose one...</option>
-                  {(Object.keys(EDUCATION_LABEL) as Array<keyof typeof EDUCATION_LABEL>).map((k) => (
-                    <option key={k} value={k}>
-                      {EDUCATION_LABEL[k]}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
+              <div className="space-y-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">Academic qualification</p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Choose your exact highest completed academic qualification. We assess each qualification separately rather than combining degrees and diplomas.
+                  </p>
+                </div>
+
+                {isLegacyAmbiguousEducation(profile.education) && (
+                  <Alert variant="warn" role="alert">
+                    <p>
+                      Your earlier saved answer used a combined qualification option. Please choose your exact qualification below (for example Bachelor&apos;s degree or HND) so your assessment stays accurate.
+                    </p>
+                  </Alert>
+                )}
+
+                <Field
+                  label="What is your highest completed qualification?"
+                  htmlFor="edu"
+                  why="Destination countries assess OND, NCE, HND, Bachelor's, Medical/Dental and postgraduate qualifications differently through formal credential bodies."
+                >
+                  <NativeSelect
+                    id="edu"
+                    value={isLegacyAmbiguousEducation(profile.education) ? "" : profile.education}
+                    onChange={(e) => set("education", e.target.value as MigrationProfile["education"])}
+                  >
+                    <option value="">Choose your exact qualification...</option>
+                    {CURRENT_EDUCATION_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+
+                {isPostSecondaryEducation(profile.education) && !isLegacyAmbiguousEducation(profile.education) && (
+                  <details className="rounded-xl border bg-surface/50 p-4">
+                    <summary className="cursor-pointer text-sm font-medium text-navy-950">
+                      Add qualification details (optional, helps refine your report)
+                    </summary>
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                      <Field label="Exact qualification title" htmlFor="qual-title" hint="e.g. B.Sc. Computer Science, HND Electrical Engineering, MBBS">
+                        <Input
+                          id="qual-title"
+                          value={qualDetails.exactTitle ?? ""}
+                          onChange={(e) => setQual("exactTitle", e.target.value)}
+                          placeholder="e.g. B.Sc. Nursing"
+                          maxLength={120}
+                        />
+                      </Field>
+                      <Field label="Field of study" htmlFor="qual-field" hint="e.g. Medicine and Surgery, Accounting">
+                        <Input
+                          id="qual-field"
+                          value={qualDetails.fieldOfStudy ?? ""}
+                          onChange={(e) => setQual("fieldOfStudy", e.target.value)}
+                          placeholder="e.g. Civil Engineering"
+                          maxLength={120}
+                        />
+                      </Field>
+                      <Field label="Awarding institution" htmlFor="qual-inst" hint="University, polytechnic or college name">
+                        <Input
+                          id="qual-inst"
+                          value={qualDetails.awardingInstitution ?? ""}
+                          onChange={(e) => setQual("awardingInstitution", e.target.value)}
+                          placeholder="e.g. University of Lagos"
+                          maxLength={160}
+                        />
+                      </Field>
+                      <Field label="Country obtained" htmlFor="qual-country">
+                        <Input
+                          id="qual-country"
+                          value={qualDetails.countryObtained ?? ""}
+                          onChange={(e) => setQual("countryObtained", e.target.value)}
+                          placeholder="e.g. Nigeria"
+                          maxLength={80}
+                        />
+                      </Field>
+                      <Field label="Year completed" htmlFor="qual-year">
+                        <Input
+                          id="qual-year"
+                          inputMode="numeric"
+                          value={qualDetails.yearCompleted ?? ""}
+                          onChange={(e) => {
+                            const n = numOrNull(e.target.value);
+                            setQual("yearCompleted", n ? Math.trunc(n) : null);
+                          }}
+                          placeholder="e.g. 2020"
+                          maxLength={4}
+                        />
+                      </Field>
+                    </div>
+                  </details>
+                )}
+              </div>
+
+              <div className="space-y-4 rounded-xl border bg-surface/40 p-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">Professional background</p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Academic degrees and professional licences are assessed separately. An active licence in Nigeria does not automatically give you permission to practise abroad.
+                  </p>
+                </div>
+
+                <Field
+                  label="Do you have a professional qualification or registration?"
+                  htmlFor="prof-field"
+                  why="Regulated professions such as medicine, nursing, dentistry, physiotherapy, pharmacy, teaching, engineering and law require separate licensing in destination countries."
+                >
+                  <NativeSelect
+                    id="prof-field"
+                    value={prof.field || "none"}
+                    onChange={(e) => {
+                      const nextField = e.target.value as ProfessionalBackground["field"];
+                      if (nextField === "none" || !nextField) {
+                        setProf({
+                          field: nextField,
+                          otherField: "",
+                          hasRegistration: "",
+                          registrationBody: "",
+                          registrationCountry: "",
+                          registrationStatus: "",
+                          relevantExperienceYears: null,
+                        });
+                      } else {
+                        setProf({ field: nextField });
+                      }
+                    }}
+                  >
+                    {PROFESSIONAL_FIELD_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+
+                {prof.field === "other" && (
+                  <Field label="Specify your regulated or professional occupation" htmlFor="prof-other">
+                    <Input
+                      id="prof-other"
+                      value={prof.otherField ?? ""}
+                      onChange={(e) => setProf({ otherField: e.target.value })}
+                      placeholder="e.g. Optometry, Architecture, Social work"
+                      maxLength={100}
+                    />
+                  </Field>
+                )}
+
+                {prof.field && prof.field !== "none" && (
+                  <div className="space-y-4 border-t pt-4">
+                    <Field label="Are you currently registered with a professional body?" htmlFor="prof-has-reg">
+                      <NativeSelect
+                        id="prof-has-reg"
+                        value={prof.hasRegistration}
+                        onChange={(e) => {
+                          const v = e.target.value as ProfessionalBackground["hasRegistration"];
+                          setProf({
+                            hasRegistration: v,
+                            ...(v === "no"
+                              ? { registrationBody: "", registrationCountry: "", registrationStatus: "not-registered" }
+                              : { registrationStatus: prof.registrationStatus === "not-registered" ? "" : prof.registrationStatus }),
+                          });
+                        }}
+                      >
+                        <option value="">Choose one...</option>
+                        <option value="yes">Yes, I hold a professional registration</option>
+                        <option value="no">No, I am not registered with a professional body</option>
+                      </NativeSelect>
+                    </Field>
+
+                    {prof.hasRegistration === "yes" && (
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <Field
+                          label="Which professional body issued your registration?"
+                          htmlFor="prof-body"
+                          hint="Do not enter your licence number."
+                        >
+                          <Input
+                            id="prof-body"
+                            value={prof.registrationBody ?? ""}
+                            onChange={(e) => setProf({ registrationBody: e.target.value })}
+                            placeholder="e.g. MDCN, NMCN, MRTB, PCN, COREN"
+                            maxLength={120}
+                          />
+                        </Field>
+                        <Field label="Which country is your registration valid in?" htmlFor="prof-country">
+                          <Input
+                            id="prof-country"
+                            value={prof.registrationCountry ?? ""}
+                            onChange={(e) => setProf({ registrationCountry: e.target.value })}
+                            placeholder="e.g. Nigeria"
+                            maxLength={80}
+                          />
+                        </Field>
+                        <Field label="Is your registration currently active?" htmlFor="prof-status">
+                          <NativeSelect
+                            id="prof-status"
+                            value={prof.registrationStatus ?? ""}
+                            onChange={(e) => setProf({ registrationStatus: e.target.value as ProfessionalBackground["registrationStatus"] })}
+                          >
+                            <option value="">Choose status...</option>
+                            <option value="active">Yes, currently active</option>
+                            <option value="inactive">No, inactive or expired</option>
+                            <option value="in-progress">Application or renewal in progress</option>
+                          </NativeSelect>
+                        </Field>
+                        <Field
+                          label="Years of relevant professional experience"
+                          htmlFor="prof-exp"
+                          hint="Optional if same as total work experience below."
+                        >
+                          <Input
+                            id="prof-exp"
+                            inputMode="numeric"
+                            value={prof.relevantExperienceYears ?? ""}
+                            onChange={(e) => setProf({ relevantExperienceYears: numOrNull(e.target.value) })}
+                            placeholder="e.g. 4"
+                          />
+                        </Field>
+                      </div>
+                    )}
+
+                    {prof.hasRegistration === "no" && (
+                      <Field
+                        label="Years of relevant professional work experience (optional)"
+                        htmlFor="prof-exp-unreg"
+                        hint="Leave blank if you have not started practising yet."
+                      >
+                        <Input
+                          id="prof-exp-unreg"
+                          inputMode="numeric"
+                          value={prof.relevantExperienceYears ?? ""}
+                          onChange={(e) => setProf({ relevantExperienceYears: numOrNull(e.target.value) })}
+                          placeholder="e.g. 1"
+                        />
+                      </Field>
+                    )}
+                  </div>
+                )}
+              </div>
 
               <Field
                 label="What type of work do you do?"

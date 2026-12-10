@@ -14,6 +14,7 @@ import { DEFAULT_RATES } from "@/lib/rates";
 import { randomId } from "@/lib/utils";
 import { actionsFor } from "@/lib/next-actions";
 import { buildCountryRecommendations } from "./free-report-builder";
+import { buildQualificationAndLicensingSection } from "@/lib/qualifications";
 import {
   DISCLAIMER,
   type BudgetSection,
@@ -128,6 +129,12 @@ function buildRoadmap(profile: MigrationProfile, pathway: Pathway): RoadmapSecti
       continue;
     }
     if (c.factor === "Language") personal.push({ stage: "exams", title: `Prepare for and take your language test (${pathway.rules.languageNote})` });
+    if (c.factor === "Professional licensing") {
+      personal.push({
+        stage: "documents",
+        title: `Check destination professional recognition and licensing requirements for ${countryName(pathway.country)} before assuming you can practise`,
+      });
+    }
     if (c.factor === "Job offer") personal.push({ stage: "application-prep", title: "Target approved employers and secure a qualifying job offer" });
     if (c.factor === "School admission") personal.push({ stage: "application-prep", title: "Apply to approved schools and get your admission letter" });
     if (c.factor === "Budget") personal.push({ stage: "documents", title: "Build your savings and keep clear bank statements for living funds" });
@@ -260,10 +267,22 @@ export function buildPremiumReport(input: {
   const chosen = getPathway(input.pathwaySlug) ?? getPathway(elig.recommended[0]) ?? pathways[0];
   const has = (p: ProductId) => grants.includes(p) || grants.includes("bundle");
 
+  const targetCountries = profile.interestedCountries?.length
+    ? profile.interestedCountries
+    : profile.preferredCountry
+      ? [profile.preferredCountry]
+      : elig.recommendedCountries.map((c) => c.country);
+  const qualificationAndLicensing = has("eligibility_report")
+    ? buildQualificationAndLicensingSection(profile, targetCountries)
+    : undefined;
+
   const sourceMap = new Map<string, SourceLink>();
   for (const s of chosen.sources) sourceMap.set(s.url, s);
   for (const c of elig.recommendedCountries.slice(0, 5)) {
     sourceMap.set(c.officialUrl, { label: `${c.countryName} official immigration portal`, url: c.officialUrl });
+  }
+  if (qualificationAndLicensing) {
+    for (const s of qualificationAndLicensing.sources) sourceMap.set(s.url, s);
   }
   if (has("eligibility_report")) {
     for (const a of elig.assessments.slice(0, 6)) {
@@ -281,6 +300,7 @@ export function buildPremiumReport(input: {
     destination: chosen.country,
     pathwaySlug: chosen.slug,
     eligibility: has("eligibility_report") ? elig : undefined,
+    qualificationAndLicensing,
     budget: has("budget_report") ? buildBudget(profile, chosen, input.calculator) : undefined,
     roadmap: has("roadmap") ? buildRoadmap(profile, chosen) : undefined,
     rcip: chosen.rules.assessment === "rcip" && has("eligibility_report") ? buildRcipSection(profile, chosen) : undefined,

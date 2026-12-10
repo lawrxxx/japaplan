@@ -390,7 +390,17 @@ export function ReportTokenView({ token }: { token: string }) {
           <CardTitle className="font-display text-xl">1. Your migration profile</CardTitle>
           <CardDescription>Summary of the details you shared during your assessment.</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          {r.qualificationSummary?.needsClarification && r.qualificationSummary.clarificationMessage && (
+            <Alert variant="warn" role="alert">
+              <p>
+                {r.qualificationSummary.clarificationMessage}{" "}
+                <Link href="/eligibility" className="font-medium underline">
+                  Update qualification
+                </Link>
+              </p>
+            </Alert>
+          )}
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             {r.profileSummary.map((row) => (
               <div key={row.label} className="flex justify-between gap-4 border-b pb-2">
@@ -399,6 +409,13 @@ export function ReportTokenView({ token }: { token: string }) {
               </div>
             ))}
           </dl>
+          {r.qualificationSummary && (
+            <div className="rounded-xl border bg-surface/60 p-4 text-sm">
+              <p className="font-medium text-navy-950">Qualification and recognition overview</p>
+              <p className="mt-1 text-navy-800">{r.qualificationSummary.relevanceSummary}</p>
+              <p className="mt-2 text-xs text-muted">{r.qualificationSummary.recognitionNote}</p>
+            </div>
+          )}
         </CardContent>
       </Card>
 

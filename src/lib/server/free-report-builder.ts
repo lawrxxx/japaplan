@@ -6,6 +6,12 @@ import { DISCLAIMER } from "@/lib/report-types";
 import { countries, countryName } from "@/data/countries";
 import { getPathway, pathways } from "@/data/pathways";
 import { assessAll, BAND_LABEL, EDUCATION_LABEL, GERMAN_LABEL, occupationLabel, resultLabel } from "@/lib/eligibility";
+import {
+  buildQualificationFreeSummary,
+  hasRegulatedProfession,
+  professionalFieldDisplay,
+  registrationSummary,
+} from "@/lib/qualifications";
 import { buildCostLines, defaultCalculatorState, totals } from "@/lib/costs";
 import { stagesFor } from "@/lib/roadmap";
 import { formatNaira, randomId } from "@/lib/utils";
@@ -158,10 +164,21 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
   }
   nextSteps.push("Confirm whether your budget covers both government fees and the living funds you may need to show in your bank account.");
 
+  const qualificationSummary = buildQualificationFreeSummary(profile);
+  const qualDetails = profile.qualificationDetails;
+
   const profileSummary: { label: string; value: string }[] = [
     { label: "Countries of interest", value: targetCountries.length ? targetCountries.map((c) => countryName(c)).join(", ") : "Open to all 5 countries" },
     { label: "Age", value: profile.age != null ? `${profile.age} years` : "Not given" },
-    { label: "Education", value: profile.education ? EDUCATION_LABEL[profile.education] : "Not given" },
+    { label: "Highest qualification", value: profile.education ? EDUCATION_LABEL[profile.education] : "Not given" },
+    ...(qualDetails?.exactTitle?.trim() ? [{ label: "Qualification title", value: qualDetails.exactTitle.trim() }] : []),
+    ...(qualDetails?.fieldOfStudy?.trim() ? [{ label: "Field of study", value: qualDetails.fieldOfStudy.trim() }] : []),
+    ...(hasRegulatedProfession(profile)
+      ? [
+          { label: "Regulated profession", value: professionalFieldDisplay(profile) },
+          { label: "Current registration", value: registrationSummary(profile) },
+        ]
+      : []),
     { label: "Work field", value: occupationLabel(profile) },
     { label: "Work experience", value: profile.experienceYears != null ? `${profile.experienceYears} year(s)` : "Not given" },
     { label: "English test", value: BAND_LABEL[profile.languageBand] ?? "Not given" },
@@ -175,6 +192,7 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
     generatedAt: new Date().toISOString(),
     firstName: firstName.trim() || "there",
     profileSummary,
+    qualificationSummary,
     countriesWorthExploring: topCountries,
     possibleOptions,
     costRange: {
