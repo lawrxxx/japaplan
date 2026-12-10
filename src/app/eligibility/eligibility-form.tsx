@@ -12,7 +12,8 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Disclaimer } from "@/components/site/disclaimer";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
-import { assessAll, BAND_LABEL, EDUCATION_LABEL, LEVEL_LABEL } from "@/lib/eligibility";
+import { assessAll, EDUCATION_LABEL, LEVEL_LABEL } from "@/lib/eligibility";
+import { SCORE_HINT, SCORE_OPTIONS, TEST_NAME } from "@/lib/language";
 import { countries, countryName } from "@/data/countries";
 import { getPathway } from "@/data/pathways";
 import type { CountrySlug, MigrationProfile } from "@/lib/types";
@@ -116,6 +117,7 @@ export function EligibilityForm() {
     }
     if (i === 2) {
       if (!profile.languageTest) e.push("Tell us whether you've taken a language test.");
+      else if (profile.languageTest !== "none" && profile.languageBand === 0) e.push("Select your result.");
     }
     if (i === 3) {
       if (!profile.objective) e.push("Select your main objective.");
@@ -256,7 +258,8 @@ export function EligibilityForm() {
                     onChange={(e) => {
                       const v = e.target.value as MigrationProfile["languageTest"];
                       set("languageTest", v);
-                      if (v === "none") set("languageBand", 0);
+                      // Scores aren't comparable across tests, so ask again after a switch
+                      set("languageBand", 0);
                     }}
                   >
                     <option value="">Select…</option>
@@ -265,21 +268,20 @@ export function EligibilityForm() {
                     <option value="pte">PTE</option>
                     <option value="toefl">TOEFL</option>
                     <option value="celpip">CELPIP</option>
-                    <option value="other">Other / OET</option>
+                    <option value="oet">OET</option>
+                    <option value="other">Other</option>
                   </NativeSelect>
                 </Field>
                 {profile.languageTest && profile.languageTest !== "none" && (
                   <div className="space-y-1.5">
-                    <Label>Your overall result (IELTS equivalent)</Label>
+                    <Label>Your {TEST_NAME[profile.languageTest]} result</Label>
                     <Choice
                       name="Language result"
-                      options={[4.5, 5.5, 6, 7, 8].map((b) => ({ value: String(b), label: BAND_LABEL[b] }))}
+                      options={SCORE_OPTIONS[profile.languageTest].map((o) => ({ value: String(o.band), label: o.label }))}
                       value={String(profile.languageBand)}
                       onChange={(v) => set("languageBand", Number(v) as MigrationProfile["languageBand"])}
                     />
-                    <p className="text-xs text-muted">
-                      For PTE, TOEFL or CELPIP, use the score comparison published by your test provider or the immigration authority. Each country accepts specific tests — check the pathway page.
-                    </p>
+                    <p className="text-xs text-muted">{SCORE_HINT[profile.languageTest]}</p>
                   </div>
                 )}
               </>

@@ -2,7 +2,8 @@
 
 import type { PremiumReport } from "./report-types";
 import { countryName } from "@/data/countries";
-import { EDUCATION_LABEL, BAND_LABEL, LEVEL_LABEL, occupationLabel } from "./eligibility";
+import { EDUCATION_LABEL, LEVEL_LABEL, occupationLabel } from "./eligibility";
+import { languageLabel } from "./language";
 import { KIND_LABEL } from "./costs";
 import { formatDate } from "./utils";
 
@@ -88,7 +89,7 @@ export async function downloadReportPdf(report: PremiumReport) {
     ["Occupation", occupationLabel(p)],
     ["Work experience", p.experienceYears != null ? `${p.experienceYears} year(s)` : "—"],
     ["Marital status / family moving", `${p.maritalStatus || "—"} / ${p.dependants}`],
-    ["Language", BAND_LABEL[p.languageBand] ?? "—"],
+    ["Language", languageLabel(p)],
     ["Budget", p.budgetNgn != null ? ngn(p.budgetNgn) : "—"],
     ["Preferred destination", countryName(p.preferredCountry)],
     ["Target", `Within ${p.targetMonths} months`],

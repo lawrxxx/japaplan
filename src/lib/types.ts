@@ -142,7 +142,7 @@ export interface MigrationProfile {
   experienceYears: number | null;
   maritalStatus: MaritalStatus | "";
   dependants: number;
-  languageTest: "ielts" | "pte" | "toefl" | "celpip" | "other" | "none" | "";
+  languageTest: "ielts" | "pte" | "toefl" | "celpip" | "oet" | "other" | "none" | "";
   languageBand: LanguageBand;
   budgetNgn: number | null;
   preferredCountry: CountrySlug | "";

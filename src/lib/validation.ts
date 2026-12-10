@@ -23,7 +23,7 @@ export const profileSchema = z.object({
   experienceYears: z.number().min(0).max(60).nullable(),
   maritalStatus: z.enum(["single", "married", "partner", "divorced", "widowed", ""]),
   dependants: z.number().int().min(0).max(10),
-  languageTest: z.enum(["ielts", "pte", "toefl", "celpip", "other", "none", ""]),
+  languageTest: z.enum(["ielts", "pte", "toefl", "celpip", "oet", "other", "none", ""]),
   languageBand: z.union([z.literal(0), z.literal(4.5), z.literal(5.5), z.literal(6), z.literal(7), z.literal(8)]),
   budgetNgn: z.number().min(0).max(1e12).nullable(),
   preferredCountry: z.enum(["canada", "united-kingdom", "australia", ""]),

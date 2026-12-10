@@ -2,7 +2,8 @@
 
 import type { PremiumReport } from "@/lib/report-types";
 import { countryName } from "@/data/countries";
-import { BAND_LABEL, EDUCATION_LABEL, LEVEL_LABEL, occupationLabel } from "@/lib/eligibility";
+import { EDUCATION_LABEL, LEVEL_LABEL, occupationLabel } from "@/lib/eligibility";
+import { languageLabel } from "@/lib/language";
 import { KIND_LABEL } from "@/lib/costs";
 import { LEVEL_STYLE, OutcomeIcon } from "@/components/site/assessment-ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,7 +28,7 @@ export function ReportContent({ report }: { report: PremiumReport }) {
               ["Highest education", p.education ? EDUCATION_LABEL[p.education] : "—"],
               ["Occupation", occupationLabel(p)],
               ["Work experience", p.experienceYears != null ? `${p.experienceYears} year(s)` : "—"],
-              ["Language", BAND_LABEL[p.languageBand]],
+              ["Language", languageLabel(p)],
               ["Family moving with you", p.dependants],
               ["Budget", p.budgetNgn != null ? formatNaira(p.budgetNgn) : "—"],
               ["Destination", countryName(report.destination)],
