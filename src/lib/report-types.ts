@@ -33,6 +33,23 @@ export interface CountryRecommendation {
   officialUrl: string;
 }
 
+export interface FreeReportCountry {
+  country: CountrySlug;
+  countryName: string;
+  matchLabel: string;
+  summary: string;
+}
+
+export interface FreeReportOption {
+  pathwaySlug: string;
+  pathwayName: string;
+  country: CountrySlug;
+  countryName: string;
+  matchLabel: string;
+  overview: string;
+  jobOfferNeeded: string;
+}
+
 export interface FreeReport {
   id: string;
   generatedAt: string;
@@ -41,31 +58,20 @@ export interface FreeReport {
     label: string;
     value: string;
   }[];
-  countriesWorthExploring: CountryRecommendation[];
-  possibleOptions: {
-    pathwaySlug: string;
-    pathwayName: string;
-    country: CountrySlug;
-    countryName: string;
-    matchLabel: string;
-    whyRecommended: string;
-    jobOfferNeeded: string;
-    languageSummary: string;
-    officialUrl: string;
-  }[];
-  estimatedCosts: {
+  countriesWorthExploring: FreeReportCountry[];
+  possibleOptions: FreeReportOption[];
+  costRange: {
     lowNgn: number;
     highNgn: number;
-    includesHeldFundsNote: string;
-    breakdown: {
-      countryName: string;
-      pathwayName: string;
-      spendEstimateNgn: number;
-      heldFundsNgn: number;
-    }[];
+    note: string;
   };
-  documentsNeeded: string[];
   nextSteps: string[];
+  lockedPreview: {
+    countriesCompared: number;
+    pathwaysAnalysed: number;
+    documentItemsCount: number;
+    roadmapStagesCount: number;
+  };
   disclaimer: string;
 }
 

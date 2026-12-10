@@ -7,14 +7,28 @@ export interface EmailSendInput {
   subject: string;
   text: string;
   html: string;
+  /** Stable idempotency key so retries never produce duplicate emails in Resend. */
+  idempotencyKey?: string;
 }
+
+export type EmailDeliveryStatus =
+  | "queued"
+  | "accepted"
+  | "delivered"
+  | "bounced"
+  | "failed"
+  | "simulated"
+  | "unconfigured";
 
 export interface EmailSendResult {
   ok: boolean;
-  status: "sent" | "simulated" | "failed";
+  status: EmailDeliveryStatus;
   providerId?: string;
   error?: string;
+  attempts: number;
 }
+
+const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function unsubSecret(): string {
   return (process.env.APP_SECRET || process.env.BACHS_WEBHOOK_SECRET || process.env.ADMIN_PASSWORD || "japaplan-local-dev-secret").trim();
@@ -44,46 +58,112 @@ export function verifyUnsubscribeToken(token: string): { email: string; channel:
   }
 }
 
+export function isProductionRuntime(): boolean {
+  return process.env.VERCEL_ENV === "production";
+}
+
+export function isSimulationForced(): boolean {
+  const mode = (process.env.EMAIL_MODE ?? "").trim().toLowerCase();
+  return mode === "log" || process.env.JAPAPLAN_E2E === "1";
+}
+
 export function isEmailConfigured(): boolean {
   const key = (process.env.RESEND_API_KEY ?? "").trim();
-  const mode = (process.env.EMAIL_MODE ?? "").trim().toLowerCase();
-  return !!key && mode !== "log" && process.env.JAPAPLAN_E2E !== "1";
+  return !!key && !isSimulationForced();
+}
+
+export function configuredEmailFrom(): string {
+  return (process.env.EMAIL_FROM ?? "").trim() || "JapaPlan <onboarding@resend.dev>";
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
  * Sends transactional or consented follow-up email via Resend REST API.
- * When RESEND_API_KEY is unset (or EMAIL_MODE=log / JAPAPLAN_E2E=1), safely simulates delivery
- * without sending live emails to real addresses during testing.
+ * - Never fakes "simulated" success in Vercel Production when RESEND_API_KEY is missing.
+ * - Distinguishes provider acceptance ("accepted") from confirmed inbox delivery ("delivered" via webhook).
+ * - Retries transient network/429/5xx failures up to 3 times using Resend Idempotency-Key so retries never send duplicates.
  */
 export async function sendEmail(input: EmailSendInput): Promise<EmailSendResult> {
-  if (!isEmailConfigured()) {
-    return { ok: true, status: "simulated", providerId: `sim_email_${Date.now()}` };
+  const recipient = input.to.trim().toLowerCase();
+  if (!SIMPLE_EMAIL_RE.test(recipient)) {
+    return { ok: false, status: "failed", error: "Invalid recipient email address.", attempts: 0 };
   }
-  const apiKey = process.env.RESEND_API_KEY!.trim();
-  const from = (process.env.EMAIL_FROM || "JapaPlan <reports@japaplan.com>").trim();
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
+
+  if (isSimulationForced()) {
+    return { ok: true, status: "simulated", providerId: `sim_email_${Date.now()}`, attempts: 1 };
+  }
+
+  const apiKey = (process.env.RESEND_API_KEY ?? "").trim();
+  if (!apiKey) {
+    if (isProductionRuntime()) {
+      const error = "Email delivery is not configured on the server yet (RESEND_API_KEY is missing in Vercel Production).";
+      console.error("[email]", error, { to: recipient, subject: input.subject });
+      return { ok: false, status: "unconfigured", error, attempts: 0 };
+    }
+    return { ok: true, status: "simulated", providerId: `sim_email_${Date.now()}`, attempts: 1 };
+  }
+
+  const from = configuredEmailFrom();
+  const maxAttempts = 3;
+  let lastError = "Email delivery failed.";
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const headers: Record<string, string> = {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
+      };
+      if (input.idempotencyKey) {
+        headers["Idempotency-Key"] = input.idempotencyKey;
+      }
+
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          from,
+          to: [recipient],
+          subject: input.subject,
+          text: input.text,
+          html: input.html,
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(12_000),
+      });
+
+      const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string; name?: string };
+      if (res.ok && body.id) {
+        return { ok: true, status: "accepted", providerId: body.id, attempts: attempt };
+      }
+
+      lastError = body.message || `Email provider returned HTTP ${res.status}`;
+      console.error("[email] Resend error", {
+        attempt,
+        status: res.status,
+        name: body.name,
+        message: lastError,
         from,
-        to: [input.to],
-        subject: input.subject,
-        text: input.text,
-        html: input.html,
-      }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
-    });
-    const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
-    if (!res.ok) {
-      return { ok: false, status: "failed", error: body.message || `Resend returned ${res.status}` };
+        to: recipient,
+      });
+
+      // Retry only on rate limit or 5xx transient server errors.
+      const retryable = res.status === 429 || res.status >= 500;
+      if (!retryable || attempt === maxAttempts) {
+        return { ok: false, status: "failed", error: lastError, attempts: attempt };
+      }
+      await sleep(attempt * 400);
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : "Network error contacting email provider";
+      console.error("[email] Network failure", { attempt, error: lastError, to: recipient });
+      if (attempt === maxAttempts) {
+        return { ok: false, status: "failed", error: lastError, attempts: attempt };
+      }
+      await sleep(attempt * 400);
     }
-    return { ok: true, status: "sent", providerId: body.id };
-  } catch (err) {
-    return { ok: false, status: "failed", error: err instanceof Error ? err.message : "Email network error" };
   }
+
+  return { ok: false, status: "failed", error: lastError, attempts: maxAttempts };
 }

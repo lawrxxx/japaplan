@@ -6,8 +6,19 @@ import crypto from "node:crypto";
 import type { CalculatorState, CountrySlug, MigrationProfile, ProductId } from "@/lib/types";
 import type { FreeReport, PremiumReport } from "@/lib/report-types";
 
+export type DeliveryStatus =
+  | "queued"
+  | "accepted"
+  | "sent"
+  | "delivered"
+  | "bounced"
+  | "failed"
+  | "simulated"
+  | "unconfigured";
+
 export interface FollowupLog {
   immediate?: string;
+  fullReportEmail?: string;
   day1?: string;
   day3?: string;
   day5?: string;
@@ -36,6 +47,10 @@ export interface LeadRecord {
   consentRecordedAt: string;
   unsubscribedEmailAt: string | null;
   unsubscribedWhatsappAt: string | null;
+  emailDeliveryStatus?: DeliveryStatus;
+  emailDeliveryError?: string;
+  emailProviderId?: string;
+  emailDeliveryUpdatedAt?: string;
   followupsSent: FollowupLog;
   purchased: boolean;
   purchaseDate: string | null;
@@ -57,6 +72,10 @@ export interface StoredReport {
   fullReport?: PremiumReport;
   unlockedReference?: string;
   unlockedAt?: string;
+  emailDeliveryStatus?: DeliveryStatus;
+  emailDeliveryError?: string;
+  emailProviderId?: string;
+  emailResendCount?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -93,7 +112,7 @@ export interface DeliveryRecord {
   to: string;
   subject?: string;
   preview: string;
-  status: "sent" | "simulated" | "failed";
+  status: DeliveryStatus;
   providerId?: string;
   error?: string;
   createdAt: string;
@@ -456,16 +475,35 @@ export async function markFollowupSent(
   const store = await readStore();
   const now = new Date().toISOString();
   const lead = store.leads[leadId];
+  const succeeded = delivery.status === "accepted" || delivery.status === "sent" || delivery.status === "delivered" || delivery.status === "simulated";
+
   if (lead) {
-    lead.followupsSent[step] = now;
+    if (succeeded) {
+      lead.followupsSent[step] = now;
+    }
+    if (delivery.channel === "email" && (step === "immediate" || step === "fullReportEmail")) {
+      lead.emailDeliveryStatus = delivery.status;
+      lead.emailDeliveryError = delivery.error;
+      if (delivery.providerId) lead.emailProviderId = delivery.providerId;
+      lead.emailDeliveryUpdatedAt = now;
+      if (lead.freeReportToken && store.reports[lead.freeReportToken]) {
+        const rpt = store.reports[lead.freeReportToken];
+        rpt.emailDeliveryStatus = delivery.status;
+        rpt.emailDeliveryError = delivery.error;
+        if (delivery.providerId) rpt.emailProviderId = delivery.providerId;
+        rpt.updatedAt = now;
+      }
+    }
     lead.updatedAt = now;
   }
+
   store.deliveries.push({
     ...delivery,
     id: newSecureToken("dlv"),
     createdAt: now,
   });
-  if (delivery.status !== "failed") {
+
+  if (succeeded && step !== "immediate" && step !== "fullReportEmail") {
     store.events.push({
       id: newSecureToken("evt"),
       name: delivery.channel === "email" ? "followup_email_sent" : "followup_whatsapp_sent",
@@ -476,6 +514,54 @@ export async function markFollowupSent(
     });
   }
   await writeStore(store);
+}
+
+export async function incrementReportResendCount(token: string): Promise<number> {
+  const store = await readStore();
+  const rpt = store.reports[token];
+  if (!rpt) return 0;
+  rpt.emailResendCount = (rpt.emailResendCount ?? 0) + 1;
+  rpt.updatedAt = new Date().toISOString();
+  await writeStore(store);
+  return rpt.emailResendCount;
+}
+
+/** Updates delivery status from email provider webhooks (e.g. Resend email.delivered / email.bounced). */
+export async function updateDeliveryStatusByProviderId(
+  providerId: string,
+  status: DeliveryStatus,
+  error?: string,
+): Promise<boolean> {
+  const store = await readStore();
+  const now = new Date().toISOString();
+  let updated = false;
+
+  for (const dlv of store.deliveries) {
+    if (dlv.providerId === providerId) {
+      dlv.status = status;
+      if (error) dlv.error = error;
+      updated = true;
+    }
+  }
+  for (const lead of Object.values(store.leads)) {
+    if (lead.emailProviderId === providerId) {
+      lead.emailDeliveryStatus = status;
+      if (error) lead.emailDeliveryError = error;
+      lead.emailDeliveryUpdatedAt = now;
+      updated = true;
+    }
+  }
+  for (const rpt of Object.values(store.reports)) {
+    if (rpt.emailProviderId === providerId) {
+      rpt.emailDeliveryStatus = status;
+      if (error) rpt.emailDeliveryError = error;
+      rpt.updatedAt = now;
+      updated = true;
+    }
+  }
+
+  if (updated) await writeStore(store);
+  return updated;
 }
 
 export async function listLeads(): Promise<LeadRecord[]> {

@@ -1,31 +1,33 @@
 import Link from "next/link";
+import { ShieldCheck } from "lucide-react";
 import { Logo } from "./logo";
 
 const groups = [
   {
-    title: "Explore",
+    title: "Destinations",
     links: [
-      { href: "/countries", label: "All 5 countries" },
-      { href: "/compare", label: "Compare countries" },
-      { href: "/eligibility", label: "Free migration report" },
-      { href: "/calculator", label: "Cost calculator" },
-      { href: "/roadmap", label: "Roadmap" },
-      { href: "/glossary", label: "Terms explained" },
+      { href: "/countries/canada", label: "Canada" },
+      { href: "/countries/united-kingdom", label: "United Kingdom" },
+      { href: "/countries/australia", label: "Australia" },
+      { href: "/countries/new-zealand", label: "New Zealand" },
+      { href: "/countries/germany", label: "Germany" },
     ],
   },
   {
-    title: "Your plan",
+    title: "Planning tools",
     links: [
-      { href: "/dashboard", label: "Dashboard" },
-      { href: "/documents", label: "Document checklist" },
-      { href: "/reports", label: "Saved reports" },
+      { href: "/eligibility", label: "Get my free report" },
+      { href: "/compare", label: "Compare countries" },
+      { href: "/calculator", label: "Cost calculator" },
+      { href: "/roadmap", label: "Migration roadmap" },
       { href: "/pricing", label: "Pricing (₦0 / ₦3,000)" },
       { href: "/settings", label: "Data & purchases" },
     ],
   },
   {
-    title: "Info",
+    title: "About & legal",
     links: [
+      { href: "/glossary", label: "Terms explained" },
       { href: "/privacy", label: "Privacy policy" },
       { href: "/terms", label: "Terms of service" },
       { href: "/disclaimer", label: "Disclaimer" },
@@ -36,22 +38,24 @@ const groups = [
 
 export function SiteFooter() {
   return (
-    <footer className="no-print border-t bg-surface">
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)]">
-        <div className="space-y-3">
-          <Logo />
-          <p className="max-w-xs text-sm text-muted">Clear migration planning for Canada, the UK, Australia, New Zealand and Germany.</p>
-          <p className="max-w-sm text-xs leading-relaxed text-muted">
+    <footer className="no-print border-t border-navy-800 bg-navy-950 text-white">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.5fr_repeat(3,1fr)]">
+        <div className="space-y-4">
+          <Logo inverted />
+          <p className="max-w-xs text-sm leading-relaxed text-white/80">
+            A calm, practical relocation companion for Canada, the UK, Australia, New Zealand and Germany.
+          </p>
+          <p className="max-w-sm text-xs leading-relaxed text-white/55">
             JapaPlan provides planning information and preliminary assessments only. It does not submit visa applications, guarantee approval or provide regulated immigration advice. Always confirm requirements on official government websites.
           </p>
         </div>
         {groups.map((g) => (
           <div key={g.title}>
-            <h4 className="text-sm font-semibold text-navy-950">{g.title}</h4>
-            <ul className="mt-3 space-y-2">
+            <h4 className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-200">{g.title}</h4>
+            <ul className="mt-4 space-y-2.5">
               {g.links.map((l) => (
                 <li key={l.href}>
-                  <Link href={l.href} className="text-sm text-muted hover:text-navy-950">
+                  <Link href={l.href} className="text-sm text-white/75 transition-colors hover:text-white">
                     {l.label}
                   </Link>
                 </li>
@@ -60,10 +64,12 @@ export function SiteFooter() {
           </div>
         ))}
       </div>
-      <div className="border-t">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-muted sm:flex-row sm:justify-between sm:px-6">
+      <div className="border-t border-white/10">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-white/60 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <span>© {new Date().getFullYear()} JapaPlan. Built for people planning their move abroad.</span>
-          <span>Payments securely processed by Bachs.</span>
+          <span className="inline-flex items-center gap-1.5 text-white/70">
+            <ShieldCheck className="size-3.5 text-brand-200" /> Secure naira payments processed by Bachs
+          </span>
         </div>
       </div>
     </footer>

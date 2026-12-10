@@ -3,6 +3,7 @@ import { isValidBachsCheckoutId, verifyReference } from "@/lib/server/entitlemen
 import { BachsConfigError, BachsUnavailableError, normaliseSecret } from "@/lib/server/bachs";
 import { json } from "@/lib/server/http";
 import { recordVerifiedPurchase } from "@/lib/server/store";
+import { sendFullReportDeliveryEmail } from "@/lib/server/followups";
 
 export const runtime = "nodejs";
 
@@ -87,14 +88,21 @@ export async function POST(req: Request) {
         return json({ error: "Payment not yet confirmed" }, 503);
       }
       if (result.ok) {
-        await recordVerifiedPurchase({
+        const recorded = await recordVerifiedPurchase({
           reference: result.receipt.reference,
           email: result.receipt.email,
           productId: result.receipt.productId,
           amountNgn: Math.round(result.receipt.amountKobo / 100),
           paidAt: result.receipt.paidAt,
           reportToken: result.reportToken,
-        }).catch(() => {});
+        }).catch(() => ({ duplicate: false, reportToken: result.reportToken }));
+        const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || new URL(req.url).origin;
+        await sendFullReportDeliveryEmail({
+          email: result.receipt.email,
+          reportToken: recorded.reportToken ?? result.reportToken ?? undefined,
+          reference: result.receipt.reference,
+          origin,
+        }).catch((err) => console.error("[webhook] Full report email error", err));
       }
       markSeen(eventId);
       return json({ received: true, verified: result.ok });

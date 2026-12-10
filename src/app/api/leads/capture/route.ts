@@ -100,13 +100,23 @@ export async function POST(req: Request) {
     }).catch(() => {});
 
     const updatedLead = { ...lead, freeReportToken: stored.token };
-    const emailRes = await sendFreeReportDeliveryEmail(updatedLead, origin).catch(() => null);
+    let emailStatus = "failed";
+    let emailError: string | undefined;
+    try {
+      const emailRes = await sendFreeReportDeliveryEmail(updatedLead, origin);
+      emailStatus = emailRes?.status ?? "failed";
+      emailError = emailRes?.error;
+    } catch (err) {
+      emailError = err instanceof Error ? err.message : "Email delivery error";
+      console.error("[leads/capture] Free report email delivery threw", err);
+    }
 
     return json({
       token: stored.token,
       reportUrl,
       freeReport,
-      emailStatus: emailRes?.status ?? "simulated",
+      emailStatus,
+      emailError: emailError ?? null,
     });
   } catch (err) {
     return handleError(err);

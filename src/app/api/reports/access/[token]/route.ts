@@ -75,6 +75,8 @@ export async function GET(_req: Request, context: { params: Promise<{ token: str
         unlocked,
         unlockedReference,
         fullReport,
+        emailDeliveryStatus: stored.emailDeliveryStatus ?? lead?.emailDeliveryStatus ?? null,
+        emailDeliveryError: stored.emailDeliveryError ?? lead?.emailDeliveryError ?? null,
         createdAt: stored.createdAt,
       },
       { headers: { "Cache-Control": "no-store" } },
