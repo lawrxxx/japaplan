@@ -73,6 +73,16 @@
   }
 }
 
+/* iOS Safari zooms into any form field under 16px and leaves the page shifted.
+   Keep every field at 16px on phones, whatever classes a component adds. */
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;
