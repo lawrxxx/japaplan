@@ -17,12 +17,29 @@ export function isValidReference(ref: unknown): ref is string {
   return typeof ref === "string" && REFERENCE_RE.test(ref);
 }
 
+export interface PlanSnapshot {
+  profile: unknown;
+  pathwaySlug: string;
+}
+
 export type VerifyResult =
-  | { ok: true; receipt: PurchaseReceipt }
+  | { ok: true; receipt: PurchaseReceipt; snapshot?: PlanSnapshot }
   | { ok: false; state: "pending" | "failed" | "abandoned" | "invalid" | "not_found" | "mismatch"; message: string };
 
 // Successful verifications are immutable, so cache them per server instance.
-const cache = new Map<string, PurchaseReceipt>();
+const cache = new Map<string, { receipt: PurchaseReceipt; snapshot?: PlanSnapshot }>();
+
+/** The plan answers saved with a payment, so the report can be rebuilt on another device. */
+function snapshotFrom(meta: Record<string, unknown>): PlanSnapshot | undefined {
+  const raw = meta.plan_snapshot;
+  if (typeof raw !== "string" || raw.length > 4000) return undefined;
+  try {
+    const v = JSON.parse(raw) as PlanSnapshot;
+    return v && typeof v === "object" && typeof v.pathwaySlug === "string" ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Validate a Paystack transaction as a genuine JapaPlan purchase:
@@ -66,20 +83,20 @@ async function validateTransaction(tx: PaystackTransaction, depth = 0): Promise<
     email: tx.customer?.email,
     grants: products[productId].grants,
   };
-  return { ok: true, receipt };
+  return { ok: true, receipt, snapshot: snapshotFrom(meta) };
 }
 
 export async function verifyReference(reference: string, depth = 0): Promise<VerifyResult> {
   if (!isValidReference(reference)) return { ok: false, state: "invalid", message: "Invalid reference format." };
   const hit = cache.get(reference);
-  if (hit) return { ok: true, receipt: { ...hit, verifiedAt: new Date().toISOString() } };
+  if (hit) return { ok: true, receipt: { ...hit.receipt, verifiedAt: new Date().toISOString() }, snapshot: hit.snapshot };
 
   const res = await verifyTransaction(reference);
   if (!res.ok || !res.body.data) {
     return { ok: false, state: res.status === 404 || res.status === 400 ? "not_found" : "pending", message: res.body.message || "Could not verify payment." };
   }
   const result = await validateTransaction(res.body.data, depth);
-  if (result.ok) cache.set(reference, result.receipt);
+  if (result.ok) cache.set(reference, { receipt: result.receipt, snapshot: result.snapshot });
   return result;
 }
 
@@ -92,8 +109,12 @@ export async function entitlementsFor(references: string[], max = 12) {
   return { receipts, grants };
 }
 
-/** Find previous successful JapaPlan purchases made with an email address (purchase recovery). */
-export async function recoverByEmail(email: string) {
+/**
+ * Find previous successful JapaPlan purchases made with an email address.
+ * SERVER USE ONLY (duplicate-payment checks and masked hints). Never hand these
+ * receipts to the browser: knowing an email address is not proof of purchase.
+ */
+export async function purchasesForEmail(email: string) {
   const customer = await fetchCustomer(email);
   if (!customer.ok || !customer.body.data) return { receipts: [] as PurchaseReceipt[], grants: [] as ProductId[] };
   const list = await listSuccessfulTransactions(customer.body.data.id);

@@ -45,7 +45,7 @@ const faqs = [
   },
   {
     q: "What if I change device or clear my browser?",
-    a: "Go to Data & purchases and restore your purchases with the email you paid with or your Paystack payment reference. Your report will be regenerated for free.",
+    a: "Go to Data & purchases and enter the payment reference from your Paystack receipt email. Your purchase is unlocked again, and if the new device has no saved answers we bring back the answers you gave when you paid. Rebuilding a report you own is free.",
   },
   {
     q: "Are the costs exact?",

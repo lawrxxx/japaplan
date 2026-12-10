@@ -18,9 +18,9 @@ export default function PrivacyPage() {
           <p>Do not enter passport numbers or upload identity documents. JapaPlan does not ask for them and does not store document files.</p>
           <h2>Information sent to our servers</h2>
           <ul>
-            <li><strong>When you buy a report:</strong> your email address, the product, and an anonymous device ID are sent to Paystack to create the payment. We do not see or store your card or bank details.</li>
+            <li><strong>When you buy a report:</strong> your email address, the product, an anonymous device ID and a copy of your plan answers (age, education, occupation, experience, language result, budget, destination and goal — not your name) are sent to Paystack and stored with the transaction. The answers are saved so you can restore your report on another device with your payment reference. We do not see or store your card or bank details.</li>
             <li><strong>When you generate a report:</strong> your profile answers and payment references are sent to our server so it can verify your payment with Paystack and build the report. We do not keep a copy after responding.</li>
-            <li><strong>When you restore purchases:</strong> the email or payment reference you enter is used to look up your JapaPlan transactions with Paystack.</li>
+            <li><strong>When you restore purchases:</strong> the payment reference you enter is checked with Paystack, and the plan answers saved with that payment are returned to your browser. If you look up an email address, we only show which products were bought and the last 4 characters of each reference — never enough to unlock anything.</li>
           </ul>
           <h2>Payments</h2>
           <p>Payments are processed by Paystack. Paystack&apos;s own privacy policy applies to the information you give them during checkout.</p>

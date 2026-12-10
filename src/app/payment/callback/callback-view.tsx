@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { verifyPayment, generateReport, type VerifyOutcome } from "@/lib/payments-client";
 import { products } from "@/data/products";
 import { formatNaira } from "@/lib/utils";
+import { CopyButton } from "@/components/site/copy-button";
 
 /**
  * Paystack redirects here with ?reference=…  The redirect itself proves nothing:
@@ -73,9 +74,16 @@ export function CallbackView() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-sm text-muted">
-            Reference <span className="font-mono text-navy-900">{result.receipt.reference}</span> is saved on this device. Keep your Paystack email receipt — you can use it to restore access.
-          </p>
+          <div className="rounded-xl border bg-surface p-3 text-left">
+            <p className="text-xs text-muted">Your payment reference</p>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <span className="break-all font-mono text-sm text-navy-900">{result.receipt.reference}</span>
+              <CopyButton text={result.receipt.reference} />
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              It&apos;s saved on this device and in your Paystack receipt email. Keep it: you need it to open your report on another phone or computer.
+            </p>
+          </div>
           <Button size="lg" className="w-full" onClick={openReport}>
             Open my report
           </Button>

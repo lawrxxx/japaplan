@@ -102,7 +102,7 @@ export default function PricingPage() {
           </div>
           <div>
             <p className="font-medium">Restore on any device</p>
-            <p className="mt-1 text-muted">Use the email you paid with or your payment reference on the <Link href="/settings" className="text-brand-700 hover:underline">Data &amp; purchases</Link> page.</p>
+            <p className="mt-1 text-muted">Enter the payment reference from your Paystack receipt on the <Link href="/settings" className="text-brand-700 hover:underline">Data &amp; purchases</Link> page.</p>
           </div>
         </div>
       </Section>

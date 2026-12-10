@@ -40,7 +40,7 @@ src/
     api/payments/initialize   POST: price computed server-side → Paystack initialize
     api/payments/verify       POST: verify a reference with Paystack
     api/payments/entitlements POST: re-verify stored references → unlocked products
-    api/payments/recover      POST: restore purchases by email or reference
+    api/payments/recover      POST: restore by payment reference (email gives masked hints only)
     api/reports/generate      POST: verify, then build the premium report SERVER-SIDE
   components/ui             shadcn-style primitives
   components/site           layout and shared UI
@@ -67,7 +67,8 @@ src/
 - **Premium content is generated on the server** (`/api/reports/generate`) only after every reference is re-verified. The browser stores receipts only as references. They are re-checked with Paystack on every visit, and a forged local receipt unlocks nothing.
 - A Paystack redirect proves nothing by itself: the callback page always calls `/api/payments/verify`.
 - **Abandoned or failed** payments are shown as such and the pending reference can be dismissed. **Pending** payments (e.g. bank transfer) are retried automatically and can be re-checked from the dashboard.
-- **Recovery**: by email (Paystack customer → successful transactions filtered to `app=japaplan`) or by payment reference.
+- **Recovery (cross-device)**: the payment reference is the proof. `recover` re-verifies it with Paystack and returns the receipt plus the plan answers saved in the transaction metadata at checkout (`plan_snapshot`: profile without name, chosen pathway), so the report can be rebuilt on a new device. Looking up by **email alone never unlocks anything**: it returns masked hints (product, date, last 4 characters of the reference) so the buyer can find the full reference in their Paystack receipt email.
+- **No double charging**: `initialize` refuses with 409 when the references sent already cover the product, and also when Paystack shows that email already paid for it (in that case it asks for the reference instead of returning receipts).
 - `PAYSTACK_SECRET_KEY` is only read in `server-only` modules and never sent to the browser.
 
 ### Local-first data
@@ -179,7 +180,7 @@ node tests/e2e/journey.cjs
 node tests/e2e/premium.cjs
 ```
 
-`journey.cjs` walks the free flow on an iPhone viewport: eligibility in 4 steps, result, choose pathway, plan, paywall, calculator, roadmap, documents, dashboard, and reload persistence. `premium.cjs` buys a ₦1,000 report, checks the bundle is discounted to ₦2,000, buys it, generates the report, downloads the PDF, checks duplicate prevention, rejects a forged local receipt, and restores purchases by email on a fresh browser.
+`journey.cjs` walks the free flow on an iPhone viewport: eligibility in 4 steps, result, choose pathway, plan, paywall, calculator, roadmap, documents, dashboard, and reload persistence. `premium.cjs` buys a ₦1,000 report, checks the bundle is discounted to ₦2,000, buys it, generates the report, downloads the PDF, checks duplicate prevention, rejects a forged local receipt, checks that an email lookup only shows masked hints, restores purchases and plan answers on a fresh browser with the payment reference, and checks that re-buying with a known email is refused without leaking receipts.
 
 ### Manual test with Paystack test mode
 

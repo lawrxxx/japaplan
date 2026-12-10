@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import type { ProductId, PurchaseReceipt } from "./types";
+import type { MigrationProfile, ProductId, PurchaseReceipt } from "./types";
 import type { PremiumReport } from "./report-types";
 import { getState, update } from "./storage/local-store";
 import { repo } from "./storage/repository";
@@ -100,32 +100,51 @@ export function useEntitlements() {
 export type CheckoutResult =
   | { kind: "redirect" }
   | { kind: "already-owned"; message: string }
+  /** This email has purchases this browser hasn't restored. creditAvailable: they could get bundle credit. */
+  | { kind: "needs-reference"; message: string; creditAvailable: boolean }
   | { kind: "error"; message: string };
 
-export async function startCheckout(productId: ProductId, email: string): Promise<CheckoutResult> {
+export async function startCheckout(productId: ProductId, email: string, opts: { acceptFullPrice?: boolean } = {}): Promise<CheckoutResult> {
   const s = getState();
   update((st) => ({ ...st, preferences: { ...st.preferences, email } }));
-  const { status, data } = await post<{
+  // The plan answers travel with the payment so the report can be rebuilt on another device.
+  const snapshot = s.profile.updatedAt
+    ? { profile: { ...s.profile, fullName: "", occupationTitle: s.profile.occupationTitle ?? "" }, pathwaySlug: s.selectedPathway }
+    : null;
+  let res: Awaited<ReturnType<typeof post<{
     reference?: string;
     authorizationUrl?: string;
     receipts?: PurchaseReceipt[];
     alreadyOwned?: boolean;
+    needsReference?: boolean;
+    creditAvailable?: boolean;
     message?: string;
     error?: string;
-  }>("/api/payments/initialize", {
-    productId,
-    email,
-    clientId: s.clientId,
-    ownedReferences: s.receipts.map((r) => r.reference),
-  });
+  }>>>;
+  try {
+    res = await post("/api/payments/initialize", {
+      productId,
+      email,
+      clientId: s.clientId,
+      ownedReferences: s.receipts.map((r) => r.reference).slice(0, 12),
+      acceptFullPrice: !!opts.acceptFullPrice,
+      snapshot,
+    });
+  } catch {
+    return { kind: "error", message: "We couldn't reach the payment service. Check your internet connection and try again." };
+  }
+  const { status, data } = res;
 
+  if (status === 409 && data.needsReference) {
+    return { kind: "needs-reference", message: data.message ?? "", creditAvailable: !!data.creditAvailable };
+  }
   if (status === 409 && data.alreadyOwned) {
     mergeReceipts(data.receipts ?? []);
     await refreshEntitlements(true);
     return { kind: "already-owned", message: data.message ?? "You already own this." };
   }
   if (status >= 400 || !data.authorizationUrl || !data.reference) {
-    return { kind: "error", message: data.error ?? "Could not start payment. Please try again." };
+    return { kind: "error", message: data.error ?? "We couldn't start the payment. Please try again." };
   }
   mergeReceipts(data.receipts ?? []);
   update((st) => ({
@@ -167,19 +186,51 @@ export function dismissPending(reference: string) {
   update((s) => ({ ...s, pending: s.pending.filter((p) => p.reference !== reference) }));
 }
 
-export async function recoverPurchases(input: { email: string } | { reference: string }) {
-  const { status, data } = await post<{ receipts?: PurchaseReceipt[]; grants?: ProductId[]; message?: string; error?: string }>(
-    "/api/payments/recover",
-    input,
-  );
-  if (status >= 400) return { found: 0, message: data.error ?? "Could not look up purchases." };
-  const receipts = data.receipts ?? [];
-  mergeReceipts(receipts);
-  await refreshEntitlements(true);
-  return {
-    found: receipts.length,
-    message: receipts.length ? `Restored ${receipts.length} purchase(s).` : data.message ?? "No JapaPlan purchases were found.",
-  };
+export interface PurchaseHint {
+  product: string;
+  paidAt: string;
+  referenceEnding: string;
+}
+
+/** Restore access with a payment reference. Also restores saved plan answers if this browser has none. */
+export async function restoreWithReference(reference: string): Promise<{ ok: boolean; message: string; restoredAnswers: boolean }> {
+  try {
+    const { status, data } = await post<{
+      receipts?: PurchaseReceipt[];
+      snapshot?: { profile: MigrationProfile; pathwaySlug: string } | null;
+      message?: string;
+      error?: string;
+    }>("/api/payments/recover", { reference });
+    if (status >= 400) return { ok: false, message: data.error ?? "We couldn't check that reference.", restoredAnswers: false };
+    const receipts = data.receipts ?? [];
+    if (!receipts.length) return { ok: false, message: data.message ?? "No JapaPlan purchase was found for that reference.", restoredAnswers: false };
+    mergeReceipts(receipts);
+    let restoredAnswers = false;
+    if (data.snapshot && !getState().profile.updatedAt) {
+      const snap = data.snapshot;
+      update((s) => ({ ...s, profile: { ...s.profile, ...snap.profile }, selectedPathway: s.selectedPathway || snap.pathwaySlug }));
+      restoredAnswers = true;
+    }
+    await refreshEntitlements(true);
+    return {
+      ok: true,
+      message: restoredAnswers ? "Purchase restored, along with the answers you gave when you paid." : "Purchase restored on this device.",
+      restoredAnswers,
+    };
+  } catch {
+    return { ok: false, message: "Network error. Check your connection and try again.", restoredAnswers: false };
+  }
+}
+
+/** Look up which purchases exist for an email. Returns hints only — access still needs the reference. */
+export async function findPurchaseHints(email: string): Promise<{ hints: PurchaseHint[]; message?: string }> {
+  try {
+    const { status, data } = await post<{ hints?: PurchaseHint[]; error?: string }>("/api/payments/recover", { email });
+    if (status >= 400) return { hints: [], message: data.error ?? "We couldn't look that up." };
+    return { hints: data.hints ?? [] };
+  } catch {
+    return { hints: [], message: "Network error. Check your connection and try again." };
+  }
 }
 
 /* --------------------------- report generation --------------------------- */

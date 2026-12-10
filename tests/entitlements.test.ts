@@ -84,4 +84,16 @@ describe("server-side payment verification", () => {
     const r = await entitlementsFor(["jp_road_0000000001", "jp_missing_00000001"]);
     expect(r.grants).toEqual(["roadmap"]);
   });
+
+  it("returns the plan snapshot saved with a payment, and ignores malformed ones", async () => {
+    const snap = JSON.stringify({ profile: { age: 30 }, pathwaySlug: "uk-student" });
+    txs.jp_snap_000000001 = tx("jp_snap_000000001", {}, { plan_snapshot: snap });
+    txs.jp_snap_bad_00001 = tx("jp_snap_bad_00001", {}, { plan_snapshot: "{not json" });
+    const { verifyReference } = await import("@/lib/server/entitlements");
+    const good = await verifyReference("jp_snap_000000001");
+    expect(good.ok && good.snapshot?.pathwaySlug).toBe("uk-student");
+    const bad = await verifyReference("jp_snap_bad_00001");
+    expect(bad.ok).toBe(true);
+    if (bad.ok) expect(bad.snapshot).toBeUndefined();
+  });
 });

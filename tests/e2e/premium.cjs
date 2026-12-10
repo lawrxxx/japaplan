@@ -31,6 +31,7 @@ const { chromium, devices } = require('playwright');
   await page.getByRole('button', { name: /Pay ₦2,000 with Paystack/ }).click();
   await page.waitForURL('**/payment/callback**');
   await page.getByText('Payment confirmed').waitFor({ timeout: 15000 });
+  const callbackUrl = page.url();
   console.log('2b:', (await page.locator('main').innerText()).slice(0, 90).replace(/\n/g, ' | '));
 
   // 3) open report
@@ -62,14 +63,30 @@ const { chromium, devices } = require('playwright');
   await p2.getByText('Not verified').waitFor({ timeout: 10000 });
   console.log('6: forged receipt shows Not verified; generate button count:', await p2.getByRole('button', { name: /Generate a new report/ }).count());
 
-  // 7) restore on a fresh device via email
+  // 7) a fresh device: email lookup gives only masked hints; the reference restores purchases + answers
+  const ref = new URL(callbackUrl).searchParams.get('reference') || new URL(callbackUrl).searchParams.get('trxref');
   const ctx3 = await browser.newContext();
   const p3 = await ctx3.newPage();
   await p3.goto(B + '/settings');
+  await p3.getByText(/Can.t find your reference/).click();
   await p3.fill('#r-email', EMAIL);
-  await p3.getByRole('button', { name: /Find/ }).click();
-  await p3.getByText(/Restored \d purchase/).waitFor({ timeout: 10000 });
-  console.log('7:', await p3.getByText(/Restored \d purchase/).innerText());
+  await p3.getByRole('button', { name: /Look up/ }).click();
+  await p3.getByText(/ending/).first().waitFor({ timeout: 10000 });
+  const unlockedByEmail = await p3.evaluate(() => (JSON.parse(localStorage.getItem('japaplan:state') || '{}').receipts || []).length);
+  console.log('7a: hints shown, receipts stored from email alone:', unlockedByEmail);
+  await p3.fill('#r-ref', ref);
+  await p3.getByRole('button', { name: /Restore purchase/ }).click();
+  await p3.getByText(/Purchase restored/).waitFor({ timeout: 10000 });
+  console.log('7b:', await p3.getByText(/Purchase restored/).innerText());
+  const st = await p3.evaluate(() => JSON.parse(localStorage.getItem('japaplan:state') || '{}'));
+  console.log('7c: answers restored:', st.selectedPathway, st.profile && st.profile.occupation);
+
+  // 7d) checkout on the fresh device with the same email (no reference) must not unlock or double-charge silently
+  const ctx4 = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 });
+  const p4 = await ctx4.newPage();
+  const r4 = await p4.goto(B + '/');
+  const res = await p4.evaluate(async (email) => (await fetch('/api/payments/initialize', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ productId: 'roadmap', email, clientId: 'jp_cccccccccccccccccccccccc', ownedReferences: [] }) })).json().then(b => b), EMAIL);
+  console.log('7d: re-buy with known email ->', JSON.stringify(res).slice(0, 160), 'status ok page', !!r4);
 
   // 8) abandoned payment: initialise, then come back without paying
   await page.goto(B + '/pricing');
