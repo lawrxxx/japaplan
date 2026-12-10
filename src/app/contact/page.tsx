@@ -45,7 +45,7 @@ export default function ContactPage() {
           <CardHeader>
             <CardTitle>Spotted outdated information?</CardTitle>
             <CardDescription>
-              Immigration rules change often. If a fee or requirement differs from the official website, the official website is correct — please let us know so we can update it.
+              Immigration rules change often. If a fee or requirement differs from the official website, the official website is always the right one. Please let us know so we can update it.
             </CardDescription>
           </CardHeader>
         </Card>

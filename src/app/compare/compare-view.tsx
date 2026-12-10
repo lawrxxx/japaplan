@@ -12,23 +12,29 @@ import Link from "next/link";
 import type { CountrySlug } from "@/lib/types";
 
 const ROWS: { label: string; get: (c: CountrySlug) => React.ReactNode }[] = [
-  { label: "Immigration authority", get: (c) => <a className="text-brand-700 hover:underline" href={getCountry(c)!.officialSite.url} target="_blank" rel="noopener noreferrer">{getCountry(c)!.officialSite.label}</a> },
+  { label: "Official immigration site", get: (c) => <a className="text-brand-700 hover:underline" href={getCountry(c)!.officialSite.url} target="_blank" rel="noopener noreferrer">{getCountry(c)!.officialSite.label}</a> },
   { label: "Currency", get: (c) => getCountry(c)!.currency },
-  { label: "Pathways in JapaPlan", get: (c) => <ul className="space-y-0.5">{pathwaysFor(c).map((p) => <li key={p.slug}><Link className="hover:text-brand-700" href={`/countries/${c}/${p.slug}`}>{p.shortName}</Link></li>)}</ul> },
-  { label: "Study route", get: (c) => pathwaysFor(c).find((p) => p.category === "study")?.shortName ?? "—" },
-  { label: "Study visa fee", get: (c) => { const f = pathwaysFor(c).find((p) => p.category === "study")?.fees[0]; return f ? formatMoney(f.amount, f.currency) : "—"; } },
-  { label: "Study: fees + required funds", get: (c) => { const p = pathwaysFor(c).find((x) => x.category === "study"); return p ? formatNaira(minimumOfficialNgn(p)) : "—"; } },
-  { label: "Skilled route without a job offer", get: (c) => pathwaysFor(c).find((p) => p.category === "skilled-pr" && !p.rules.requiresJobOffer)?.shortName ?? "None in JapaPlan — work routes need a sponsor" },
+  { label: "Options in JapaPlan", get: (c) => <ul className="space-y-0.5">{pathwaysFor(c).map((p) => <li key={p.slug}><Link className="hover:text-brand-700" href={`/countries/${c}/${p.slug}`}>{p.shortName}</Link></li>)}</ul> },
+  { label: "Study route", get: (c) => pathwaysFor(c).find((p) => p.category === "study")?.shortName ?? "Check official site for study visas" },
+  { label: "Main government fee (study)", get: (c) => { const f = pathwaysFor(c).find((p) => p.category === "study")?.fees[0]; return f ? formatMoney(f.amount, f.currency) : "Not listed"; } },
+  { label: "Study: fees + living funds", get: (c) => { const p = pathwaysFor(c).find((x) => x.category === "study"); return p ? formatNaira(minimumOfficialNgn(p)) : "Not listed"; } },
   {
-    label: "Rural / community-based PR route",
+    label: "Option without a job offer",
     get: (c) => {
-      const p = pathwaysFor(c).find((x) => x.rules.assessment === "rcip");
-      return p ? <Link className="text-brand-700 hover:underline" href={`/countries/${c}/${p.slug}`}>{p.shortName} (job offer + community recommendation)</Link> : "None in JapaPlan";
+      const noOffer = pathwaysFor(c).filter((p) => !p.rules.requiresJobOffer && p.category !== "study");
+      return noOffer.length ? noOffer.map((p) => p.shortName).join(", ") : "Work options here need a job offer";
     },
   },
-  { label: "Points-tested", get: (c) => (pathwaysFor(c).some((p) => p.rules.pointsTest) ? "Yes" : "No") },
-  { label: "Employer-sponsored work route", get: (c) => pathwaysFor(c).filter((p) => p.rules.requiresJobOffer).map((p) => p.shortName).join(", ") || "—" },
-  { label: "Healthcare-specific route", get: (c) => pathwaysFor(c).find((p) => p.category === "healthcare")?.shortName ?? "Use general skilled/work routes" },
+  {
+    label: "Rural or community PR route",
+    get: (c) => {
+      const p = pathwaysFor(c).find((x) => x.rules.assessment === "rcip");
+      return p ? <Link className="text-brand-700 hover:underline" href={`/countries/${c}/${p.slug}`}>{p.shortName} (job offer + community recommendation)</Link> : "Not applicable";
+    },
+  },
+  { label: "Uses a points test", get: (c) => (pathwaysFor(c).some((p) => p.rules.pointsTest) ? "Yes, on points-based routes" : "Mainly based on job offer or qualifications") },
+  { label: "Employer-sponsored work", get: (c) => pathwaysFor(c).filter((p) => p.rules.requiresJobOffer).map((p) => p.shortName).join(", ") || "None listed" },
+  { label: "Healthcare option", get: (c) => pathwaysFor(c).find((p) => p.category === "healthcare")?.shortName ?? "Use general skilled or work routes" },
 ];
 
 export function CompareView() {
@@ -45,11 +51,11 @@ export function CompareView() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Basic comparison</CardTitle>
+        <CardTitle>Side-by-side comparison</CardTitle>
         <div className="mt-3 grid grid-cols-2 gap-3">
           {[a, b].map((v, i) => (
             <div key={i} className="space-y-1">
-              <Label htmlFor={`c${i}`} className="text-xs text-muted">Destination {i + 1}</Label>
+              <Label htmlFor={`c${i}`} className="text-xs text-muted">Country {i + 1}</Label>
               <NativeSelect id={`c${i}`} value={v} onChange={(e) => set(i as 0 | 1, e.target.value as CountrySlug)}>
                 {countries.map((c) => (
                   <option key={c.slug} value={c.slug}>{c.name}</option>
@@ -69,7 +75,9 @@ export function CompareView() {
             </div>
           ))}
         </dl>
-        <p className="border-t px-5 py-3 text-xs text-muted sm:px-6">Figures require verification on official sites. Naira amounts use default exchange-rate assumptions.</p>
+        <p className="border-t px-5 py-3 text-xs text-muted sm:px-6">
+          Naira amounts use planning exchange rates. Always check the official government links above for current fees and rules.
+        </p>
       </CardContent>
     </Card>
   );

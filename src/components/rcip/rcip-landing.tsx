@@ -5,17 +5,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
-import { InfoStatusBadge, SourceList } from "@/components/site/info-status";
+import { OfficialSourceNote, SourceList } from "@/components/site/info-status";
 import { SelectPathwayButton } from "@/components/site/select-pathway-button";
 import { Disclaimer } from "@/components/site/disclaimer";
 import { Term } from "@/components/site/term";
 import { CommunityDirectory } from "./community-directory";
-import { allDesignatedEmployers, RCIP_COPY, RCIP_LINKS, RCIP_PATHWAY_SLUG, RCIP_REQUIREMENTS, RCIP_STAGES, RCIP_TRANSITION, RCIP_VERIFICATION } from "@/data/rcip";
+import { allDesignatedEmployers, RCIP_COPY, RCIP_LINKS, RCIP_PATHWAY_SLUG, RCIP_REQUIREMENTS, RCIP_STAGES, RCIP_TRANSITION } from "@/data/rcip";
 import { products } from "@/data/products";
 import type { Pathway } from "@/lib/types";
 import { formatDate, formatNaira } from "@/lib/utils";
 import { DEFAULT_RATES } from "@/lib/rates";
-import { DATASET_COMPILED_ON } from "@/data/meta";
 
 const ELIGIBILITY_HREF = `/eligibility?country=canada&pathway=${RCIP_PATHWAY_SLUG}`;
 
@@ -27,7 +26,7 @@ const SECTIONS = [
   ["employers", "Designated employers"],
   ["costs", "Costs"],
   ["roadmap", "Roadmap"],
-  ["premium", "Free and premium"],
+  ["premium", "Free and full report"],
   ["sources", "Official sources"],
 ] as const;
 
@@ -41,33 +40,31 @@ function H2({ id, children }: { id: string; children: React.ReactNode }) {
 
 export function RcipLanding({ pathway }: { pathway: Pathway }) {
   const employers = allDesignatedEmployers();
-  const v = RCIP_VERIFICATION;
+  const fullReport = products.bundle;
   return (
     <>
       <PageHeader eyebrow="Canada · Rural Community Immigration Program" title={RCIP_COPY.heading} description={RCIP_COPY.subheading}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
           <Button asChild size="lg">
             <Link href={ELIGIBILITY_HREF}>
-              Check my eligibility <ArrowRight />
+              Get my free report <ArrowRight />
             </Link>
           </Button>
           <Button asChild size="lg" variant="outline">
             <a href="#communities">Explore communities</a>
           </Button>
         </div>
-        <div className="mt-4 flex flex-col items-start gap-1">
-          <InfoStatusBadge status={v.status} verifiedOn={v.verifiedOn} />
-          <p className="text-xs text-muted">{v.note}</p>
+        <div className="mt-4">
+          <OfficialSourceNote />
         </div>
       </PageHeader>
 
       <Section className="grid gap-8 lg:grid-cols-[1fr_300px]">
         <div className="min-w-0 space-y-10">
           <Link href="/countries/canada" className="inline-flex items-center gap-1 text-sm text-muted hover:text-navy-950">
-            <ChevronLeft className="size-4" /> All Canada pathways
+            <ChevronLeft className="size-4" /> All Canada options
           </Link>
 
-          {/* Overview */}
           <div className="space-y-4">
             <H2 id="overview">What is the Rural Community Immigration Program?</H2>
             <p className="text-[17px] leading-relaxed text-navy-900">{RCIP_COPY.simple}</p>
@@ -96,15 +93,14 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
               </div>
             </Alert>
             <p className="text-sm text-muted">
-              Terms: <Term id="rcip" /> · <Term id="designated-employer" /> · <Term id="community-recommendation" /> · <Term id="eca" />
+              Terms explained: <Term id="rcip" /> · <Term id="designated-employer" /> · <Term id="community-recommendation" /> · <Term id="eca" />
             </p>
           </div>
 
-          {/* Transition */}
           <Card id="transition" className="scroll-mt-24 border-info-50 bg-info-50/40">
             <CardHeader>
               <Badge variant="info" className="w-fit">
-                <History /> Historical notice
+                <History /> Program update
               </Badge>
               <CardTitle className="mt-2">{RCIP_TRANSITION.title}</CardTitle>
               <CardDescription>
@@ -121,11 +117,10 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
             </CardContent>
           </Card>
 
-          {/* Requirements */}
           <div className="space-y-4">
             <H2 id="requirements">Eligibility requirements</H2>
             <p className="text-sm text-muted">
-              The requirements below are written in plain language. JapaPlan has not yet verified the minimum scores, education level, fund amounts or exemptions, so we don&apos;t show any: follow each official link for the exact rule.
+              Here are the main rules in plain language. Follow each official link to check exact minimums for your occupation and community.
             </p>
             <ol className="space-y-3">
               {RCIP_REQUIREMENTS.map((r, i) => (
@@ -147,7 +142,6 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
                         </ul>
                       </details>
                       <div className="flex flex-wrap items-center gap-3 border-t pt-3">
-                        <InfoStatusBadge status={r.status} verifiedOn={r.verifiedOn} />
                         <a href={r.source.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-brand-700 hover:underline">
                           <ExternalLink className="size-3" /> {r.source.label}
                         </a>
@@ -162,23 +156,21 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
             </Button>
           </div>
 
-          {/* Communities */}
           <div className="space-y-4">
             <H2 id="communities">Participating communities</H2>
             <p className="text-[15px] leading-relaxed text-navy-800">
-              These 14 communities took part in the previous pilot and are expected to take part in the permanent program, according to IRCC&apos;s November 2026 announcement. They are labelled as expected participants until their participation is officially confirmed. Each community may have different requirements, employers and vacancies under the permanent program.
+              These 14 communities took part in the previous pilot and are expected to join the permanent program under IRCC&apos;s announcement. Each community sets its own priority industries, employer list and application process.
             </p>
             <CommunityDirectory />
           </div>
 
-          {/* Designated employers */}
           <div className="space-y-4">
             <H2 id="employers">Designated employers and job opportunities</H2>
             <Alert variant="info">
               <Building2 />
               <div>
                 <p className="font-medium">{RCIP_COPY.employers}</p>
-                <p className="mt-1">Each community decides which employers it designates. Confirm the employer with the community before you accept an offer, and never pay anyone for a job offer or a recommendation.</p>
+                <p className="mt-1">Each community decides which employers it approves. Confirm the employer directly with the community before accepting an offer, and never pay anyone for a job offer or recommendation.</p>
               </div>
             </Alert>
             {employers.length ? (
@@ -186,7 +178,7 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
                 <table className="w-full min-w-[640px] text-left text-sm">
                   <thead className="bg-surface text-xs text-muted">
                     <tr>
-                      {["Employer", "Community", "Occupation", "Job title", "Vacancy", "Source", "Last verified"].map((h) => (
+                      {["Employer", "Community", "Occupation", "Job title", "Vacancy", "Source"].map((h) => (
                         <th key={h} className="px-4 py-2.5 font-medium">{h}</th>
                       ))}
                     </tr>
@@ -202,7 +194,6 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
                           {e.vacancyUrl ? <a className="text-brand-700 hover:underline" href={e.vacancyUrl} target="_blank" rel="noopener noreferrer">Official vacancy</a> : <span className="text-muted">Check the community website</span>}
                         </td>
                         <td className="px-4 py-2.5"><a className="text-brand-700 hover:underline" href={e.source.url} target="_blank" rel="noopener noreferrer">{e.source.label}</a></td>
-                        <td className="px-4 py-2.5">{formatDate(e.verifiedOn)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -211,9 +202,9 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
             ) : (
               <Card className="border-dashed">
                 <CardContent className="space-y-2 pt-5 text-sm sm:pt-6">
-                  <p className="font-medium text-navy-900">No verified designated employers or vacancies yet.</p>
+                  <p className="font-medium text-navy-900">Find official employer lists on each community website.</p>
                   <p className="text-muted">
-                    JapaPlan only lists employers and job openings it has checked on an official community list, with the date it checked them. None have been verified yet, so we list none. Find each community&apos;s official website and employer list through IRCC&apos;s program page.
+                    JapaPlan never invents employer lists or job openings. Use IRCC&apos;s official RCIP page below to open each participating community&apos;s current designated employer directory.
                   </p>
                   <a href={RCIP_LINKS.overview.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline">
                     <ExternalLink className="size-3.5" /> {RCIP_LINKS.overview.label}
@@ -223,50 +214,48 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
             )}
           </div>
 
-          {/* Costs */}
           <div className="space-y-4">
             <H2 id="costs">What it may cost</H2>
             <div className="grid gap-4 md:grid-cols-2">
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">Money you spend</CardTitle>
-                  <CardDescription>Official government fees and your own estimates.</CardDescription>
+                  <CardDescription>Official government fees and personal planning estimates.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2 text-sm text-navy-800">
                   <p>
-                    <span className="font-medium">Official fees</span> (permanent residence processing, right of permanent residence, biometrics): amounts for this program are not yet verified. Enter them in the calculator from{" "}
-                    <a className="text-brand-700 hover:underline" href={RCIP_LINKS.fees.url} target="_blank" rel="noopener noreferrer">IRCC&apos;s fee list</a>.
+                    <span className="font-medium">Official fees</span> (permanent residence processing, right of permanent residence and biometrics): check{" "}
+                    <a className="text-brand-700 hover:underline" href={RCIP_LINKS.fees.url} target="_blank" rel="noopener noreferrer">IRCC&apos;s fee list</a> and enter the latest figures in our calculator.
                   </p>
                   <p>
-                    <span className="font-medium">Estimated personal costs</span>: language test, credential assessment, medical exam, police certificates, document preparation, travel, first accommodation and settling in. Start with our naira estimates and replace them with real quotes.
+                    <span className="font-medium">Estimated personal costs</span>: language test, credential assessment, medical exam, police certificates, document preparation, flights and first housing.
                   </p>
                 </CardContent>
               </Card>
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">Money you may need to show</CardTitle>
-                  <CardDescription>Shown separately because you usually keep it.</CardDescription>
+                  <CardDescription>Kept in your account to support yourself when you arrive.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2 text-sm text-navy-800">
                   <p>
-                    Settlement funds may be required, depending on your situation. The amount is not yet verified: check{" "}
-                    <a className="text-brand-700 hover:underline" href={RCIP_LINKS.funds.url} target="_blank" rel="noopener noreferrer">IRCC&apos;s settlement-funds page</a> and enter it in the calculator.
+                    Depending on your situation, you may need to show living funds. Check{" "}
+                    <a className="text-brand-700 hover:underline" href={RCIP_LINKS.funds.url} target="_blank" rel="noopener noreferrer">IRCC&apos;s settlement-funds page</a> for your family size and enter it in the calculator.
                   </p>
                 </CardContent>
               </Card>
             </div>
             <p className="text-xs text-muted">
-              Naira estimates use JapaPlan&apos;s assumed rate of ₦{DEFAULT_RATES.CAD.toLocaleString()} per CAD, set {formatDate(DEFAULT_RATES.updatedAt)}. You can change it in the calculator.
+              Naira estimates use a planning rate of ₦{DEFAULT_RATES.CAD.toLocaleString()} per CAD (dated {formatDate(DEFAULT_RATES.updatedAt)}). You can change it in the calculator.
             </p>
             <Button asChild variant="outline">
               <Link href={`/calculator?pathway=${pathway.slug}`}>Estimate my RCIP costs (free)</Link>
             </Button>
           </div>
 
-          {/* Roadmap */}
           <div className="space-y-4">
-            <H2 id="roadmap">Your RCIP roadmap</H2>
-            <p className="text-sm text-muted">Eleven stages, each with tasks you can tick off and official links beside them.</p>
+            <H2 id="roadmap">Your RCIP plan</H2>
+            <p className="text-sm text-muted">Eleven clear stages, each with tasks you can tick off and official links beside them.</p>
             <ol className="grid gap-2 sm:grid-cols-2">
               {RCIP_STAGES.map((s) => (
                 <li key={s.id} className="flex gap-3 rounded-xl border bg-white p-3">
@@ -279,68 +268,56 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
               ))}
             </ol>
             <SelectPathwayButton slug={pathway.slug} country={pathway.country} />
-            <p className="text-xs text-muted">Selecting this pathway sets your roadmap, calculator and plan to the RCIP.</p>
+            <p className="text-xs text-muted">Selecting this option sets your roadmap and cost calculator to the RCIP.</p>
           </div>
 
-          {/* Premium */}
           <div className="space-y-4">
-            <H2 id="premium">Free and premium</H2>
+            <H2 id="premium">Free report and full report</H2>
             <div className="grid gap-4 md:grid-cols-2">
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base">Free</CardTitle>
+                  <CardTitle className="text-base">Free Migration Report (₦0)</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <ul className="list-inside list-disc space-y-1 text-sm text-navy-800">
-                    <li>Program overview and transition notice</li>
-                    <li>Participating community directory</li>
+                    <li>Your profile summary and countries worth exploring</li>
+                    <li>Participating RCIP community directory</li>
                     <li>Basic eligibility check and general requirements</li>
-                    <li>Interactive roadmap and cost calculator</li>
-                    <li>Official links</li>
+                    <li>Broad cost estimate and general document checklist</li>
+                    <li>Official government links</li>
                   </ul>
                 </CardContent>
               </Card>
               <Card className="border-navy-950">
                 <CardHeader>
                   <Badge variant="brand" className="w-fit">
-                    <Lock /> Premium · one-time payment
+                    <Lock /> One-time payment · {formatNaira(fullReport.priceNgn)}
                   </Badge>
+                  <CardTitle className="mt-2 text-base">{fullReport.name}</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-2 text-sm">
-                  {[
-                    [products.eligibility_report, "Personalised RCIP eligibility report, requirement gap analysis and community selection report"],
-                    [products.budget_report, "RCIP migration cost breakdown with a monthly savings plan"],
-                    [products.roadmap, "Dated step-by-step RCIP roadmap with personal tasks"],
-                    [products.bundle, "All of the above in one downloadable report"],
-                  ].map(([p, d]) => {
-                    const prod = p as (typeof products)["bundle"];
-                    return (
-                      <div key={prod.id} className="flex justify-between gap-3 border-b pb-2 last:border-0">
-                        <span className="text-navy-800">
-                          <span className="font-medium text-navy-900">{prod.short}</span>
-                          <span className="block text-xs text-muted">{d as string}</span>
-                        </span>
-                        <span className="whitespace-nowrap font-semibold">{formatNaira(prod.priceNgn)}</span>
-                      </div>
-                    );
-                  })}
-                  <p className="text-xs text-muted">No subscriptions. Pay once with Bachs.</p>
+                <CardContent className="space-y-3 text-sm">
+                  <ul className="list-inside list-disc space-y-1 text-navy-800">
+                    <li>Detailed RCIP and 5-country pathway breakdown</li>
+                    <li>Requirements you may need to meet and gap analysis</li>
+                    <li>Itemised naira budget with a monthly savings plan</li>
+                    <li>Personalised document checklist and dated action plan</li>
+                    <li>Downloadable PDF copy you can keep</li>
+                  </ul>
+                  <p className="text-xs text-muted">One-time payment via Bachs. No subscription.</p>
                   <Button asChild className="w-full">
-                    <Link href="/plan">See my personalised plan</Link>
+                    <Link href="/checkout?product=bundle">Get my full report for ₦3,000</Link>
                   </Button>
                 </CardContent>
               </Card>
             </div>
           </div>
 
-          {/* Sources */}
           <div className="space-y-3">
             <H2 id="sources">Official government sources</H2>
             <p className="text-sm text-muted">
-              Always confirm rules and fees on these pages before you pay or apply. {v.linksChecked ? "" : "These links have not yet been confirmed to open; if one doesn't, start from IRCC's main site."} JapaPlan is not affiliated with any government.
+              Always confirm rules and fees on these pages before you pay or apply. JapaPlan is not affiliated with any government.
             </p>
             <SourceList sources={pathway.sources} />
-            <p className="text-xs text-muted">Information compiled {formatDate(DATASET_COMPILED_ON)}. Status: {v.verifiedOn ? `verified ${formatDate(v.verifiedOn)}` : "not yet verified"}.</p>
           </div>
 
           <Disclaimer />
@@ -365,7 +342,7 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
             </CardHeader>
             <CardContent className="flex flex-col gap-2">
               <Button asChild className="w-full">
-                <Link href={ELIGIBILITY_HREF}>Check my eligibility</Link>
+                <Link href={ELIGIBILITY_HREF}>Get my free report</Link>
               </Button>
               <SelectPathwayButton slug={pathway.slug} country={pathway.country} className="w-full" />
               <Link href={`/calculator?pathway=${pathway.slug}`} className="rounded-xl border px-4 py-2.5 text-center text-sm font-medium hover:bg-surface">

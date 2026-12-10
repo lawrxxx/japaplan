@@ -9,7 +9,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { COMMUNITY_STATUS_LABEL, RCIP_COMMUNITIES, RCIP_LINKS, RCIP_PROVINCES, type RcipCommunity } from "@/data/rcip";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
 import { emptyRcipAnswers } from "@/lib/rcip-assessment";
-import { formatDate } from "@/lib/utils";
 
 function Field({ label, values, empty }: { label: string; values: string[]; empty: string }) {
   return (
@@ -25,7 +24,7 @@ function CommunityCard({ c, preferred, onPrefer }: { c: RcipCommunity; preferred
     <Card className={preferred ? "border-brand-600" : undefined}>
       <CardHeader>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={c.status === "confirmed" ? "brand" : "warn"}>{COMMUNITY_STATUS_LABEL[c.status]}</Badge>
+          <Badge variant={c.status === "confirmed" ? "brand" : "outline"}>{COMMUNITY_STATUS_LABEL[c.status]}</Badge>
           {preferred && <Badge variant="brand">Your preferred community</Badge>}
         </div>
         <CardTitle className="mt-2 flex items-center gap-1.5 text-base">
@@ -44,16 +43,16 @@ function CommunityCard({ c, preferred, onPrefer }: { c: RcipCommunity; preferred
                   {c.website.label} <ExternalLink className="size-3" />
                 </a>
               ) : (
-                <span className="text-muted">Not yet confirmed — find it through IRCC&apos;s RCIP page</span>
+                <span className="text-muted">Find through IRCC&apos;s RCIP page</span>
               )}
             </dd>
           </div>
-          <Field label="Priority sectors" values={c.prioritySectors} empty="Not published in JapaPlan yet" />
-          <Field label="Eligible occupations" values={c.eligibleOccupations} empty="Not published in JapaPlan yet" />
+          <Field label="Priority sectors" values={c.prioritySectors} empty="Check the community website" />
+          <Field label="Eligible occupations" values={c.eligibleOccupations} empty="Check the community website" />
           <div>
             <dt className="text-xs text-muted">Designated employers and vacancies</dt>
             <dd className="text-sm text-navy-800">
-              {c.designatedEmployers.length ? `${c.designatedEmployers.length} verified employer(s) listed below` : <span className="text-muted">None verified yet — check the community&apos;s official website</span>}
+              {c.designatedEmployers.length ? `${c.designatedEmployers.length} employer(s) listed below` : <span className="text-muted">Check the community&apos;s official website</span>}
             </dd>
           </div>
         </dl>
@@ -66,7 +65,6 @@ function CommunityCard({ c, preferred, onPrefer }: { c: RcipCommunity; preferred
           >
             Official application instructions <ExternalLink className="size-3" />
           </a>
-          <span className="text-xs text-muted">{c.verifiedOn ? `Verified ${formatDate(c.verifiedOn)}` : "Not yet verified"}</span>
         </div>
         <button type="button" onClick={onPrefer} className="text-xs font-medium text-brand-700 hover:underline">
           {preferred ? "Remove as my preferred community" : "Set as my preferred community"}
@@ -125,7 +123,7 @@ export function CommunityDirectory() {
         <div className="space-y-1.5">
           <Label htmlFor="com-sector">Sector</Label>
           <NativeSelect id="com-sector" value={sector} onChange={(e) => setSector(e.target.value)} disabled={!sectors.length}>
-            <option value="">{sectors.length ? "All sectors" : "No verified data yet"}</option>
+            <option value="">{sectors.length ? "All sectors" : "See community sites"}</option>
             {sectors.map((x) => (
               <option key={x} value={x}>{x}</option>
             ))}
@@ -134,7 +132,7 @@ export function CommunityDirectory() {
         <div className="space-y-1.5">
           <Label htmlFor="com-occ">Occupation</Label>
           <NativeSelect id="com-occ" value={occupation} onChange={(e) => setOccupation(e.target.value)} disabled={!occupations.length}>
-            <option value="">{occupations.length ? "All occupations" : "No verified data yet"}</option>
+            <option value="">{occupations.length ? "All occupations" : "See community sites"}</option>
             {occupations.map((x) => (
               <option key={x} value={x}>{x}</option>
             ))}
@@ -143,7 +141,7 @@ export function CommunityDirectory() {
       </div>
       {(!sectors.length || !occupations.length) && (
         <p className="text-xs text-muted">
-          Sector and occupation filters switch on once each community&apos;s official lists are verified. Until then, check each community&apos;s own website.
+          Each community publishes its own priority sectors and eligible jobs on its official website.
         </p>
       )}
       <p className="text-sm text-muted" role="status">

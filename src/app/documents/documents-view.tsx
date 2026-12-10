@@ -42,7 +42,7 @@ export function DocumentsView() {
       <Alert variant="warn">
         <ShieldAlert />
         <p>
-          Track the <strong>status</strong> of your documents here. Don&apos;t store passport scans or identity documents in JapaPlan — keep them in a secure place you control.
+          Track the <strong>status</strong> of your documents here. Do not store passport scans or identity files in JapaPlan. Keep them in a secure place you control.
         </p>
       </Alert>
       <Card>
@@ -63,18 +63,18 @@ export function DocumentsView() {
       {!pathway ? (
         <Card>
           <CardHeader>
-            <CardTitle>Choose a pathway to see its document checklist</CardTitle>
+            <CardTitle>Choose a visa option to see its document checklist</CardTitle>
           </CardHeader>
           <CardContent>
             <Button asChild variant="outline">
-              <Link href="/countries">Browse pathways</Link>
+              <Link href="/countries">Browse countries and options</Link>
             </Button>
           </CardContent>
         </Card>
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle>General document checklist — {pathway.shortName}</CardTitle>
+            <CardTitle>Document checklist: {pathway.shortName}</CardTitle>
             <CardDescription>From the official guidance for this pathway. Your situation may need extra documents.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">

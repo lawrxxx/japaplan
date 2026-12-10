@@ -10,7 +10,7 @@ import { migrate, type LocalState } from "./schema";
  *
  * The UI talks to `repo`, never to localStorage/IndexedDB directly for reports & backups.
  * To add accounts + a cloud database later, implement this interface with API calls
- * (e.g. CloudRepository) and swap the export below — components stay unchanged.
+ * (e.g. CloudRepository) and swap the export below so components stay unchanged.
  */
 export interface DataRepository {
   saveReport(report: PremiumReport): Promise<void>;

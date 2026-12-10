@@ -6,8 +6,9 @@ import type {
   PurchaseReceipt,
 } from "@/lib/types";
 import { randomId } from "@/lib/utils";
+import { DEFAULT_RATES } from "@/lib/rates";
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const STORAGE_KEY = "japaplan:state";
 
 export interface SavedCalculation {
@@ -22,7 +23,7 @@ export interface SavedCalculation {
 
 export interface LocalState {
   schemaVersion: number;
-  /** anonymous identifier for this browser — attached to payments so purchases can be matched later */
+  /** Anonymous identifier for this browser, attached to payments and lead records. */
   clientId: string;
   createdAt: string;
   profile: MigrationProfile;
@@ -31,13 +32,17 @@ export interface LocalState {
   savedCalculations: SavedCalculation[];
   completedTasks: Record<string, string>;
   documents: Record<string, { status: DocumentStatus; note?: string; updatedAt: string }>;
-  /** Cached receipts. NOT proof of payment — the server re-verifies each ID with Bachs. */
+  /** Cached receipts. Not proof of payment. The server re-checks each ID with Bachs. */
   receipts: PurchaseReceipt[];
   pending: PendingPayment[];
-  /** Last onboarding step the user was on, so they can pick up where they left off. */
+  /** Last assessment step the user was on, so they can pick up where they left off. */
   onboardingStep?: number;
+  /** Secure token for the user's saved online report (/report/[token]). */
+  latestReportToken?: string;
   preferences: {
+    firstName: string;
     email: string;
+    whatsapp: string;
     storageNoticeDismissed: boolean;
     compare: [string, string];
   };
@@ -57,8 +62,10 @@ export function emptyProfile(): MigrationProfile {
     dependants: 0,
     languageTest: "",
     languageBand: 0,
+    germanLevel: "",
     budgetNgn: null,
     preferredCountry: "",
+    interestedCountries: [],
     objective: "",
     hasJobOffer: "",
     hasAdmission: "",
@@ -80,7 +87,8 @@ export function initialState(): LocalState {
     documents: {},
     receipts: [],
     pending: [],
-    preferences: { email: "", storageNoticeDismissed: false, compare: ["canada", "united-kingdom"] },
+    latestReportToken: "",
+    preferences: { firstName: "", email: "", whatsapp: "", storageNoticeDismissed: false, compare: ["canada", "united-kingdom"] },
   };
 }
 
@@ -88,10 +96,6 @@ export function initialState(): LocalState {
 
 type Migration = (s: Record<string, unknown>) => Record<string, unknown>;
 
-/**
- * Each entry upgrades data FROM that version to the next one.
- * v1 (pre-release) stored `tasks` as an array of ids and had no documents/savedCalculations.
- */
 export const MIGRATIONS: Record<number, Migration> = {
   1: (s) => {
     const tasks = Array.isArray(s.tasks) ? (s.tasks as string[]) : [];
@@ -101,6 +105,15 @@ export const MIGRATIONS: Record<number, Migration> = {
     void _drop;
     return { ...rest, completedTasks, documents: {}, savedCalculations: [], schemaVersion: 2 };
   },
+  2: (s) => {
+    const profile = (s.profile && typeof s.profile === "object" ? s.profile : {}) as Record<string, unknown>;
+    const pref = typeof profile.preferredCountry === "string" && profile.preferredCountry ? [profile.preferredCountry] : [];
+    return {
+      ...s,
+      profile: { ...profile, interestedCountries: Array.isArray(profile.interestedCountries) ? profile.interestedCountries : pref, germanLevel: profile.germanLevel ?? "" },
+      schemaVersion: 3,
+    };
+  },
 };
 
 export function migrate(raw: unknown): LocalState {
@@ -109,7 +122,6 @@ export function migrate(raw: unknown): LocalState {
   let s = raw as Record<string, unknown>;
   let v = typeof s.schemaVersion === "number" ? s.schemaVersion : 1;
   if (v > SCHEMA_VERSION) {
-    // Data from a newer app version: keep what we understand.
     v = SCHEMA_VERSION;
   }
   while (v < SCHEMA_VERSION) {
@@ -118,10 +130,13 @@ export function migrate(raw: unknown): LocalState {
     s = m(s);
     v += 1;
   }
-  // Merge with defaults so missing fields are always present.
+  const rawCalc = s.calculator as Partial<CalculatorState> | null | undefined;
+  const calc = rawCalc && typeof rawCalc === "object" && rawCalc.rates ? { ...rawCalc, rates: { ...DEFAULT_RATES, ...rawCalc.rates } } as CalculatorState : null;
+
   const merged: LocalState = {
     ...base,
     ...(s as Partial<LocalState>),
+    calculator: calc,
     profile: { ...base.profile, ...((s.profile as object) ?? {}) },
     preferences: { ...base.preferences, ...((s.preferences as object) ?? {}) },
     schemaVersion: SCHEMA_VERSION,
@@ -130,5 +145,6 @@ export function migrate(raw: unknown): LocalState {
   if (!Array.isArray(merged.receipts)) merged.receipts = [];
   if (!Array.isArray(merged.pending)) merged.pending = [];
   if (!Array.isArray(merged.savedCalculations)) merged.savedCalculations = [];
+  if (!Array.isArray(merged.profile.interestedCountries)) merged.profile.interestedCountries = [];
   return merged;
 }

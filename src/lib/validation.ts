@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const countrySlugSchema = z.enum(["canada", "united-kingdom", "australia", "new-zealand", "germany"]);
+
 export const profileSchema = z.object({
   fullName: z.string().max(80).optional().default(""),
   age: z.number().int().min(0).max(120).nullable(),
@@ -25,8 +27,10 @@ export const profileSchema = z.object({
   dependants: z.number().int().min(0).max(10),
   languageTest: z.enum(["ielts", "pte", "toefl", "celpip", "oet", "other", "none", ""]),
   languageBand: z.union([z.literal(0), z.literal(4.5), z.literal(5.5), z.literal(6), z.literal(7), z.literal(8)]),
+  germanLevel: z.enum(["none", "a1", "a2", "b1", "b2", ""]).optional().default(""),
   budgetNgn: z.number().min(0).max(1e12).nullable(),
-  preferredCountry: z.enum(["canada", "united-kingdom", "australia", ""]),
+  preferredCountry: z.enum(["canada", "united-kingdom", "australia", "new-zealand", "germany", ""]),
+  interestedCountries: z.array(countrySlugSchema).max(5).optional().default([]),
   objective: z.enum(["study", "work", "permanent-residence", "healthcare-career", "family", ""]),
   hasJobOffer: z.enum(["yes", "no", ""]),
   hasAdmission: z.enum(["yes", "no", ""]),
@@ -48,6 +52,8 @@ const rates = z.object({
   CAD: z.number().positive().max(1e6),
   GBP: z.number().positive().max(1e6),
   AUD: z.number().positive().max(1e6),
+  NZD: z.number().positive().max(1e6).optional().default(920),
+  EUR: z.number().positive().max(1e6).optional().default(1700),
   updatedAt: z.string().max(40),
 });
 
@@ -63,3 +69,8 @@ export const calculatorSchema = z.object({
 
 export const referenceList = z.array(z.string().max(100)).max(12);
 export const emailSchema = z.string().trim().toLowerCase().email().max(120);
+export const whatsappSchema = z
+  .string()
+  .trim()
+  .max(30)
+  .refine((v) => v === "" || /^\+?[0-9\s()-]{7,20}$/.test(v), "Enter a valid WhatsApp number with country code, for example +2348012345678.");

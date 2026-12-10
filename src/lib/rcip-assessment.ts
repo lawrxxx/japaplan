@@ -116,7 +116,7 @@ export function assessRcip(profile: MigrationProfile, pathway: Pathway): Pathway
       RCIP_FACTORS.language,
       "partial",
       lt === "toefl" || lt === "oet" || lt === "other"
-        ? "Check that your test is on IRCC's approved list for this program — not every English test is accepted — and compare your result with the minimum on IRCC's page."
+        ? "Check that your test is on IRCC's approved list for this program (not every English test is accepted) and compare your result with the minimum on IRCC's page."
         : "You have a test result. Check that the test is approved for this program and compare your result with the minimum on IRCC's page (JapaPlan hasn't verified it yet).",
     );
 

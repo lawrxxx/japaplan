@@ -79,7 +79,7 @@ const RULES: Rule[] = [
     test: /proof of (settlement )?funds|maintenance funds|financial capacity|proof of funds/i,
     why: "You must show you can support yourself (and your family) without public help. Missing or unclear funds is a common reason for refusal.",
     how: [
-      "Check the exact amount and how long the money must be held on the official page — these change.",
+      "Check the exact amount and how long the money must be held on the official page, as these amounts change.",
       "Keep the money in an account in your (or an allowed sponsor's) name and avoid large unexplained deposits.",
       "Ask your bank for official statements and a signed bank letter close to when you apply.",
     ],
@@ -91,19 +91,19 @@ const RULES: Rule[] = [
     why: "Nigerian residents applying to come to the UK for more than 6 months usually need a tuberculosis test certificate from an approved clinic.",
     how: [
       "Book only at a clinic on the UK government's approved list.",
-      "Bring your passport and the clinic's required photos; pay the clinic's fee.",
-      "Keep the certificate — it's normally valid for 6 months, so time it with your application.",
+      "Bring your passport and the clinic's required photos and pay the clinic's fee.",
+      "Keep the certificate safe. It is normally valid for 6 months, so time it with your application.",
     ],
     terms: ["tb-test"],
     source: /tb/i,
   },
   {
     test: /police certificate/i,
-    why: "Governments check your character. You need police records from the countries you've lived in.",
+    why: "Governments check your character. You need police records from the countries you have lived in.",
     how: [
-      "Check which countries you need certificates for, based on where and how long you've lived.",
-      "In Nigeria, apply through the official police channel; allow time for processing.",
-      "Note the expiry: certificates are usually only accepted if recent.",
+      "Check which countries you need certificates for, based on where and how long you have lived there.",
+      "In Nigeria, apply through the official police channel and allow time for processing.",
+      "Note the expiry date, as certificates are usually only accepted if recent.",
     ],
     terms: ["police-certificate"],
     source: /police|character/i,
@@ -114,7 +114,7 @@ const RULES: Rule[] = [
     how: [
       "Book an appointment at the visa application centre after you submit (or as instructed).",
       "Bring your passport and appointment confirmation.",
-      "Keep the receipt; it shows you completed this step.",
+      "Keep the receipt to show you completed this step.",
     ],
     terms: ["biometrics"],
     source: /biometric/i,
@@ -125,7 +125,7 @@ const RULES: Rule[] = [
     how: [
       "Only use a panel physician or clinic approved by the destination government.",
       "Bring your passport, any glasses or medical records, and the reference from your application.",
-      "Results are sent to the government directly; keep any receipt you are given.",
+      "Results are sent to the government directly. Keep any receipt you are given.",
     ],
     source: /medical|health/i,
   },
@@ -134,8 +134,8 @@ const RULES: Rule[] = [
     why: "Work routes need a real job offer from an employer the government has approved to sponsor workers.",
     how: [
       "Search the official register of licensed sponsors (UK) or check the employer is an approved sponsor (Australia).",
-      "Never pay anyone for a job offer or a certificate of sponsorship — that is a common scam.",
-      "Check the salary and job code meet the route's rules before you accept.",
+      "Never pay anyone for a job offer or a certificate of sponsorship. That is a common scam.",
+      "Check that the salary and job code meet the route's rules before you accept.",
     ],
     terms: ["sponsoring-employer", "cos", "licensed-sponsor", "nomination"],
   },
@@ -145,7 +145,7 @@ const RULES: Rule[] = [
     how: [
       "Confirm the school is on the official list (licensed sponsor, DLI or CRICOS).",
       "Meet the offer conditions (documents, English, deposit) so it becomes unconditional.",
-      "Keep the reference number the school issues — you'll need it for the visa form.",
+      "Keep the reference number the school issues, as you will need it for the visa form.",
     ],
     terms: ["cas", "dli", "coe", "cricos"],
   },
@@ -157,7 +157,7 @@ const RULES: Rule[] = [
   },
   {
     test: /attestation letter|PAL/i,
-    why: "Many study permit applicants now need a letter from the province or territory where they'll study.",
+    why: "Many study permit applicants now need a letter from the province or territory where they will study.",
     how: ["Ask your school how to get the attestation letter for your programme.", "Check on the official page whether your programme is exempt."],
     terms: ["pal"],
   },
@@ -177,18 +177,18 @@ const RULES: Rule[] = [
     how: [
       "Create your account on IRCC's official website only.",
       "Enter your details exactly as they appear on your documents.",
-      "Keep your profile updated: a new test score or more experience can raise your score.",
+      "Keep your profile updated, as a new test score or more experience can raise your score.",
     ],
     terms: ["express-entry", "crs", "noc", "teer"],
     source: /express entry/i,
   },
   {
     test: /invitation to apply|\bITA\b|wait for an invitation/i,
-    why: "You can only apply after you're invited. Invitations go to the highest-scoring profiles in each draw.",
+    why: "You can only apply after you are invited. Invitations go to the highest-scoring profiles in each draw.",
     how: [
       "Keep collecting documents while you wait so you can submit quickly.",
-      "Watch official draw results, and work on raising your score if you're below recent cut-offs.",
-      "Note the deadline once invited: you have a limited time to submit.",
+      "Watch official draw results, and work on raising your score if you are below recent cut-offs.",
+      "Note the deadline once invited, as you have a limited time to submit.",
     ],
     terms: ["ita", "crs", "points-test"],
   },
@@ -208,7 +208,7 @@ const RULES: Rule[] = [
     why: "Points-based routes rank people by score. Knowing your score early tells you whether this route is realistic.",
     how: [
       "Use the government's own calculator, not a third-party one.",
-      "See which factor would add the most points — often a higher English score.",
+      "See which factor would add the most points. Often it is a higher English score.",
       "Keep evidence for every point you claim.",
     ],
     terms: ["points-test", "crs"],

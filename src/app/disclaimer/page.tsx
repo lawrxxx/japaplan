@@ -12,23 +12,24 @@ export default function DisclaimerPage() {
       <PageHeader title="Disclaimer" />
       <Section>
         <Prose>
-          <p>JapaPlan provides educational information and planning tools. It does <strong>not</strong>:</p>
+          <p>JapaPlan provides planning information and preliminary assessments. It does <strong>not</strong>:</p>
           <ul>
-            <li>issue visas;</li>
-            <li>guarantee immigration approval;</li>
-            <li>replace official government immigration guidance;</li>
-            <li>provide regulated immigration advice or representation.</li>
+            <li>issue visas or submit applications</li>
+            <li>guarantee visa approval or job offers</li>
+            <li>replace official government immigration websites</li>
+            <li>provide regulated immigration advice or legal representation</li>
           </ul>
-          <h2>About our immigration information</h2>
-          <p>{DATASET_BASIS} Dataset compiled {formatDate(DATASET_COMPILED_ON)}. Each requirement shows its verification status and links to its official source.</p>
-          <p>Official sources:</p>
+          <h2>Official government sources</h2>
+          <p>{DATASET_BASIS} Last reviewed {formatDate(DATASET_COMPILED_ON)}. Always confirm current requirements and fees on these official websites before applying:</p>
           <ul>
-            <li><a href={OFFICIAL_SITES.canada} target="_blank" rel="noopener noreferrer">Immigration, Refugees and Citizenship Canada</a></li>
-            <li><a href={OFFICIAL_SITES["united-kingdom"]} target="_blank" rel="noopener noreferrer">UK Visas and Immigration</a></li>
-            <li><a href={OFFICIAL_SITES.australia} target="_blank" rel="noopener noreferrer">Australian Department of Home Affairs</a></li>
+            <li><a href={OFFICIAL_SITES.canada} target="_blank" rel="noopener noreferrer">Canada: Immigration, Refugees and Citizenship Canada (IRCC)</a></li>
+            <li><a href={OFFICIAL_SITES["united-kingdom"]} target="_blank" rel="noopener noreferrer">United Kingdom: GOV.UK Visas and Immigration</a></li>
+            <li><a href={OFFICIAL_SITES.australia} target="_blank" rel="noopener noreferrer">Australia: Department of Home Affairs</a></li>
+            <li><a href={OFFICIAL_SITES["new-zealand"]} target="_blank" rel="noopener noreferrer">New Zealand: Immigration New Zealand</a></li>
+            <li><a href={OFFICIAL_SITES.germany} target="_blank" rel="noopener noreferrer">Germany: Make it in Germany (Federal Government)</a></li>
           </ul>
-          <h2>Need advice for your situation?</h2>
-          <p>For advice on a specific case, speak to a regulated adviser: in Canada a licensed RCIC or lawyer, in the UK an adviser regulated by the Immigration Advice Authority or a solicitor, and in Australia a registered migration agent or lawyer. Beware of anyone who guarantees a visa.</p>
+          <h2>Need personal legal advice?</h2>
+          <p>For advice on a specific visa application, speak to a regulated adviser in your destination country, such as a licensed RCIC or lawyer in Canada, an Immigration Advice Authority adviser or solicitor in the UK, a MARA registered migration agent in Australia, an IAA licensed adviser in New Zealand, or a German immigration lawyer. Be careful of anyone who promises a guaranteed visa or charges money for a job offer.</p>
         </Prose>
       </Section>
     </>

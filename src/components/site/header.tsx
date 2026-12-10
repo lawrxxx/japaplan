@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 const NAV = [
   { href: "/countries", label: "Countries" },
-  { href: "/eligibility", label: "Eligibility" },
+  { href: "/compare", label: "Compare" },
   { href: "/calculator", label: "Cost calculator" },
   { href: "/roadmap", label: "Roadmap" },
   { href: "/pricing", label: "Pricing" },
@@ -44,7 +44,7 @@ export function SiteHeader() {
             <Link href="/dashboard">Dashboard</Link>
           </Button>
           <Button asChild size="sm" className="hidden sm:inline-flex">
-            <Link href="/eligibility">Start planning</Link>
+            <Link href="/eligibility">Get free report</Link>
           </Button>
           <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={open ? "Close menu" : "Open menu"}>
             {open ? <X /> : <Menu />}
@@ -59,7 +59,7 @@ export function SiteHeader() {
             </Link>
           ))}
           <Button asChild className="mt-2 w-full">
-            <Link href="/eligibility">Start planning</Link>
+            <Link href="/eligibility">Get my free migration report</Link>
           </Button>
         </nav>
       )}

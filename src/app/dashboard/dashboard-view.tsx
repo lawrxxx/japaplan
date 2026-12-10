@@ -55,17 +55,20 @@ export function DashboardView() {
   const docsReady = docs.filter((d) => d === "ready").length;
   const assessment = pathway && s.profile.updatedAt ? assessPathway(s.profile, pathway) : null;
   const currentStage = outstanding[0] ? stagesFor(pathway).find((st) => st.id === outstanding[0].stage) : null;
+  const hasFull = ent.has("bundle");
+  const hasAnyLegacy = ent.grants.length > 0 && !hasFull;
 
   const confirmedNote = confirmed ? (
     <Card className="border-brand-200 bg-brand-50">
       <CardContent className="flex flex-col gap-3 pt-5 text-sm text-brand-800 sm:flex-row sm:items-center sm:justify-between sm:pt-6" role="status">
         <span>{confirmed}</span>
         <Button asChild size="sm">
-          <Link href="/reports">Open my reports</Link>
+          <Link href={s.latestReportToken ? `/report/${s.latestReportToken}` : "/reports"}>Open my report</Link>
         </Button>
       </CardContent>
     </Card>
   ) : null;
+
   const pendingCard = s.pending.length > 0 && (
     <Card className="border-warn-200">
       <CardHeader>
@@ -73,7 +76,7 @@ export function DashboardView() {
           <Clock className="size-4 text-warn-700" /> Payments awaiting confirmation
         </CardTitle>
         <CardDescription>
-          Bank transfers can take a few minutes. Check the status here — nothing unlocks until Bachs confirms the payment. If you didn&apos;t finish paying, you can continue or dismiss it.
+          Bank transfers can take a few minutes. Check the status here. Nothing unlocks until Bachs confirms the payment. If you did not finish paying, you can continue or dismiss it.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -99,7 +102,7 @@ export function DashboardView() {
                   setChecking(p.reference);
                   const r = await verifyPayment(p.reference);
                   setChecking("");
-                  if (r.status === "success") setConfirmed(`Payment confirmed — ${products[r.receipt.productId].name} is unlocked.`);
+                  if (r.status === "success") setConfirmed(`Payment confirmed. ${products[r.receipt.productId].name} is unlocked.`);
                   else setPendingMsg((m) => ({ ...m, [p.reference]: r.message }));
                 }}
               >
@@ -123,14 +126,14 @@ export function DashboardView() {
         <Card className="mx-auto max-w-xl text-center">
           <CardHeader>
             <CardTitle className="text-lg">Your dashboard is empty for now</CardTitle>
-            <CardDescription>Start with the eligibility checker — it takes about 3 minutes and everything is saved on this device.</CardDescription>
+            <CardDescription>Start with your free migration report. It takes about 3 minutes and helps you compare all 5 supported countries.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col justify-center gap-2 sm:flex-row">
             <Button asChild>
-              <Link href="/eligibility">Start planning</Link>
+              <Link href="/eligibility">Get my free migration report</Link>
             </Button>
             <Button asChild variant="outline">
-              <Link href="/settings">Restore from backup</Link>
+              <Link href="/settings">Restore a purchase</Link>
             </Button>
           </CardContent>
         </Card>
@@ -143,13 +146,13 @@ export function DashboardView() {
       <StorageNotice />
 
       {confirmedNote}
-        {pendingCard}
+      {pendingCard}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Profile" value={`${completeness}%`} pct={completeness} sub={completeness < 100 ? "Complete your profile for better results" : "Complete"} />
-        <Stat label="Roadmap tasks" value={`${done.length}/${tasks.length || 0}`} pct={tasks.length ? (done.length / tasks.length) * 100 : 0} sub={currentStage ? `Current stage: ${currentStage.title}` : pathway ? "All tasks complete" : "Choose a pathway"} />
+        <Stat label="Profile" value={`${completeness}%`} pct={completeness} sub={completeness < 100 ? "Finish your details for closer matches" : "Complete"} />
+        <Stat label="Roadmap tasks" value={`${done.length}/${tasks.length || 0}`} pct={tasks.length ? (done.length / tasks.length) * 100 : 0} sub={currentStage ? `Current stage: ${currentStage.title}` : pathway ? "All tasks complete" : "Choose a visa option"} />
         <Stat label="Documents ready" value={`${docsReady}/${docs.length}`} pct={docs.length ? (docsReady / docs.length) * 100 : 0} />
-        <Stat label="Purchased features" value={String(ent.grants.filter((g) => g !== "bundle").length)} sub={ent.has("bundle") ? "Complete bundle" : ent.status === "loading" ? "Checking…" : undefined} />
+        <Stat label="Report status" value={hasFull ? "Full" : hasAnyLegacy ? "Legacy" : "Free"} sub={hasFull ? "Full Migration Report unlocked" : ent.status === "loading" ? "Checking..." : "Free report ready"} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
@@ -157,21 +160,25 @@ export function DashboardView() {
           <Card>
             <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <CardDescription>Selected destination &amp; pathway</CardDescription>
-                <CardTitle className="mt-1 text-lg">{pathway ? pathway.name : "No pathway selected"}</CardTitle>
+                <CardDescription>Main destination and visa option</CardDescription>
+                <CardTitle className="mt-1 text-lg">{pathway ? pathway.name : "No option chosen yet"}</CardTitle>
                 <p className="text-sm text-muted">{pathway ? countryName(pathway.country) : countryName(s.profile.preferredCountry)}</p>
               </div>
               {assessment && <span className={cn("w-fit rounded-full px-2.5 py-1 text-xs font-medium", LEVEL_STYLE[assessment.level])}>{LEVEL_LABEL[assessment.level]}</span>}
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
+              {s.latestReportToken && (
+                <Button asChild size="sm">
+                  <Link href={`/report/${s.latestReportToken}`}>Open my saved report</Link>
+                </Button>
+              )}
               {pathway ? (
                 <>
-                  <Button asChild size="sm"><Link href="/plan">View my plan</Link></Button>
+                  <Button asChild size="sm" variant={s.latestReportToken ? "outline" : "default"}><Link href="/plan">View my plan</Link></Button>
                   <Button asChild size="sm" variant="outline"><Link href={`/countries/${pathway.country}/${pathway.slug}`}>Requirements</Link></Button>
-                  <Button asChild size="sm" variant="ghost"><Link href="/eligibility?step=result">Change pathway</Link></Button>
                 </>
               ) : (
-                <Button asChild size="sm"><Link href="/eligibility?step=result">Choose a pathway</Link></Button>
+                <Button asChild size="sm"><Link href="/eligibility">Update my assessment</Link></Button>
               )}
             </CardContent>
           </Card>
@@ -189,7 +196,7 @@ export function DashboardView() {
                       <Circle className="mt-0.5 size-4 shrink-0 text-navy-500/50" /> {t.title}
                     </li>
                   ))}
-                  {outstanding.length === 0 && <li className="text-sm text-muted">Nothing outstanding — well done.</li>}
+                  {outstanding.length === 0 && <li className="text-sm text-muted">Nothing outstanding. Well done.</li>}
                 </ul>
                 {done.length > 0 && (
                   <div>
@@ -243,10 +250,10 @@ export function DashboardView() {
             <CardContent>
               <dl className="space-y-2 text-sm">
                 {[
-                  ["Age", s.profile.age ?? "—"],
-                  ["Education", s.profile.education ? EDUCATION_LABEL[s.profile.education] : "—"],
-                  ["Experience", s.profile.experienceYears != null ? `${s.profile.experienceYears} yrs` : "—"],
-                  ["Budget", s.profile.budgetNgn != null ? formatNaira(s.profile.budgetNgn) : "—"],
+                  ["Age", s.profile.age ?? "Not set"],
+                  ["Education", s.profile.education ? EDUCATION_LABEL[s.profile.education] : "Not set"],
+                  ["Experience", s.profile.experienceYears != null ? `${s.profile.experienceYears} yrs` : "Not set"],
+                  ["Budget", s.profile.budgetNgn != null ? formatNaira(s.profile.budgetNgn) : "Not set"],
                   ["Destination", countryName(s.profile.preferredCountry)],
                 ].map(([k, v]) => (
                   <div key={k as string} className="flex justify-between gap-3">
@@ -263,11 +270,16 @@ export function DashboardView() {
               <CardTitle>Saved reports</CardTitle>
               <Link href="/reports" className="text-sm text-brand-700 hover:underline">All</Link>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-2">
+              {s.latestReportToken && (
+                <Link href={`/report/${s.latestReportToken}`} className="flex items-center gap-2 text-sm font-medium text-brand-700 hover:underline">
+                  <FileText className="size-4" /> Latest saved report link
+                </Link>
+              )}
               {reports === null ? (
                 <div className="h-10 animate-pulse rounded bg-surface" />
               ) : reports.length === 0 ? (
-                <p className="text-sm text-muted">No reports yet.</p>
+                !s.latestReportToken && <p className="text-sm text-muted">No reports yet.</p>
               ) : (
                 <ul className="space-y-2">
                   {reports.slice(0, 4).map((r) => (
@@ -284,19 +296,26 @@ export function DashboardView() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Purchased features</CardTitle>
+              <CardTitle>Your report access</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-2">
-              {(["eligibility_report", "budget_report", "roadmap"] as const).map((id) => (
-                <div key={id} className="flex items-center justify-between text-sm">
-                  <span>{products[id].short}</span>
-                  {ent.has(id) ? <Badge variant="brand">Unlocked</Badge> : <Badge variant="outline">{formatNaira(products[id].priceNgn)}</Badge>}
-                </div>
-              ))}
-              {!ent.has("bundle") && (
+            <CardContent className="space-y-2.5">
+              <div className="flex items-center justify-between text-sm">
+                <span>Free Migration Report</span>
+                <Badge variant="brand">Included (₦0)</Badge>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span>Full Migration Report</span>
+                {hasFull ? <Badge variant="brand">Unlocked</Badge> : <Badge variant="outline">₦3,000 once</Badge>}
+              </div>
+              {hasAnyLegacy && (
+                <p className="text-xs text-muted">
+                  Your earlier verified purchase remains active and counts as credit toward the Full Migration Report.
+                </p>
+              )}
+              {!hasFull && (
                 <Button asChild className="mt-2 w-full" variant="outline">
-                  <Link href="/plan">
-                    Unlock complete plan <ArrowRight />
+                  <Link href={s.latestReportToken ? `/checkout?product=bundle&report=${encodeURIComponent(s.latestReportToken)}` : "/checkout?product=bundle"}>
+                    Get my full report for ₦3,000 <ArrowRight />
                   </Link>
                 </Button>
               )}

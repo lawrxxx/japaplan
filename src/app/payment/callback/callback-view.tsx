@@ -7,34 +7,33 @@ import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { verifyPayment, generateReport, type VerifyOutcome } from "@/lib/payments-client";
-import { products } from "@/data/products";
+import { FULL_REPORT_PRODUCT_ID, products } from "@/data/products";
 import { formatNairaExact } from "@/lib/utils";
 import { CopyButton } from "@/components/site/copy-button";
 import { useAppState } from "@/lib/storage/local-store";
 
 /**
- * Bachs redirects here with ?checkout_id=chk_…  The redirect itself proves nothing:
+ * Bachs redirects here with ?checkout_id=chk_...  The redirect itself proves nothing:
  * we ask our server to verify the checkout session with Bachs before unlocking.
- * Also supports legacy ?reference=jp_… links for pre-migration bookmarks.
+ * Also supports legacy ?reference=jp_... links for pre-migration bookmarks.
  */
 export function CallbackView() {
   const params = useSearchParams();
   const router = useRouter();
   const reference = params.get("checkout_id") || params.get("reference") || params.get("trxref") || "";
+  const reportParam = params.get("report") || "";
+  const savedReportToken = useAppState((s) => s.latestReportToken);
   const [result, setResult] = useState<VerifyOutcome | null>(null);
   const [busy, setBusy] = useState(true);
   const [genMsg, setGenMsg] = useState("");
   const attempts = useRef(0);
-  // Remember which product this was, even after a failed attempt is cleared from the pending list.
+
   const pendingEntry = useAppState((s) => s.pending.find((p) => p.reference === reference));
-  const pendingProduct = pendingEntry?.productId;
   const pendingMethod = pendingEntry?.method;
-  const [productId, setProductId] = useState(pendingProduct);
   const [method, setMethod] = useState(pendingMethod);
   useEffect(() => {
-    if (pendingProduct) setProductId(pendingProduct);
     if (pendingMethod) setMethod(pendingMethod);
-  }, [pendingProduct, pendingMethod]);
+  }, [pendingMethod]);
 
   const check = useCallback(async () => {
     if (!reference) {
@@ -47,7 +46,7 @@ export function CallbackView() {
     attempts.current += 1;
     setResult(r);
     setBusy(false);
-    // Bank transfers can take a moment to confirm — retry a few times automatically.
+    // Bank transfers can take a moment to confirm, so retry a few times automatically.
     if (r.status === "pending" && attempts.current < 6) setTimeout(check, 5000);
   }, [reference]);
 
@@ -55,11 +54,20 @@ export function CallbackView() {
     void check();
   }, [check]);
 
+  const targetReportToken =
+    (result?.status === "success" ? result.reportToken : null) || reportParam || savedReportToken || "";
+
   const openReport = async () => {
-    setGenMsg("Generating your report…");
-    const r = await generateReport();
-    if (r.ok) router.push(`/reports/${r.report.id}`);
-    else setGenMsg(r.message);
+    setGenMsg("Preparing your Full Migration Report...");
+    const r = await generateReport(targetReportToken || undefined);
+    if (r.ok) {
+      if (targetReportToken) router.push(`/report/${targetReportToken}`);
+      else router.push(`/reports/${r.report.id}`);
+    } else if (targetReportToken) {
+      router.push(`/report/${targetReportToken}`);
+    } else {
+      setGenMsg(r.message);
+    }
   };
 
   if (busy && !result) {
@@ -67,8 +75,8 @@ export function CallbackView() {
       <Card className="mx-auto max-w-lg text-center">
         <CardHeader>
           <Loader2 className="mx-auto size-8 animate-spin text-muted" />
-          <CardTitle className="mt-3 text-lg">Confirming your payment…</CardTitle>
-          <CardDescription>We&apos;re verifying this payment with Bachs. Please don&apos;t close this page.</CardDescription>
+          <CardTitle className="mt-3 text-lg">Confirming your payment...</CardTitle>
+          <CardDescription>We are checking this payment with Bachs. Please keep this page open.</CardDescription>
         </CardHeader>
       </Card>
     );
@@ -93,11 +101,11 @@ export function CallbackView() {
               <CopyButton text={result.receipt.reference} />
             </div>
             <p className="mt-2 text-xs text-muted">
-              It&apos;s saved on this device. Keep a copy of it: you need it to restore your report on another phone or computer.
+              It is saved on this device. Keep a copy of it so you can restore your report on another phone or computer.
             </p>
           </div>
           <Button size="lg" className="w-full" onClick={openReport}>
-            Open my report
+            Open my Full Migration Report
           </Button>
           {genMsg && (
             <p className="text-sm text-muted" role="status">
@@ -135,15 +143,15 @@ export function CallbackView() {
                   : pending
                     ? "Still confirming your payment"
                     : unreachable
-                      ? "We couldn't reach payment verification"
-                      : "We couldn't verify this payment"}
+                      ? "We could not reach payment verification"
+                      : "We could not verify this payment"}
         </CardTitle>
         <CardDescription>{result?.message}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {(pending || unreachable) && (
           <p className="text-sm text-muted">
-            If you paid by bank transfer it can take a few minutes. Your payment ID is saved — you can check again from your dashboard.
+            If you paid by bank transfer it can take a few minutes. Your payment ID is saved so you can check again from your dashboard.
           </p>
         )}
         {(abandoned || failed || expired || underpaid) && (
@@ -153,7 +161,7 @@ export function CallbackView() {
           <ul className="list-disc space-y-1 pl-5 text-left text-sm text-muted">
             <li>Check that your card is enabled for online payments and has enough balance.</li>
             <li>Enter the OTP your bank sends you before it expires.</li>
-            <li>If your card keeps being declined, try Bank Transfer — no card needed.</li>
+            <li>If your card keeps being declined, try Bank Transfer instead. No card is needed.</li>
           </ul>
         )}
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
@@ -162,13 +170,15 @@ export function CallbackView() {
               {busy && <Loader2 className="animate-spin" />} Check again
             </Button>
           )}
-          {(abandoned || failed || expired || underpaid) && productId && (
+          {(abandoned || failed || expired || underpaid) && (
             <Button asChild variant="outline">
-              <Link href={`/checkout?product=${productId}`}>Try again</Link>
+              <Link href={targetReportToken ? `/checkout?product=${FULL_REPORT_PRODUCT_ID}&report=${encodeURIComponent(targetReportToken)}` : `/checkout?product=${FULL_REPORT_PRODUCT_ID}`}>
+                Try again
+              </Link>
             </Button>
           )}
           <Button asChild variant={pending || unreachable ? "outline" : "ghost"}>
-            <Link href="/plan">Back to my plan</Link>
+            <Link href={targetReportToken ? `/report/${targetReportToken}` : "/plan"}>Back to my report</Link>
           </Button>
         </div>
       </CardContent>

@@ -13,22 +13,21 @@ export default function TermsPage() {
       <Section>
         <Prose>
           <h2>What JapaPlan is</h2>
-          <p>JapaPlan provides educational information and planning tools for people considering international relocation. It does not issue visas, guarantee immigration approval, replace official government immigration guidance, or provide regulated immigration advice or representation.</p>
+          <p>JapaPlan provides planning information and preliminary assessments for people considering moving abroad. It does not issue visas, guarantee visa approval, replace official government guidance or provide regulated immigration advice.</p>
           <h2>Accuracy of information</h2>
-          <p>We summarise information from official government websites and link to the source. Immigration rules, fees and processing times change frequently. Information marked &ldquo;requires verification&rdquo; has not been re-checked against the official page. You are responsible for confirming every requirement on the official website before you apply or pay any fee.</p>
+          <p>We summarise information from official government websites for Canada, the United Kingdom, Australia, New Zealand and Germany and link directly to those pages. Visa rules, fees and processing times change often. You are responsible for confirming every requirement on the official government website before you apply or pay any fee.</p>
           <h2>Assessments and estimates</h2>
-          <p>Eligibility results, points estimates, cost estimates and timelines are based only on the answers you provide and on general rules. They are not official decisions and are not guarantees.</p>
+          <p>Eligibility results, points estimates, cost estimates and timelines are based only on the answers you provide and on general published rules. They are planning guides, not official immigration decisions or guarantees.</p>
           <h2>Payments</h2>
           <ul>
-            <li>Premium reports are one-time payments in Nigerian naira processed by Bachs. Processing fees are borne by the customer and shown before checkout. There are no subscriptions.</li>
-            <li>Access is unlocked only after our server verifies your payment with Bachs.</li>
-            <li>We will not charge you again for a report you already own. Regenerating a purchased report is free.</li>
-            <li>If you were charged but did not receive access, use your payment ID on the Data &amp; purchases page or contact us.</li>
+            <li>The Free Migration Report costs ₦0 and does not require payment.</li>
+            <li>The Full Migration Report costs a one-time payment of ₦3,000 in Nigerian naira processed by Bachs. Processing fees are paid by the customer and shown clearly before checkout. There are no subscriptions.</li>
+            <li>Access unlocks only after our server verifies your payment with Bachs.</li>
+            <li>Previously verified purchases remain honoured. Regenerating a report you own is free.</li>
+            <li>If you were charged but did not receive access, enter your payment ID on the Data &amp; purchases page or contact us.</li>
           </ul>
-          <h2>Your data</h2>
-          <p>Your plan is stored in your browser. We are not responsible for data lost because browser storage was cleared; please export backups.</p>
           <h2>Acceptable use</h2>
-          <p>Do not misuse the service, attempt to bypass payment verification, or use it to provide paid immigration services to others.</p>
+          <p>Do not misuse the service, attempt to bypass payment verification, or use JapaPlan to sell paid immigration services to others.</p>
           <h2>Liability</h2>
           <p>To the extent allowed by law, JapaPlan is not liable for decisions you make based on the information or tools provided, including visa refusals, lost fees or travel costs.</p>
         </Prose>

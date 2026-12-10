@@ -7,11 +7,11 @@ import { SiteFooter } from "@/components/site/footer";
 
 export const metadata: Metadata = {
   title: {
-    default: "JapaPlan — Plan your move. Know your options.",
+    default: "JapaPlan: Plan your move abroad in plain English",
     template: "%s · JapaPlan",
   },
   description:
-    "Explore Canada, the UK and Australia, check your eligibility, estimate costs in naira and build a relocation roadmap that fits your situation.",
+    "Explore Canada, the UK, Australia, New Zealand and Germany. Get a free migration report showing your options, rough costs in naira and what to do next.",
   metadataBase: process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL) : undefined,
 };
 

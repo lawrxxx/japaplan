@@ -2,13 +2,13 @@
 
 import type { PremiumReport } from "./report-types";
 import { countryName } from "@/data/countries";
-import { EDUCATION_LABEL, occupationLabel, resultLabel } from "./eligibility";
+import { EDUCATION_LABEL, GERMAN_LABEL, occupationLabel, resultLabel } from "./eligibility";
 import { getCommunity } from "@/data/rcip";
 import { languageLabel } from "./language";
 import { KIND_LABEL } from "./costs";
 import { formatDate } from "./utils";
 
-/** jsPDF's built-in fonts can't render ₦, so the PDF uses "NGN". */
+/** jsPDF's built-in fonts cannot render ₦, so the PDF uses "NGN". */
 function ngn(n: number) {
   return `NGN ${Math.round(n).toLocaleString("en-NG")}`;
 }
@@ -55,7 +55,7 @@ export async function downloadReportPdf(report: PremiumReport) {
     doc.line(M, y, W - M, y);
     y += 10;
   };
-  const bullet = (s: string, color: [number, number, number] = NAVY) => text(`•  ${s}`, { indent: 6, color });
+  const bullet = (s: string, color: [number, number, number] = NAVY) => text(`*  ${s}`, { indent: 6, color });
   const row = (left: string, right: string, bold = false) => {
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(10);
@@ -74,49 +74,62 @@ export async function downloadReportPdf(report: PremiumReport) {
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(22);
-  doc.text("JapaPlan migration report", M, 58);
+  doc.text("JapaPlan Full Migration Report", M, 58);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  doc.text(`Generated ${formatDate(report.generatedAt)}  ·  ${countryName(report.destination)}`, M, 82);
+  doc.text(`Prepared ${formatDate(report.generatedAt)}  |  Main focus: ${countryName(report.destination)}`, M, 82);
   y = 140;
 
   const p = report.profile;
-  heading("Your profile");
+  heading("1. Your migration profile");
+  const countriesList = p.interestedCountries?.length
+    ? p.interestedCountries.map((c) => countryName(c)).join(", ")
+    : countryName(report.destination);
   const prof: [string, string][] = [
-    ["Name", p.fullName || "—"],
-    ["Age", p.age != null ? String(p.age) : "—"],
-    ["Nationality / residence", `${p.nationality || "—"} / ${p.residence || "—"}`],
-    ["Highest education", p.education ? EDUCATION_LABEL[p.education] : "—"],
-    ["Occupation", occupationLabel(p)],
-    ["Work experience", p.experienceYears != null ? `${p.experienceYears} year(s)` : "—"],
-    ["Marital status / family moving", `${p.maritalStatus || "—"} / ${p.dependants}`],
-    ["Language", languageLabel(p)],
-    ["Budget", p.budgetNgn != null ? ngn(p.budgetNgn) : "—"],
-    ["Preferred destination", countryName(p.preferredCountry)],
-    ["Target", `Within ${p.targetMonths} months`],
+    ["Name", p.fullName || "Not given"],
+    ["Countries of interest", countriesList],
+    ["Age", p.age != null ? `${p.age} years` : "Not given"],
+    ["Highest education", p.education ? EDUCATION_LABEL[p.education] : "Not given"],
+    ["Work field", occupationLabel(p)],
+    ["Work experience", p.experienceYears != null ? `${p.experienceYears} year(s)` : "Not given"],
+    ["Marital status / family moving", `${p.maritalStatus || "Not given"} / ${p.dependants}`],
+    ["English test", languageLabel(p)],
+    ...(p.germanLevel && p.germanLevel !== "none" ? [["German level", GERMAN_LABEL[p.germanLevel]] as [string, string]] : []),
+    ["Available budget", p.budgetNgn != null ? ngn(p.budgetNgn) : "Not given"],
+    ["Target timeline", `Within ${p.targetMonths} months`],
   ];
   if (report.rcip && p.rcip) {
     prof.push(["Preferred rural community", getCommunity(p.rcip.community)?.name ?? "Not chosen"]);
-    if (p.rcip.settlementFundsNgn != null) prof.push(["Settlement funds available", ngn(p.rcip.settlementFundsNgn)]);
+    if (p.rcip.settlementFundsNgn != null) prof.push(["Living funds available", ngn(p.rcip.settlementFundsNgn)]);
   }
   for (const [k, v] of prof) row(k, v);
 
   if (report.eligibility) {
     const e = report.eligibility;
-    heading("Eligibility assessment");
+    if (e.recommendedCountries?.length) {
+      heading("2. Recommended countries");
+      for (const c of e.recommendedCountries) {
+        ensure(36);
+        text(`${c.countryName} (${c.matchLabel})`, { bold: true, size: 11, color: c.matchLabel === "Strong match" ? GREEN : NAVY });
+        text(c.reason, { size: 9, color: MUTED, indent: 6, gap: 4 });
+      }
+    }
+
+    heading("3. Possible migration pathways & 4. Requirements");
     text(e.summary, { gap: 6 });
     for (const a of e.assessments) {
       ensure(60);
       y += 4;
-      text(`${a.name} (${countryName(a.country)}) — ${resultLabel(a)}`, { bold: true, size: 11, color: e.recommended.includes(a.pathwaySlug) ? GREEN : NAVY });
-      for (const c of a.checks) bullet(`${c.factor}: ${c.outcome.replace("-", " ")} — ${c.detail}`, MUTED);
+      text(`${a.name} (${countryName(a.country)}): ${resultLabel(a)}`, { bold: true, size: 11, color: e.recommended.includes(a.pathwaySlug) ? GREEN : NAVY });
+      if (a.reason) text(a.reason, { size: 9, indent: 6, gap: 2 });
+      for (const c of a.checks) bullet(`${c.factor} (${c.outcome.replace("-", " ")}): ${c.detail}`, MUTED);
       if (a.points) {
-        text(`Indicative points: ${a.points.total} (pass mark ${a.points.passMark})`, { bold: true, size: 9, indent: 6 });
-        for (const l of a.points.lines) bullet(`${l.factor}: ${l.points}/${l.max}${l.note ? ` — ${l.note}` : ""}`, MUTED);
+        text(`Estimated points: ${a.points.total} (pass mark ${a.points.passMark})`, { bold: true, size: 9, indent: 6 });
+        for (const l of a.points.lines) bullet(`${l.factor}: ${l.points}/${l.max}${l.note ? ` (${l.note})` : ""}`, MUTED);
       }
       if (a.verdict) for (const r of a.verdict.reasons) bullet(r);
       if (a.actions.length) {
-        text("What to do next", { bold: true, size: 9, indent: 6 });
+        text("Preparation steps", { bold: true, size: 9, indent: 6 });
         for (const act of a.actions) bullet(act);
       }
     }
@@ -124,80 +137,84 @@ export async function downloadReportPdf(report: PremiumReport) {
 
   if (report.rcip) {
     const r = report.rcip;
-    heading("Rural Community Immigration Program");
+    heading("Canada Rural Community Immigration Program (RCIP)");
     text(`Preliminary result: ${r.verdict.label}`, { bold: true, size: 11, gap: 2 });
     for (const x of r.verdict.reasons) bullet(x);
     y += 4;
     text("Transition from the pilot", { bold: true, size: 10 });
     for (const x of r.transition.body) bullet(x, MUTED);
-    text(r.verificationNote, { size: 9, color: MUTED, gap: 6 });
-    text("Requirement gap analysis", { bold: true, size: 12, gap: 2 });
+    text(r.note, { size: 9, color: MUTED, gap: 6 });
+    text("Requirement breakdown", { bold: true, size: 12, gap: 2 });
     for (const g of r.gaps) {
       ensure(50);
-      text(`${g.title} — ${g.outcome.replace("-", " ")}`, { bold: true, size: 10 });
+      text(`${g.title} (${g.outcome.replace("-", " ")})`, { bold: true, size: 10 });
       text(g.detail, { size: 9, indent: 6 });
       for (const x of g.prepare) bullet(x, MUTED);
       text(`Official: ${g.source.url}`, { size: 8, color: MUTED, indent: 6, gap: 4 });
     }
-    text("Community selection report", { bold: true, size: 12, gap: 2 });
+    text("Participating communities", { bold: true, size: 12, gap: 2 });
     for (const c of r.communities) {
       ensure(30);
-      text(`${c.name}, ${c.province}${c.preferred ? " (your choice)" : c.sameProvince ? " (same province)" : ""} — ${c.statusLabel}`, { bold: true, size: 10 });
-      if (c.toCheck.length) text(`To check: ${c.toCheck.join("; ")}.`, { size: 9, color: MUTED, indent: 6 });
+      text(`${c.name}, ${c.province}${c.preferred ? " (your choice)" : c.sameProvince ? " (same province)" : ""}: ${c.statusLabel}`, { bold: true, size: 10 });
+      if (c.toCheck.length) text(`To check: ${c.toCheck.join(", ")}.`, { size: 9, color: MUTED, indent: 6 });
     }
   }
 
   if (report.budget) {
     const b = report.budget;
-    heading("Estimated migration costs");
-    text(`${b.pathwayName} · ${b.applicants} person(s) · rates: CAD ${b.rates.CAD}, GBP ${b.rates.GBP}, AUD ${b.rates.AUD} (naira per unit)`, { color: MUTED, size: 9, gap: 6 });
+    heading("5. Estimated migration costs");
+    text(
+      `${b.pathwayName} | ${b.applicants} person(s) | Planning rates (NGN): CAD ${b.rates.CAD}, GBP ${b.rates.GBP}, AUD ${b.rates.AUD}, NZD ${b.rates.NZD ?? 920}, EUR ${b.rates.EUR ?? 1700}`,
+      { color: MUTED, size: 9, gap: 6 },
+    );
     for (const kind of ["official", "estimate", "variable"] as const) {
       const items = b.lines.filter((l) => l.kind === kind && !l.isHeldFunds);
       if (!items.length) continue;
       text(KIND_LABEL[kind], { bold: true, size: 11, gap: 2 });
-      for (const l of items) row(`${l.label}${l.unverified && !l.edited ? " (amount not verified — counted as 0)" : l.status === "needs-verification" ? " (requires verification)" : ""}`, ngn(l.amountNgn));
+      for (const l of items) row(`${l.label}${l.unverified && !l.edited ? " (check official fee)" : ""}`, ngn(l.amountNgn));
       y += 4;
     }
     const held = b.lines.find((l) => l.isHeldFunds);
-    row("Money you'll spend", ngn(b.totals.spend), true);
-    if (held) row("Proof of funds to hold", ngn(held.amountNgn), true);
+    row("Money you spend", ngn(b.totals.spend), true);
+    if (held) row("Money you show to support yourself when you arrive", ngn(held.amountNgn), true);
     row("Total you need access to", ngn(b.totals.grand), true);
     if (b.budgetNgn != null) row("Your budget", ngn(b.budgetNgn));
-    if (b.shortfallNgn > 0) row(`Monthly savings to close the gap in ${b.monthsToTarget} months`, ngn(b.monthlySavingsNgn), true);
+    if (b.shortfallNgn > 0) row(`Monthly savings target (${b.monthsToTarget} months)`, ngn(b.monthlySavingsNgn), true);
     y += 4;
     for (const n of b.notes) bullet(n, MUTED);
   }
 
   if (report.roadmap) {
     const r = report.roadmap;
-    heading("Personalised roadmap and timeline");
-    text(`${r.pathwayName}: ${formatDate(r.startDate)} → ${formatDate(r.targetDate)} (planning estimate)`, { color: MUTED, size: 9, gap: 6 });
+    heading("6. Documents to prepare");
+    for (const d of r.documents) bullet(`[  ]  ${d}`);
+
+    heading("7. Your personalised migration plan");
+    text(`${r.pathwayName}: ${formatDate(r.startDate)} to ${formatDate(r.targetDate)} (planning estimate)`, { color: MUTED, size: 9, gap: 6 });
     r.stages.forEach((s, i) => {
       ensure(40);
-      text(`${i + 1}. ${s.title}  (${formatDate(s.start)} – ${formatDate(s.end)})`, { bold: true, size: 11 });
+      text(`${i + 1}. ${s.title} (${formatDate(s.start)} to ${formatDate(s.end)})`, { bold: true, size: 11 });
       for (const t of s.tasks) {
-        bullet(`${t.personal ? "[For you] " : ""}${t.title}`);
+        bullet(`${t.personal ? "[Priority for you] " : ""}${t.title}`);
         if (t.links?.length) text(t.links.map((l) => l.url).join("  "), { size: 7, color: MUTED, indent: 14 });
       }
       y += 4;
     });
-    heading("Document checklist");
-    for (const d of r.documents) bullet(`[  ]  ${d}`);
   }
 
-  heading("Official sources");
+  heading("8. Next steps and official resources");
   for (const s of report.sources) text(`${s.label}: ${s.url}`, { size: 9, color: MUTED });
 
-  heading("Disclaimer");
+  heading("Important note");
   text(report.disclaimer, { size: 9, color: MUTED, gap: 4 });
-  text(`Immigration data: ${report.dataset.basis} Compiled ${formatDate(report.dataset.compiledOn)}.`, { size: 9, color: MUTED });
+  text(`${report.dataset.basis} Last reviewed ${formatDate(report.dataset.compiledOn)}.`, { size: 9, color: MUTED });
 
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i);
     doc.setFontSize(8);
     doc.setTextColor(...MUTED);
-    doc.text(`JapaPlan · Educational planning tool, not immigration advice · Page ${i} of ${pages}`, M, H - 24);
+    doc.text(`JapaPlan | Planning information only, not official immigration advice | Page ${i} of ${pages}`, M, H - 24);
   }
-  doc.save(`japaplan-report-${report.generatedAt.slice(0, 10)}.pdf`);
+  doc.save(`japaplan-full-report-${report.generatedAt.slice(0, 10)}.pdf`);
 }

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
-import { isProductId, priceFor, products } from "@/data/products";
+import { FULL_REPORT_PRODUCT_ID, INDIVIDUAL_PRODUCTS, isPurchasableProductId, priceFor, products } from "@/data/products";
 import { calculateFee, type PaymentMethodId } from "@/data/payment-methods";
 import {
   dismissPending,
@@ -21,6 +21,7 @@ import {
 } from "@/lib/payments-client";
 import { useAppState, useHydrated } from "@/lib/storage/local-store";
 import { cn, formatNairaExact } from "@/lib/utils";
+import type { ProductId } from "@/lib/types";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -33,12 +34,12 @@ type Msg = { kind: "danger" | "warn" | "info" | "success"; text: string; retry?:
 
 /** Honest messages when checkout is switched off. Never reveals secrets. */
 const UNAVAILABLE_TEXT: Record<string, string> = {
-  missing: "Online payment is switched off because of a setup problem on our side — not anything you did.",
-  invalid_format: "Online payment is switched off because of a setup problem on our side — not anything you did.",
-  sandbox_in_production: "Online payment is switched off because of a setup problem on our side — not anything you did.",
-  invalid_base_url: "Online payment is switched off because of a setup problem on our side — not anything you did.",
-  mode_mismatch: "Online payment is switched off because of a setup problem on our side — not anything you did.",
-  rejected: "Our payment provider didn't accept our account details just now, so online payment is paused. This is on our side, not yours.",
+  missing: "Online payment is switched off because of a setup problem on our side, not anything you did.",
+  invalid_format: "Online payment is switched off because of a setup problem on our side, not anything you did.",
+  sandbox_in_production: "Online payment is switched off because of a setup problem on our side, not anything you did.",
+  invalid_base_url: "Online payment is switched off because of a setup problem on our side, not anything you did.",
+  mode_mismatch: "Online payment is switched off because of a setup problem on our side, not anything you did.",
+  rejected: "Our payment provider did not accept our account details just now, so online payment is paused. This is on our side, not yours.",
   no_methods: "No payment methods are switched on for this site right now.",
 };
 
@@ -46,10 +47,12 @@ export function CheckoutView() {
   const hydrated = useHydrated();
   const router = useRouter();
   const params = useSearchParams();
-  const productParam = params.get("product") ?? "";
+  const rawProductParam = params.get("product") ?? FULL_REPORT_PRODUCT_ID;
+  const reportTokenParam = params.get("report") ?? "";
   const cancelled = params.get("cancelled") === "1";
   const ent = useEntitlements();
   const savedEmail = useAppState((s) => s.preferences.email);
+  const savedReportToken = useAppState((s) => s.latestReportToken);
   const pendingList = useAppState((s) => s.pending);
 
   const [info, setInfo] = useState<MethodsInfo | null>(null);
@@ -72,7 +75,6 @@ export function CheckoutView() {
       return;
     }
     setInfo(r);
-    // Bank transfer is the default choice when enabled.
     setSelected((cur) => cur || (r.methods.find((m) => m.id === "bank_transfer") ?? r.methods[0])?.id || "");
   };
 
@@ -84,18 +86,21 @@ export function CheckoutView() {
     if (hydrated) setEmail((e) => e || savedEmail);
   }, [hydrated, savedEmail]);
 
-  if (!isProductId(productParam)) {
+  const wasDiscontinuedIndividual = INDIVIDUAL_PRODUCTS.includes(rawProductParam as ProductId);
+  const isValidOrMigrated = isPurchasableProductId(rawProductParam) || wasDiscontinuedIndividual || rawProductParam === "";
+
+  if (!isValidOrMigrated) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <p className="font-medium">We couldn&apos;t tell which report you want to buy.</p>
+        <p className="font-medium">We could not tell which report you want to buy.</p>
         <Button asChild className="mt-4">
-          <Link href="/pricing">See reports and prices</Link>
+          <Link href="/pricing">See report pricing</Link>
         </Button>
       </div>
     );
   }
 
-  const product = products[productParam];
+  const product = products[FULL_REPORT_PRODUCT_ID];
   const owned = ent.has(product.id);
   const baseAmount = priceFor(product.id, ent.grants);
   const methods = info?.methods ?? null;
@@ -103,6 +108,7 @@ export function CheckoutView() {
   const breakdown = chosen ? calculateFee(baseAmount, chosen.id) : null;
   const emailValid = EMAIL_RE.test(email.trim());
   const canPay = !!chosen && !!breakdown && emailValid && hydrated && !busy;
+  const effectiveReportToken = reportTokenParam || savedReportToken || undefined;
 
   const resumable = hydrated
     ? pendingList.find((p) => p.productId === product.id && isPendingResumable(p))
@@ -116,7 +122,7 @@ export function CheckoutView() {
     const r = await verifyPayment(resumable.reference);
     setCheckingPending(false);
     if (r.status === "success") {
-      setMsg({ kind: "success", text: `Payment confirmed — ${products[r.receipt.productId].name} is unlocked.` });
+      setMsg({ kind: "success", text: `Payment confirmed. ${products[r.receipt.productId].name} is now unlocked.` });
     } else {
       setMsg({ kind: "info", text: r.message });
     }
@@ -136,8 +142,9 @@ export function CheckoutView() {
     const r = await startCheckout(product.id, e, {
       method: chosen.id,
       expectedTotalNgn: breakdown.totalNgn,
+      reportToken: effectiveReportToken,
     });
-    if (r.kind === "redirect") return; // keep busy state while redirecting to Bachs
+    if (r.kind === "redirect") return;
     inFlight.current = false;
     setBusy(false);
     if (r.kind === "already-owned") {
@@ -156,8 +163,18 @@ export function CheckoutView() {
         <button type="button" onClick={back} aria-label="Go back" className="rounded-lg p-1.5 hover:bg-surface">
           <ArrowLeft className="size-5" />
         </button>
-        <h1 className="text-xl font-semibold tracking-tight">Pay Online</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Checkout</h1>
       </div>
+
+      {wasDiscontinuedIndividual && (
+        <div className="px-4 pt-4 sm:px-6">
+          <Alert variant="info">
+            <p className="text-xs">
+              Individual reports are no longer sold separately. Everything is now combined in the Full Migration Report (₦3,000), covering all 5 countries, costs, documents and your step-by-step plan.
+            </p>
+          </Alert>
+        </div>
+      )}
 
       <div className="px-4 pt-5 sm:px-6">
         <div className="rounded-2xl border bg-white p-4">
@@ -168,7 +185,7 @@ export function CheckoutView() {
             </div>
             <div className="text-right">
               <p className="text-xs text-muted">Report price</p>
-              <p className="text-lg font-semibold tabular-nums">{hydrated ? formatNairaExact(baseAmount) : "…"}</p>
+              <p className="text-lg font-semibold tabular-nums">{hydrated ? formatNairaExact(baseAmount) : "..."}</p>
             </div>
           </div>
 
@@ -194,8 +211,8 @@ export function CheckoutView() {
           )}
         </div>
 
-        {hydrated && product.id === "bundle" && baseAmount < product.priceNgn && (
-          <p className="mt-2 text-xs text-muted">Includes credit for reports you already own on this device. Use the same email you paid with before.</p>
+        {hydrated && baseAmount < product.priceNgn && (
+          <p className="mt-2 text-xs text-muted">Includes credit for earlier JapaPlan purchases on this device. Use the same email you paid with before.</p>
         )}
       </div>
 
@@ -203,11 +220,18 @@ export function CheckoutView() {
         <div className="px-4 pt-5 sm:px-6">
           <Alert variant="success">
             <div>
-              <p className="font-medium">You already own this.</p>
-              <p className="mt-1">There&apos;s nothing to pay. Open your reports to view or rebuild it for free.</p>
-              <Button asChild size="sm" className="mt-3">
-                <Link href="/reports">Go to my reports</Link>
-              </Button>
+              <p className="font-medium">You already own the Full Migration Report.</p>
+              <p className="mt-1">There is nothing to pay. Open your saved report or rebuild it for free.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {effectiveReportToken && (
+                  <Button asChild size="sm">
+                    <Link href={`/report/${effectiveReportToken}`}>Open my report</Link>
+                  </Button>
+                )}
+                <Button asChild size="sm" variant={effectiveReportToken ? "outline" : "default"}>
+                  <Link href="/reports">Go to my reports</Link>
+                </Button>
+              </div>
             </div>
           </Alert>
         </div>
@@ -278,7 +302,7 @@ export function CheckoutView() {
                 <div>
                   <p className="font-medium">Online payment is temporarily unavailable</p>
                   <p className="mt-1">
-                    {UNAVAILABLE_TEXT[info?.reason ?? ""] ?? "Online payment isn't available right now."} Nothing has been charged. All free planning tools still work, and you can check again at any time.
+                    {UNAVAILABLE_TEXT[info?.reason ?? ""] ?? "Online payment is not available right now."} Nothing has been charged. All free planning tools still work, and you can check again at any time.
                   </p>
                   <Button size="sm" variant="outline" className="mt-3" onClick={load}>
                     Check again
@@ -355,11 +379,11 @@ export function CheckoutView() {
               />
               {emailTouched && !emailValid && (
                 <p className="text-xs text-danger-600" role="alert">
-                  {email.trim() ? "That email address doesn't look right. Check it for typos." : "Enter your email address so Bachs can send your receipt."}
+                  {email.trim() ? "That email address does not look right. Check it for typos." : "Enter your email address so Bachs can send your receipt."}
                 </p>
               )}
               <p id="pay-email-help" className="text-xs text-muted">
-                Bachs sends your receipt here. Keep your payment ID (<span className="font-mono">chk_…</span>) from the confirmation page to restore your purchase on another device.
+                Bachs sends your receipt here. Keep your payment ID (<span className="font-mono">chk_...</span>) from the confirmation page to restore your purchase on another device.
               </p>
             </div>
 
@@ -385,7 +409,7 @@ export function CheckoutView() {
                   )}
                   {msg.kind === "success" && (
                     <Button asChild size="sm">
-                      <Link href="/reports">Go to my reports</Link>
+                      <Link href={effectiveReportToken ? `/report/${effectiveReportToken}` : "/reports"}>Open my report</Link>
                     </Button>
                   )}
                 </div>
@@ -395,7 +419,7 @@ export function CheckoutView() {
             <Button size="lg" variant="brand" className="h-14 w-full text-base" onClick={pay} disabled={!canPay}>
               {busy ? (
                 <>
-                  <Loader2 className="animate-spin" /> Taking you to Bachs…
+                  <Loader2 className="animate-spin" /> Taking you to Bachs...
                 </>
               ) : (
                 <>

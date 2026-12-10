@@ -2,6 +2,7 @@ import { validBachsSignature } from "@/lib/server/webhook";
 import { isValidBachsCheckoutId, verifyReference } from "@/lib/server/entitlements";
 import { BachsConfigError, BachsUnavailableError, normaliseSecret } from "@/lib/server/bachs";
 import { json } from "@/lib/server/http";
+import { recordVerifiedPurchase } from "@/lib/server/store";
 
 export const runtime = "nodejs";
 
@@ -82,8 +83,18 @@ export async function POST(req: Request) {
     try {
       const result = await verifyReference(checkoutId);
       if (!result.ok && result.state === "pending") {
-        // Payment not settled/visible yet — return 503 so Bachs retries with backoff.
+        // Payment not settled/visible yet, return 503 so Bachs retries with backoff.
         return json({ error: "Payment not yet confirmed" }, 503);
+      }
+      if (result.ok) {
+        await recordVerifiedPurchase({
+          reference: result.receipt.reference,
+          email: result.receipt.email,
+          productId: result.receipt.productId,
+          amountNgn: Math.round(result.receipt.amountKobo / 100),
+          paidAt: result.receipt.paidAt,
+          reportToken: result.reportToken,
+        }).catch(() => {});
       }
       markSeen(eventId);
       return json({ received: true, verified: result.ok });

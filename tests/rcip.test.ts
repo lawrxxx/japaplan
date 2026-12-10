@@ -158,7 +158,7 @@ describe("RCIP premium report", () => {
   it("leaves RCIP content out of a budget-only purchase", () => {
     const report = buildPremiumReport({ profile: ready(), pathwaySlug: RCIP_PATHWAY_SLUG, calculator: null, grants: ["budget_report"], references: ["r"] });
     expect(report.rcip).toBeUndefined();
-    expect(report.budget?.notes[0]).toMatch(/not yet verified/);
+    expect(report.budget?.notes[0]).toMatch(/Confirm the current figure on the official link/);
   });
   it("builds an 11-stage dated roadmap with personal tasks in RCIP stages", () => {
     const p = ready();

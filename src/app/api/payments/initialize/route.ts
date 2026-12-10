@@ -2,6 +2,7 @@ import { createCheckoutSession, initFailure } from "@/lib/server/bachs";
 import { checkoutBody, preparePurchase } from "@/lib/server/checkout";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { badRequest, handleError, json, readJson } from "@/lib/server/http";
+import { recordAnalyticsEvent } from "@/lib/server/store";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,7 @@ export async function POST(req: Request) {
     if (!p.ok) return json(p.body, p.status);
 
     const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || new URL(req.url).origin;
+    const reportQuery = p.reportToken ? `&report=${encodeURIComponent(p.reportToken)}` : "";
     const res = await createCheckoutSession({
       email: p.email,
       productName: p.productName,
@@ -25,11 +27,19 @@ export async function POST(req: Request) {
       corridor: p.method.corridor,
       reference: p.reference,
       successUrl: `${origin}/payment/callback`,
-      cancelUrl: `${origin}/checkout?product=${encodeURIComponent(p.productId)}&cancelled=1`,
+      cancelUrl: `${origin}/checkout?product=${encodeURIComponent(p.productId)}&cancelled=1${reportQuery}`,
       metadata: p.metadata,
       idempotencyKey: p.reference,
     });
     if (!res.ok) return json(initFailure(res.status, res.error), 502);
+
+    await recordAnalyticsEvent({
+      name: "checkout_initiated",
+      email: p.email,
+      reference: res.data.checkout_id,
+      amountNgn: p.finalNgn,
+      meta: { method: p.method.id, productId: p.productId },
+    }).catch(() => {});
 
     return json({
       checkoutId: res.data.checkout_id,

@@ -5,8 +5,8 @@
  * database can persist exactly the same records.
  */
 
-export type CountrySlug = "canada" | "united-kingdom" | "australia";
-export type ForeignCurrency = "CAD" | "GBP" | "AUD";
+export type CountrySlug = "canada" | "united-kingdom" | "australia" | "new-zealand" | "germany";
+export type ForeignCurrency = "CAD" | "GBP" | "AUD" | "NZD" | "EUR";
 
 /** "verified" is only used once a person has re-checked the figure against the official page on `verifiedOn`. */
 export type InfoStatus = "verified" | "needs-verification";
@@ -182,8 +182,12 @@ export interface MigrationProfile {
   dependants: number;
   languageTest: "ielts" | "pte" | "toefl" | "celpip" | "oet" | "other" | "none" | "";
   languageBand: LanguageBand;
+  /** Optional German language level (CEFR), relevant when exploring Germany. */
+  germanLevel?: "none" | "a1" | "a2" | "b1" | "b2" | "";
   budgetNgn: number | null;
   preferredCountry: CountrySlug | "";
+  /** Countries the user chose to explore (up to all 5). */
+  interestedCountries?: CountrySlug[];
   objective: MigrationObjective | "";
   hasJobOffer: "yes" | "no" | "";
   hasAdmission: "yes" | "no" | "";
@@ -239,6 +243,8 @@ export interface ExchangeRates {
   CAD: number;
   GBP: number;
   AUD: number;
+  NZD: number;
+  EUR: number;
   updatedAt: string;
 }
 

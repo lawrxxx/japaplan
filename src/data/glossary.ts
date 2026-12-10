@@ -1,7 +1,6 @@
 /**
  * Plain-language explanations of immigration terms used across JapaPlan.
- * These are general explanations to help people follow official guidance. They are
- * not legal definitions — always read the official page for the exact rule.
+ * These are general explanations to help people follow official guidance. Always read the official page for the exact rule.
  */
 export interface GlossaryTerm {
   id: string;
@@ -10,7 +9,7 @@ export interface GlossaryTerm {
   short: string;
   /** A little more context, shown on the glossary page and in the pop-up. */
   long?: string;
-  country?: "canada" | "united-kingdom" | "australia";
+  country?: "canada" | "united-kingdom" | "australia" | "new-zealand" | "germany";
 }
 
 export const glossary: GlossaryTerm[] = [
@@ -95,7 +94,7 @@ export const glossary: GlossaryTerm[] = [
     term: "Immigration Health Surcharge (IHS)",
     country: "united-kingdom",
     short: "A UK charge paid with your visa application that gives you access to the National Health Service (NHS).",
-    long: "It is usually charged per person, per year of the visa, and paid upfront. Some health and care workers may be exempt or get a refund — check the official guidance.",
+    long: "It is usually charged per person, per year of the visa, and paid upfront. Some health and care workers are exempt or get a refund. Always check the official guidance.",
   },
   {
     id: "licensed-sponsor",
@@ -240,6 +239,48 @@ export const glossary: GlossaryTerm[] = [
     id: "domiciliary-account",
     term: "Domiciliary account",
     short: "A Nigerian bank account that holds foreign currency such as dollars or pounds.",
+  },
+  {
+    id: "accredited-employer",
+    term: "Accredited employer (New Zealand)",
+    country: "new-zealand",
+    short: "A New Zealand employer approved by Immigration New Zealand to hire workers from overseas.",
+    long: "You need a job offer from an accredited employer for the Accredited Employer Work Visa, Skilled Migrant Category and Green List residence routes.",
+  },
+  {
+    id: "green-list",
+    term: "Green List (New Zealand)",
+    country: "new-zealand",
+    short: "New Zealand's official list of high-demand jobs that offer faster pathways to residence.",
+    long: "Tier 1 Green List roles let you apply straight for residence with an eligible job offer. Tier 2 roles let you apply for residence after 24 months of eligible work in New Zealand.",
+  },
+  {
+    id: "eu-blue-card",
+    term: "EU Blue Card",
+    country: "germany",
+    short: "Germany's work and residence permit for university graduates (and experienced IT specialists) with a qualifying job offer.",
+    long: "Your German job offer must meet the published minimum annual salary threshold for regular or shortage jobs.",
+  },
+  {
+    id: "opportunity-card",
+    term: "Opportunity Card (Chancenkarte)",
+    country: "germany",
+    short: "A 1-year visa that lets qualified workers move to Germany to search for a skilled job without a job offer first.",
+    long: "You qualify either with a fully recognised qualification or through Germany's 6-point grid, plus proof of living funds in a blocked bank account.",
+  },
+  {
+    id: "blocked-account",
+    term: "Blocked bank account (Sperrkonto)",
+    country: "germany",
+    short: "A special German bank account where you deposit your own living money and withdraw a fixed monthly amount after you arrive.",
+    long: "Germany uses this as proof that you can support yourself while studying or searching for work on an Opportunity Card.",
+  },
+  {
+    id: "anabin",
+    term: "Anabin / ZAB degree check",
+    country: "germany",
+    short: "Germany's official system for checking whether a foreign university and degree match German standards.",
+    long: "If your degree is not listed in Anabin, you can apply to ZAB (Central Office for Foreign Education) for a Statement of Comparability.",
   },
 ];
 

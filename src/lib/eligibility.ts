@@ -1,5 +1,6 @@
 import type {
   CheckOutcome,
+  CountrySlug,
   EducationLevel,
   EligibilityCheck,
   MatchLevel,
@@ -29,34 +30,44 @@ export const EDUCATION_LABEL: Record<EducationLevel, string> = {
 };
 
 export const OCCUPATION_LABEL: Record<string, string> = {
-  "nursing-midwifery": "Nursing / midwifery",
+  "nursing-midwifery": "Nursing or midwifery",
   "medical-doctor": "Medical doctor",
-  "allied-health": "Allied health",
-  technology: "Technology / IT",
+  "allied-health": "Allied health (pharmacy, lab, physio, radiography)",
+  technology: "Technology or IT",
   engineering: "Engineering",
   "finance-business": "Finance, accounting or business",
-  education: "Teaching / education",
+  education: "Teaching or education",
   "skilled-trades": "Skilled trades",
-  student: "Student / recent graduate",
+  student: "Student or recent graduate",
   other: "Other",
 };
 
 export function occupationLabel(p: { occupation: string; occupationTitle?: string }): string {
-  return p.occupationTitle?.trim() || OCCUPATION_LABEL[p.occupation] || "—";
+  return p.occupationTitle?.trim() || OCCUPATION_LABEL[p.occupation] || "Not specified";
 }
 
 export const BAND_LABEL: Record<number, string> = {
-  0: "No test taken yet",
+  0: "No English test taken yet",
   4.5: "Below IELTS 5.5 (or equivalent)",
   5.5: "IELTS 5.5 (or equivalent)",
-  6: "IELTS 6.0–6.5 (or equivalent)",
-  7: "IELTS 7.0–7.5 (or equivalent)",
-  8: "IELTS 8.0+ (or equivalent)",
+  6: "IELTS 6.0 to 6.5 (or equivalent)",
+  7: "IELTS 7.0 to 7.5 (or equivalent)",
+  8: "IELTS 8.0 or higher (or equivalent)",
+};
+
+export const GERMAN_LABEL: Record<string, string> = {
+  "": "Not specified",
+  none: "No German yet",
+  a1: "Beginner (A1)",
+  a2: "Elementary (A2)",
+  b1: "Intermediate (B1)",
+  b2: "Upper intermediate or higher (B2+)",
 };
 
 /* ------------------------------------------------------------------ */
-/* Points estimates — based on the published selection grids.          */
-/* These are indicative only; official calculators are authoritative.  */
+/* Points estimates based on published Canada & Australia grids.      */
+/* New Zealand and Germany use preliminary rule checks instead of     */
+/* reusing another country's score.                                   */
 /* ------------------------------------------------------------------ */
 
 export interface PointsLine {
@@ -84,19 +95,17 @@ export function canadaFswPoints(p: MigrationProfile): PointsEstimate {
   const yrs = p.experienceYears ?? 0;
   const expPts = yrs >= 6 ? 15 : yrs >= 4 ? 13 : yrs >= 2 ? 11 : yrs >= 1 ? 9 : 0;
 
-  // CLB 7 = 4/ability, CLB 8 = 5/ability, CLB 9+ = 6/ability (4 abilities)
   const band = p.languageBand;
   const langPts = band >= 8 ? 24 : band >= 7 ? 20 : band >= 6 ? 16 : 0;
-
   const arranged = p.hasJobOffer === "yes" ? 10 : 0;
 
   const lines: PointsLine[] = [
-    { factor: "Language (first official language)", points: langPts, max: 28, note: "Assumes your band applies to all four abilities; 4 more points are possible for French" },
-    { factor: "Education", points: edu, max: 25, note: "Requires an ECA for foreign credentials" },
+    { factor: "Language (first official language)", points: langPts, max: 28, note: "Assumes your score applies to reading, writing, listening and speaking. French can add up to 4 more points." },
+    { factor: "Education", points: edu, max: 25, note: "Foreign degrees need an Educational Credential Assessment (ECA)." },
     { factor: "Work experience", points: expPts, max: 15 },
     { factor: "Age", points: agePts, max: 12 },
-    { factor: "Arranged employment", points: arranged, max: 10, note: arranged ? "Only counts if the offer meets IRCC's rules" : "No qualifying Canadian job offer" },
-    { factor: "Adaptability", points: 0, max: 10, note: "Not estimated — depends on Canadian study/work/relatives" },
+    { factor: "Arranged employment", points: arranged, max: 10, note: arranged ? "Counts only if your job offer meets IRCC rules." : "No qualifying Canadian job offer yet." },
+    { factor: "Adaptability", points: 0, max: 10, note: "Not estimated here, as it depends on study, work or relatives in Canada." },
   ];
   return {
     system: "canada-fsw",
@@ -122,16 +131,16 @@ export function australiaPoints(p: MigrationProfile): PointsEstimate {
 
   const lines: PointsLine[] = [
     { factor: "Age", points: agePts, max: 30 },
-    { factor: "English language", points: engPts, max: 20, note: "Competent = 0, Proficient = 10, Superior = 20" },
-    { factor: "Overseas skilled employment (last 10 years)", points: expPts, max: 15 },
+    { factor: "English language", points: engPts, max: 20, note: "Competent = 0, Proficient = 10, Superior = 20." },
+    { factor: "Overseas skilled work (last 10 years)", points: expPts, max: 15 },
     { factor: "Qualifications", points: edu, max: 20 },
     {
       factor: "Partner",
       points: partnerPts,
       max: 10,
-      note: single ? "Single applicants" : "5–10 points possible if your partner has competent English and/or a skills assessment",
+      note: single ? "Points for single applicants." : "5 to 10 points may be possible if your partner has good English or a skills assessment.",
     },
-    { factor: "Other (Australian study, NAATI, state nomination, etc.)", points: 0, max: 0, note: "Not estimated" },
+    { factor: "Other factors (Australian study, state nomination, etc.)", points: 0, max: 0, note: "Not estimated here." },
   ];
   return {
     system: "australia-skilled",
@@ -149,12 +158,10 @@ export function pointsFor(p: MigrationProfile, pathway: Pathway): PointsEstimate
 }
 
 /* ------------------------------------------------------------------ */
-/* Assessment                                                          */
+/* Assessment                                                         */
 /* ------------------------------------------------------------------ */
 
 const WEIGHT: Record<CheckOutcome, number> = { met: 1, partial: 0.55, unknown: 0.4, "not-met": 0 };
-
-/** Factors where "not met" means not eligible now (vs. something you can work on soon). */
 const HARD_FACTORS = new Set(["Age", "Occupation", "Points test", "Education"]);
 
 export function assessPathway(profile: MigrationProfile, pathway: Pathway): PathwayAssessment {
@@ -164,61 +171,85 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
 
   // Age
   if (profile.age == null) {
-    checks.push({ factor: "Age", outcome: "unknown", detail: "Add your age to check age limits." });
+    checks.push({ factor: "Age", outcome: "unknown", detail: "Add your age so we can check any age limits." });
   } else if (r.minAge && profile.age < r.minAge) {
     checks.push({ factor: "Age", outcome: "not-met", detail: `Minimum age is ${r.minAge}.` });
   } else if (r.maxAge && profile.age > r.maxAge) {
-    checks.push({ factor: "Age", outcome: "not-met", detail: `You must be under ${r.maxAge + 1} when invited.` });
+    checks.push({ factor: "Age", outcome: "not-met", detail: `This route requires applicants to be ${r.maxAge} or younger.` });
   } else {
-    checks.push({ factor: "Age", outcome: "met", detail: r.maxAge ? `Within the age limit (under ${r.maxAge + 1}).` : "No published upper age limit." });
+    checks.push({ factor: "Age", outcome: "met", detail: r.maxAge ? `Within the age limit (${r.maxAge} or younger).` : "No strict upper age limit." });
   }
 
   // Education
   if (r.minEducation) {
     if (!profile.education) {
-      checks.push({ factor: "Education", outcome: "unknown", detail: "Add your highest education." });
+      checks.push({ factor: "Education", outcome: "unknown", detail: "Add your highest level of education." });
     } else if (EDUCATION_RANK[profile.education] >= EDUCATION_RANK[r.minEducation]) {
-      checks.push({ factor: "Education", outcome: "met", detail: `${EDUCATION_LABEL[profile.education]} meets the minimum.` });
+      checks.push({ factor: "Education", outcome: "met", detail: `${EDUCATION_LABEL[profile.education]} meets the general education requirement.` });
+    } else if (pathway.slug === "de-eu-blue-card" && profile.occupation === "technology" && (profile.experienceYears ?? 0) >= 3) {
+      checks.push({
+        factor: "Education",
+        outcome: "met",
+        detail: "Germany allows IT specialists with at least 3 years of comparable IT work to apply for an EU Blue Card without a degree.",
+      });
     } else {
-      checks.push({ factor: "Education", outcome: "not-met", detail: `Usually requires at least ${EDUCATION_LABEL[r.minEducation].toLowerCase()}.` });
+      checks.push({ factor: "Education", outcome: "not-met", detail: `Usually needs at least ${EDUCATION_LABEL[r.minEducation].toLowerCase()}.` });
     }
   }
 
   // Occupation
   if (r.occupations?.length) {
     if (!profile.occupation) {
-      checks.push({ factor: "Occupation", outcome: "unknown", detail: "Add your occupation." });
+      checks.push({ factor: "Occupation", outcome: "unknown", detail: "Add your main work area." });
     } else if (r.occupations.includes(profile.occupation)) {
-      checks.push({ factor: "Occupation", outcome: "met", detail: "Your occupation group is covered by this route." });
+      checks.push({ factor: "Occupation", outcome: "met", detail: "Your work field matches roles covered by this route." });
     } else {
-      checks.push({ factor: "Occupation", outcome: "not-met", detail: "This route is for specific occupations that don't match yours." });
+      checks.push({ factor: "Occupation", outcome: "not-met", detail: "This route focuses on specific in-demand fields that do not include yours." });
     }
   } else if (pathway.category !== "study" && profile.occupation === "student") {
-    checks.push({ factor: "Occupation", outcome: "partial", detail: "Skilled work routes need relevant professional experience." });
+    checks.push({ factor: "Occupation", outcome: "partial", detail: "Skilled work routes normally need paid work experience after graduation." });
   }
 
   // Work experience
   if (r.minExperienceYears && r.minExperienceYears > 0) {
     if (profile.experienceYears == null) {
-      checks.push({ factor: "Work experience", outcome: "unknown", detail: "Add your years of work experience." });
+      checks.push({ factor: "Work experience", outcome: "unknown", detail: "Add your years of paid work experience." });
     } else if (profile.experienceYears >= r.minExperienceYears) {
       checks.push({ factor: "Work experience", outcome: "met", detail: `${profile.experienceYears} year(s) meets the ${r.minExperienceYears}-year minimum.` });
     } else {
-      checks.push({ factor: "Work experience", outcome: "not-met", detail: `At least ${r.minExperienceYears} year(s) of skilled work is required.` });
+      checks.push({ factor: "Work experience", outcome: "not-met", detail: `Usually needs at least ${r.minExperienceYears} year(s) of relevant work.` });
     }
   }
 
-  // Language
-  if (r.minLanguageBand === 0) {
-    checks.push({ factor: "Language", outcome: "met", detail: "No single government minimum — your school sets the requirement." });
+  // Language (special handling for Germany Opportunity Card: German A1+ OR English B2+)
+  if (pathway.slug === "de-opportunity-card") {
+    const hasGerman = !!profile.germanLevel && profile.germanLevel !== "none";
+    const hasEnglishB2 = profile.languageBand >= 5.5;
+    if (hasGerman || hasEnglishB2) {
+      checks.push({
+        factor: "Language",
+        outcome: "met",
+        detail: hasGerman
+          ? `Your German level (${GERMAN_LABEL[profile.germanLevel ?? ""]}) meets the minimum for the Opportunity Card points route.`
+          : "Your English score appears to meet the B2 English option for the Opportunity Card points route.",
+      });
+    } else {
+      checks.push({
+        factor: "Language",
+        outcome: "not-met",
+        detail: "The Opportunity Card points route needs at least beginner German (A1) or upper-intermediate English (B2, roughly IELTS 5.5 to 6.5).",
+      });
+    }
+  } else if (r.minLanguageBand === 0) {
+    checks.push({ factor: "Language", outcome: "met", detail: r.languageNote });
   } else if (profile.languageBand === 0) {
-    checks.push({ factor: "Language", outcome: "not-met", detail: `No test yet. Target: ${r.languageNote}.` });
+    checks.push({ factor: "Language", outcome: "not-met", detail: `No English test result yet. Target: ${r.languageNote}.` });
   } else if (profile.languageBand >= r.minLanguageBand) {
-    checks.push({ factor: "Language", outcome: "met", detail: `Your score appears to meet the minimum (${r.languageNote}).` });
+    checks.push({ factor: "Language", outcome: "met", detail: `Your score appears to meet the general level (${r.languageNote}).` });
   } else if (r.minLanguageBand - profile.languageBand <= 0.5) {
-    checks.push({ factor: "Language", outcome: "partial", detail: `Close — target ${r.languageNote}.` });
+    checks.push({ factor: "Language", outcome: "partial", detail: `Close to the target. Aim for ${r.languageNote}.` });
   } else {
-    checks.push({ factor: "Language", outcome: "not-met", detail: `Below the minimum. Target: ${r.languageNote}.` });
+    checks.push({ factor: "Language", outcome: "not-met", detail: `Below the usual minimum. Target: ${r.languageNote}.` });
   }
 
   // Job offer / admission
@@ -227,7 +258,10 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
     checks.push({
       factor: "Job offer",
       outcome: o === "yes" ? "met" : o === "no" ? "not-met" : "unknown",
-      detail: o === "yes" ? "You have a job offer — confirm the employer is an approved sponsor." : "A job offer from an approved sponsor is required.",
+      detail:
+        o === "yes"
+          ? "You have a job offer. Confirm that your employer meets the country's sponsorship or salary rules."
+          : "You will need a job offer from an approved employer before applying for this visa.",
     });
   }
   if (r.requiresAdmission) {
@@ -235,11 +269,30 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
     checks.push({
       factor: "School admission",
       outcome: o === "yes" ? "met" : o === "no" ? "not-met" : "unknown",
-      detail: o === "yes" ? "You have an offer — confirm the school is a licensed/designated institution." : "You need an offer from a licensed/designated institution.",
+      detail:
+        o === "yes"
+          ? "You have a school offer. Confirm the school is officially licensed for international students."
+          : "You need an admission offer from an approved school before applying.",
     });
   }
 
-  // Points test
+  // Preliminary note for NZ SMC & Germany Opportunity Card (no invented score)
+  if (pathway.slug === "nz-skilled-migrant") {
+    checks.push({
+      factor: "6-point skilled check",
+      outcome: "unknown",
+      detail: "Preliminary check only. Immigration New Zealand requires 6 points from your qualification, NZ registration or pay, plus skilled work in New Zealand if needed.",
+    });
+  }
+  if (pathway.slug === "de-opportunity-card") {
+    checks.push({
+      factor: "Opportunity Card points",
+      outcome: "unknown",
+      detail: "Preliminary check only. Confirm whether you qualify directly with a recognised degree or reach 6 points using the official Make it in Germany Self-Check.",
+    });
+  }
+
+  // Points test (Canada FSW & Australia only)
   const pts = pointsFor(profile, pathway);
   if (pts) {
     const complete = profile.age != null && !!profile.education && profile.experienceYears != null && profile.languageBand > 0;
@@ -247,14 +300,14 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
       factor: "Points test",
       outcome: !complete ? "unknown" : pts.total >= pts.passMark ? "met" : pts.total >= pts.passMark - 8 ? "partial" : "not-met",
       detail: complete
-        ? `Indicative score ${pts.total} vs pass mark ${pts.passMark}.`
-        : "Complete age, education, experience and language to estimate points.",
+        ? `Estimated score is ${pts.total} out of a ${pts.passMark} pass mark.`
+        : "Add your age, education, work experience and English score to estimate points.",
     });
   }
 
   // Budget
   if (profile.budgetNgn == null || profile.budgetNgn <= 0) {
-    checks.push({ factor: "Budget", outcome: "unknown", detail: "Add your available budget to compare with minimum costs." });
+    checks.push({ factor: "Budget", outcome: "unknown", detail: "Add your estimated savings so we can compare them with typical minimum costs." });
   } else {
     const need = minimumOfficialNgn(pathway, DEFAULT_RATES, 1 + (profile.dependants ?? 0));
     const ratio = profile.budgetNgn / Math.max(need, 1);
@@ -263,8 +316,8 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
       outcome: ratio >= 1 ? "met" : ratio >= 0.6 ? "partial" : "not-met",
       detail:
         ratio >= 1
-          ? "Your budget covers official fees and required funds at default exchange rates."
-          : "Your budget is below official fees plus required funds at default exchange rates.",
+          ? "Your budget looks large enough for typical visa fees and required living funds at our planning exchange rates."
+          : "Your budget is currently below typical visa fees plus required living funds. Check the cost breakdown to see the gap.",
     });
   }
 
@@ -280,25 +333,30 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
   return { pathwaySlug: pathway.slug, level, score: Math.round(score * 100), checks };
 }
 
-/** Rank pathways for a profile (preferred country first if `country` is set). */
-export function assessAll(profile: MigrationProfile, opts: { country?: string; objective?: string } = {}): PathwayAssessment[] {
-  const list = pathways.filter((p) => (!opts.country || p.country === opts.country));
+/** Rank pathways for a profile. Supports filtering by single country or multiple selected countries. */
+export function assessAll(
+  profile: MigrationProfile,
+  opts: { country?: string; countries?: CountrySlug[]; objective?: string } = {},
+): PathwayAssessment[] {
+  const filterCountries = opts.countries?.length ? opts.countries : opts.country ? [opts.country] : null;
+  const list = pathways.filter((p) => !filterCountries || filterCountries.includes(p.country));
   const order: Record<MatchLevel, number> = { strong: 0, possible: 1, "needs-work": 2, "not-yet": 3 };
   return list
     .map((p) => {
       const a = assessPathway(profile, p);
       const objectiveBonus = opts.objective && p.objectives.includes(opts.objective as never) ? 1 : 0;
-      return { a, objectiveBonus };
+      const interestBonus = profile.interestedCountries?.includes(p.country) ? 1 : 0;
+      return { a, objectiveBonus, interestBonus };
     })
-    .sort((x, y) => order[x.a.level] - order[y.a.level] || y.objectiveBonus - x.objectiveBonus || y.a.score - x.a.score)
+    .sort((x, y) => order[x.a.level] - order[y.a.level] || y.interestBonus - x.interestBonus || y.objectiveBonus - x.objectiveBonus || y.a.score - x.a.score)
     .map((x) => x.a);
 }
 
 export const LEVEL_LABEL: Record<MatchLevel, string> = {
   strong: "Strong match",
-  possible: "Possible match",
-  "needs-work": "Needs work",
-  "not-yet": "Not eligible yet",
+  possible: "Worth exploring",
+  "needs-work": "Needs preparation",
+  "not-yet": "Not ready yet",
 };
 
 /** The label to show for an assessment: a pathway-specific verdict wins over the standard level. */
@@ -317,7 +375,7 @@ export function profileCompleteness(p: MigrationProfile): number {
     !!p.maritalStatus,
     !!p.languageTest,
     p.budgetNgn != null,
-    !!p.preferredCountry,
+    !!p.preferredCountry || (p.interestedCountries?.length ?? 0) > 0,
     !!p.objective,
   ];
   return Math.round((fields.filter(Boolean).length / fields.length) * 100);

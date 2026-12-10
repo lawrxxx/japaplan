@@ -6,7 +6,7 @@ import { getCountry } from "@/data/countries";
 import { getPathway, pathways } from "@/data/pathways";
 import { PageHeader, Section } from "@/components/site/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { InfoStatusBadge, SourceList, VerificationNote } from "@/components/site/info-status";
+import { OfficialSourceNote, SourceList } from "@/components/site/info-status";
 import { SelectPathwayButton } from "@/components/site/select-pathway-button";
 import { Disclaimer } from "@/components/site/disclaimer";
 import { formatDate, formatMoney, formatNaira } from "@/lib/utils";
@@ -24,7 +24,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ pathway: string }> }): Promise<Metadata> {
   const { pathway } = await params;
   const p = getPathway(pathway);
-  if (p?.rules.assessment === "rcip") return { title: "Rural Community Immigration Program (Canada)", description: "Build your future in rural Canada: requirements, participating communities, costs in naira and a step-by-step roadmap." };
+  if (p?.rules.assessment === "rcip") return { title: "Rural Community Immigration Program (Canada)", description: "Move to a smaller Canadian community: requirements, participating communities, costs in naira and a step-by-step plan." };
   return { title: p?.name ?? "Pathway" };
 }
 
@@ -40,7 +40,7 @@ function List({ items }: { items: string[] }) {
   );
 }
 
-function Block({ n, id, title, children, verify = true, status, verifiedOn }: { n: number; id: string; title: string; children: React.ReactNode; verify?: boolean; status: Parameters<typeof VerificationNote>[0]["status"]; verifiedOn: string | null }) {
+function Block({ n, id, title, children }: { n: number; id: string; title: string; children: React.ReactNode }) {
   return (
     <Card id={id} className="scroll-mt-24">
       <CardHeader>
@@ -49,26 +49,18 @@ function Block({ n, id, title, children, verify = true, status, verifiedOn }: { 
           {title}
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
-        {children}
-        {verify && (
-          <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-            <InfoStatusBadge status={status} verifiedOn={verifiedOn} />
-            <VerificationNote status={status} verifiedOn={verifiedOn} />
-          </div>
-        )}
-      </CardContent>
+      <CardContent className="space-y-3">{children}</CardContent>
     </Card>
   );
 }
 
 const SECTIONS = [
-  ["meaning", "What this pathway means"],
-  ["who", "Who it is for"],
+  ["meaning", "What this option means"],
+  ["who", "Who it may suit"],
   ["requirements", "Basic requirements"],
-  ["money", "Financial requirements"],
-  ["documents", "Required documents"],
-  ["process", "Application process"],
+  ["money", "Money you need to show"],
+  ["documents", "Documents to prepare"],
+  ["process", "Step-by-step process"],
   ["costs", "Estimated costs"],
   ["links", "Official government links"],
 ] as const;
@@ -80,25 +72,21 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
   if (!country || !p || p.country !== country.slug) notFound();
   if (p.rules.assessment === "rcip") return <RcipLanding pathway={p} />;
   const g = pathwayGuides[p.slug];
-  const v = { status: p.status, verifiedOn: p.verifiedOn };
   const minFees = p.fees.reduce((sum, f) => sum + toNaira(officialFeeAmount(f, 1, p.defaultVisaYears || 1), f.currency, DEFAULT_RATES), 0);
   const funds = p.proofOfFunds;
 
   return (
     <>
       <PageHeader eyebrow={country.name} title={p.name} description={p.summary}>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <SelectPathwayButton slug={p.slug} country={p.country} />
-          <div className="flex flex-col gap-1">
-            <InfoStatusBadge status={p.status} verifiedOn={p.verifiedOn} />
-            <VerificationNote status={p.status} verifiedOn={p.verifiedOn} />
-          </div>
+          <OfficialSourceNote />
         </div>
       </PageHeader>
       <Section className="grid gap-8 lg:grid-cols-[1fr_320px]">
         <div className="space-y-6">
           <Link href={`/countries/${country.slug}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-navy-950">
-            <ChevronLeft className="size-4" /> All {country.name} pathways
+            <ChevronLeft className="size-4" /> All {country.name} options
           </Link>
 
           <Card className="border-navy-950">
@@ -107,32 +95,32 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
               <dl className="grid gap-4 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-xs text-muted">Where it leads</dt>
-                  <dd className="font-medium text-navy-900">{g?.leadsTo ?? "See official guidance."}</dd>
+                  <dd className="font-medium text-navy-900">{g?.leadsTo ?? "Check official guidance."}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted">Government fees (one adult{p.fees.some((f) => f.perYear) ? `, ${p.defaultVisaYears || 1}-year visa` : ""})</dt>
                   <dd className="font-medium text-navy-900">
                     about {formatNaira(minFees)}
                     <span className="block text-xs font-normal text-muted">
-                      {p.fees.map((f) => formatMoney(officialFeeAmount(f, 1, p.defaultVisaYears || 1), f.currency)).join(" + ")} at our assumed rates (dated {formatDate(DEFAULT_RATES.updatedAt)})
+                      {p.fees.map((f) => formatMoney(officialFeeAmount(f, 1, p.defaultVisaYears || 1), f.currency)).join(" + ")} at planning rates (dated {formatDate(DEFAULT_RATES.updatedAt)})
                     </span>
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">Money you must show</dt>
+                  <dt className="text-xs text-muted">Money you need to show</dt>
                   <dd className="font-medium text-navy-900">
-                    {funds ? <>{formatMoney(funds.amount, funds.currency)} <span className="font-normal text-muted">(≈ {formatNaira(toNaira(funds.amount, funds.currency, DEFAULT_RATES))})</span></> : "No fixed amount in our data — see financial requirements"}
+                    {funds ? <>{formatMoney(funds.amount, funds.currency)} <span className="font-normal text-muted">(approx. {formatNaira(toNaira(funds.amount, funds.currency, DEFAULT_RATES))})</span></> : "No fixed savings amount published. See money section below."}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">English</dt>
+                  <dt className="text-xs text-muted">Language</dt>
                   <dd className="font-medium text-navy-900">{p.rules.languageNote}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted">Typical preparation time</dt>
                   <dd className="font-medium text-navy-900">
-                    {p.planningMonths[0]}–{p.planningMonths[1]} months
-                    <span className="block text-xs font-normal text-muted">Our planning estimate, not an official processing time</span>
+                    {p.planningMonths[0]} to {p.planningMonths[1]} months
+                    <span className="block text-xs font-normal text-muted">Planning estimate, not an official government processing time</span>
                   </dd>
                 </div>
                 <div>
@@ -144,19 +132,19 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
                   </dd>
                 </div>
               </dl>
-              <p className="mt-4 text-xs text-muted">Every figure here is an estimate to help you plan. Fees change, and approval is never guaranteed.</p>
+              <p className="mt-4 text-xs text-muted">Every figure here is an estimate to help you plan. Fees change, and visa approval is never guaranteed.</p>
             </CardContent>
           </Card>
 
-          <Block n={1} id="meaning" title="What this pathway means" verify={false} {...v}>
+          <Block n={1} id="meaning" title="What this option means">
             {g && <p className="text-[15px] leading-relaxed text-navy-900">{g.meaning}</p>}
             <details className="text-sm">
-              <summary className="cursor-pointer font-medium text-brand-700">The official description, summarised</summary>
+              <summary className="cursor-pointer font-medium text-brand-700">More detail from official guidance</summary>
               <p className="mt-2 leading-relaxed text-navy-800">{p.description}</p>
             </details>
             {g && g.terms.length > 0 && (
               <p className="text-sm text-muted">
-                Terms you&apos;ll see (tap to learn):{" "}
+                Words explained (tap any term):{" "}
                 {g.terms.map((id, i) => (
                   <span key={id}>
                     {i > 0 && " · "}
@@ -167,7 +155,7 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
             )}
           </Block>
 
-          <Block n={2} id="who" title="Who it is for" verify={false} {...v}>
+          <Block n={2} id="who" title="Who it may suit">
             {g && (
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
@@ -181,43 +169,43 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
               </div>
             )}
             <div className="rounded-xl bg-surface p-3 text-sm">
-              <p className="font-medium text-navy-900">Bringing family</p>
+              <p className="font-medium text-navy-900">Moving with family</p>
               <p className="mt-0.5 text-navy-800">{p.dependants}</p>
             </div>
           </Block>
 
-          <Block n={3} id="requirements" title="Basic requirements" {...v}>
+          <Block n={3} id="requirements" title="Basic requirements">
             <List items={p.eligibility} />
             <div className="rounded-xl bg-surface p-3 text-sm">
               <p className="font-medium text-navy-900">Language</p>
               <p className="mt-0.5 text-navy-800">{p.language}</p>
             </div>
             <p className="text-sm">
-              <Link href={`/eligibility?country=${p.country}`} className="font-medium text-brand-700 hover:underline">Check how you match these (free) →</Link>
+              <Link href={`/eligibility?country=${p.country}`} className="font-medium text-brand-700 hover:underline">Check how your profile fits (free) →</Link>
             </p>
           </Block>
 
-          <Block n={4} id="money" title="Financial requirements" {...v}>
+          <Block n={4} id="money" title="Money you need to show">
             <p className="text-[15px] leading-relaxed text-navy-800">{p.financial}</p>
             {funds && (
               <div className="rounded-xl bg-surface p-3">
                 <p className="text-lg font-semibold">{formatMoney(funds.amount, funds.currency)}</p>
                 <p className="text-xs text-muted">{funds.basis}</p>
-                <p className="mt-1 text-xs text-muted">≈ {formatNaira(toNaira(funds.amount, funds.currency, DEFAULT_RATES))} at our assumed rate. This is money you show and usually keep — not a fee you spend.</p>
+                <p className="mt-1 text-xs text-muted">Approx. {formatNaira(toNaira(funds.amount, funds.currency, DEFAULT_RATES))} at our planning rate. This is money you show in your bank account to support yourself when you arrive, not a government fee you lose.</p>
                 <a href={funds.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs text-brand-700 hover:underline">Official source</a>
               </div>
             )}
-            <p className="text-xs text-muted">What is <Term id="proof-of-funds">proof of funds</Term>?</p>
+            <p className="text-xs text-muted">Not sure what <Term id="proof-of-funds">proof of funds</Term> means? Tap to read.</p>
           </Block>
 
-          <Block n={5} id="documents" title="Required documents" {...v}>
+          <Block n={5} id="documents" title="Documents to prepare">
             <List items={p.documents} />
             <p className="text-sm">
               <Link href="/documents" className="font-medium text-brand-700 hover:underline">Track these in your document checklist →</Link>
             </p>
           </Block>
 
-          <Block n={6} id="process" title="Application process" {...v}>
+          <Block n={6} id="process" title="Step-by-step process">
             <ol className="space-y-3">
               {p.steps.map((s, i) => (
                 <li key={s.title} className="flex gap-3">
@@ -234,7 +222,7 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
             </p>
           </Block>
 
-          <Block n={7} id="costs" title="Estimated costs" {...v}>
+          <Block n={7} id="costs" title="Estimated costs">
             <div className="divide-y">
               {p.fees.map((f) => (
                 <div key={f.id} className="py-2.5 first:pt-0">
@@ -242,7 +230,7 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
                     <span className="text-sm text-navy-800">{f.label}</span>
                     <span className="text-right text-sm font-semibold">
                       {formatMoney(f.amount, f.currency)}
-                      <span className="block text-xs font-normal text-muted">≈ {formatNaira(toNaira(f.amount, f.currency, DEFAULT_RATES))}</span>
+                      <span className="block text-xs font-normal text-muted">approx. {formatNaira(toNaira(f.amount, f.currency, DEFAULT_RATES))}</span>
                     </span>
                   </div>
                   {(f.per || f.note) && <p className="mt-1 text-xs text-muted">{[f.per, f.note].filter(Boolean).join(" · ")}</p>}
@@ -251,15 +239,15 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
               ))}
             </div>
             <p className="text-xs text-muted">
-              Naira amounts use our assumed rates (CAD ₦{DEFAULT_RATES.CAD.toLocaleString()}, GBP ₦{DEFAULT_RATES.GBP.toLocaleString()}, AUD ₦{DEFAULT_RATES.AUD.toLocaleString()}, set {formatDate(DEFAULT_RATES.updatedAt)}), not live rates. Tests, assessments, medicals, flights and living costs are extra.
+              Naira figures use planning exchange rates (CAD ₦{DEFAULT_RATES.CAD.toLocaleString()}, GBP ₦{DEFAULT_RATES.GBP.toLocaleString()}, AUD ₦{DEFAULT_RATES.AUD.toLocaleString()}, NZD ₦{DEFAULT_RATES.NZD.toLocaleString()}, EUR ₦{DEFAULT_RATES.EUR.toLocaleString()}, dated {formatDate(DEFAULT_RATES.updatedAt)}), not live bank rates. Tests, assessments, medicals, flights and living costs are extra.
             </p>
             <Link href={`/calculator?pathway=${p.slug}`} className="inline-block rounded-xl border px-4 py-2.5 text-center text-sm font-medium hover:bg-surface">
               Estimate my full cost (free)
             </Link>
           </Block>
 
-          <Block n={8} id="links" title="Official government links" verify={false} {...v}>
-            <p className="text-sm text-muted">Always confirm rules and fees here before you pay or apply. JapaPlan is not affiliated with any government.</p>
+          <Block n={8} id="links" title="Official government links">
+            <p className="text-sm text-muted">Always confirm current rules and fees on these official pages before you pay or apply. JapaPlan is not part of any government.</p>
             <SourceList sources={p.sources} />
           </Block>
 
@@ -267,9 +255,12 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
         </div>
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           <Card>
-            <CardHeader><CardTitle>Next steps</CardTitle></CardHeader>
+            <CardHeader><CardTitle>What to do next</CardTitle></CardHeader>
             <CardContent className="flex flex-col gap-2">
               <SelectPathwayButton slug={p.slug} country={p.country} className="w-full" />
+              <Link href={`/eligibility?country=${p.country}`} className="rounded-xl border px-4 py-2.5 text-center text-sm font-medium hover:bg-surface">
+                Get my free report
+              </Link>
               <Link href={`/calculator?pathway=${p.slug}`} className="rounded-xl border px-4 py-2.5 text-center text-sm font-medium hover:bg-surface">
                 Estimate my costs
               </Link>

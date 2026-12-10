@@ -1,7 +1,7 @@
 import type { InfoStatus, RoadmapStage, SourceLink } from "@/lib/types";
 
 /**
- * Canada — Rural Community Immigration Program (RCIP).
+ * Canada: Rural Community Immigration Program (RCIP).
  *
  * WHAT THIS FILE CONTAINS AND WHERE IT CAME FROM
  * Everything here comes from a written brief that summarises IRCC's November 2026 announcement.
@@ -44,7 +44,7 @@ export const RCIP_SOURCES = {
 } as const;
 
 export const RCIP_LINKS: Record<keyof typeof RCIP_SOURCES, SourceLink> = {
-  overview: { label: "Rural Community Immigration Program — overview (IRCC)", url: RCIP_SOURCES.overview },
+  overview: { label: "Rural Community Immigration Program overview (IRCC)", url: RCIP_SOURCES.overview },
   eligibility: { label: "RCIP eligibility (IRCC)", url: RCIP_SOURCES.eligibility },
   workExperience: { label: "RCIP work experience (IRCC)", url: RCIP_SOURCES.workExperience },
   language: { label: "RCIP language test (IRCC)", url: RCIP_SOURCES.language },
@@ -219,7 +219,7 @@ export type CommunityStatus = "confirmed" | "expected";
 
 export const COMMUNITY_STATUS_LABEL: Record<CommunityStatus, string> = {
   confirmed: "Confirmed participant",
-  expected: "Expected participant — not yet confirmed",
+  expected: "Expected participant (confirm on IRCC)",
 };
 
 export interface DesignatedEmployer {

@@ -7,7 +7,7 @@ import { PageHeader, Section } from "@/components/site/page-header";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CountryMark } from "@/components/site/country-mark";
-import { InfoStatusBadge, VerificationNote } from "@/components/site/info-status";
+import { OfficialSourceNote } from "@/components/site/info-status";
 import { formatMoney, formatNaira } from "@/lib/utils";
 import { minimumOfficialNgn } from "@/lib/costs";
 import { EDUCATION_LABEL } from "@/lib/eligibility";
@@ -18,13 +18,18 @@ export default function CountriesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Destinations"
-        title="Where do you want to go?"
-        description="Overviews, main pathways, basic requirements and official application fees for each destination, with links to the official government sources."
+        eyebrow="5 supported countries"
+        title="Where would you like to move?"
+        description="Explore Canada, the United Kingdom, Australia, New Zealand and Germany. Compare visa options, basic requirements and rough costs with links to official government pages."
       >
-        <Button asChild variant="outline">
-          <Link href="/compare">Compare two destinations</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild>
+            <Link href="/eligibility">Get my free migration report</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/compare">Compare two countries</Link>
+          </Button>
+        </div>
       </PageHeader>
       <Section className="space-y-6">
         {countries.map((c) => {
@@ -39,17 +44,16 @@ export default function CountriesPage() {
                     <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted">{c.overview}</p>
                   </div>
                 </div>
-                <InfoStatusBadge status={c.status} verifiedOn={c.verifiedOn} />
               </CardHeader>
               <CardContent>
                 <div className="overflow-x-auto rounded-xl border">
                   <table className="w-full min-w-[640px] text-sm">
                     <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
                       <tr>
-                        <th className="px-4 py-3 font-medium">Pathway</th>
+                        <th className="px-4 py-3 font-medium">Option</th>
                         <th className="px-4 py-3 font-medium">Basic requirements</th>
-                        <th className="px-4 py-3 font-medium">Main application fee</th>
-                        <th className="px-4 py-3 font-medium">Fees + funds (approx.)</th>
+                        <th className="px-4 py-3 font-medium">Main government fee</th>
+                        <th className="px-4 py-3 font-medium">Fees + living funds (approx.)</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y">
@@ -65,15 +69,15 @@ export default function CountriesPage() {
                             </td>
                             <td className="px-4 py-3 text-navy-800">
                               <ul className="space-y-0.5 text-xs">
-                                {p.rules.requiresJobOffer && <li>Job offer from approved sponsor</li>}
-                                {p.rules.requiresAdmission && <li>Offer from licensed institution</li>}
+                                {p.rules.requiresJobOffer && <li>Job offer from an approved employer</li>}
+                                {p.rules.requiresAdmission && <li>Admission offer from an approved school</li>}
                                 {p.rules.minEducation && <li>Min. education: {EDUCATION_LABEL[p.rules.minEducation]}</li>}
-                                {p.rules.maxAge && <li>Under {p.rules.maxAge + 1} when invited</li>}
-                                <li>English: {p.rules.minLanguageBand ? p.rules.languageNote : "set by your school"}</li>
+                                {p.rules.maxAge && <li>Age {p.rules.maxAge} or under when applying</li>}
+                                <li>Language: {p.rules.languageNote}</li>
                               </ul>
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap">
-                              {main ? formatMoney(main.amount, main.currency) : "—"}
+                              {main && !main.amountUnverified ? formatMoney(main.amount, main.currency) : "Check official fee list"}
                               <span className="block text-xs text-muted">{main?.label}</span>
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap">{formatNaira(minimumOfficialNgn(p))}</td>
@@ -84,7 +88,7 @@ export default function CountriesPage() {
                   </table>
                 </div>
                 <p className="mt-3 text-xs text-muted">
-                  Naira figures use default exchange-rate assumptions and include the published proof-of-funds amount where one applies. Adjust them in the cost calculator.
+                  Naira figures use planning exchange rates and include required living funds where they apply. You can adjust exchange rates in the cost calculator.
                 </p>
               </CardContent>
               <CardFooter className="flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -92,7 +96,7 @@ export default function CountriesPage() {
                   <a href={c.officialSite.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-brand-700 hover:underline">
                     <ExternalLink className="size-3.5" /> {c.officialSite.label}
                   </a>
-                  <VerificationNote status={c.status} verifiedOn={c.verifiedOn} />
+                  <OfficialSourceNote />
                 </div>
                 <Button asChild>
                   <Link href={`/countries/${c.slug}`}>

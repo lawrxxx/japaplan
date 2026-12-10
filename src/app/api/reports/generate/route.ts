@@ -4,6 +4,7 @@ import { entitlementsFor } from "@/lib/server/entitlements";
 import { buildPremiumReport } from "@/lib/server/report-builder";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { handleError, json, readJson } from "@/lib/server/http";
+import { attachFullReportToToken, recordAnalyticsEvent } from "@/lib/server/store";
 import type { CalculatorState, MigrationProfile } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -13,6 +14,7 @@ const body = z.object({
   profile: profileSchema,
   pathwaySlug: z.string().max(80).optional().default(""),
   calculator: calculatorSchema.nullable().optional().default(null),
+  reportToken: z.string().regex(/^rpt_[a-f0-9]{16,64}$/).optional(),
 });
 
 /**
@@ -34,6 +36,15 @@ export async function POST(req: Request) {
       grants,
       references: receipts.map((r) => r.reference),
     });
+    if (parsed.data.reportToken && receipts[0]) {
+      await attachFullReportToToken(parsed.data.reportToken, receipts[0].reference, report).catch(() => {});
+    }
+    await recordAnalyticsEvent({
+      name: "full_report_accessed",
+      email: receipts[0]?.email,
+      reference: receipts[0]?.reference,
+      country: (parsed.data.profile as MigrationProfile).preferredCountry || "",
+    }).catch(() => {});
     return json({ report, receipts, grants });
   } catch (err) {
     return handleError(err);
