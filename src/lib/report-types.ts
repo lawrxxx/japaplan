@@ -18,11 +18,61 @@ export interface ReportAssessment extends PathwayAssessment {
   country: CountrySlug;
   points: PointsEstimate | null;
   actions: string[];
+  reason: string;
+}
+
+export interface CountryRecommendation {
+  country: CountrySlug;
+  countryName: string;
+  reason: string;
+  topPathwaySlug: string;
+  topPathwayName: string;
+  matchLabel: string;
+  broadCostMinNgn: number;
+  broadCostMaxNgn: number;
+  officialUrl: string;
+}
+
+export interface FreeReport {
+  id: string;
+  generatedAt: string;
+  firstName: string;
+  profileSummary: {
+    label: string;
+    value: string;
+  }[];
+  countriesWorthExploring: CountryRecommendation[];
+  possibleOptions: {
+    pathwaySlug: string;
+    pathwayName: string;
+    country: CountrySlug;
+    countryName: string;
+    matchLabel: string;
+    whyRecommended: string;
+    jobOfferNeeded: string;
+    languageSummary: string;
+    officialUrl: string;
+  }[];
+  estimatedCosts: {
+    lowNgn: number;
+    highNgn: number;
+    includesHeldFundsNote: string;
+    breakdown: {
+      countryName: string;
+      pathwayName: string;
+      spendEstimateNgn: number;
+      heldFundsNgn: number;
+    }[];
+  };
+  documentsNeeded: string[];
+  nextSteps: string[];
+  disclaimer: string;
 }
 
 export interface EligibilitySection {
   summary: string;
   recommended: string[];
+  recommendedCountries: CountryRecommendation[];
   assessments: ReportAssessment[];
 }
 
@@ -59,7 +109,6 @@ export interface RoadmapSection {
 
 export interface RcipSection {
   verdict: AssessmentVerdict;
-  /** Requirement-by-requirement gap analysis, in the order the program works. */
   gaps: {
     id: string;
     title: string;
@@ -70,7 +119,6 @@ export interface RcipSection {
     prepare: string[];
     source: SourceLink;
   }[];
-  /** Community selection report: preferred community first, then the same province, then the rest. */
   communities: {
     id: string;
     name: string;
@@ -85,7 +133,7 @@ export interface RcipSection {
     toCheck: string[];
   }[];
   transition: { announcedOn: string; pilotClosesOn: string; body: string[]; source: SourceLink };
-  verificationNote: string;
+  note: string;
 }
 
 export interface PremiumReport {
@@ -99,7 +147,6 @@ export interface PremiumReport {
   eligibility?: EligibilitySection;
   budget?: BudgetSection;
   roadmap?: RoadmapSection;
-  /** Present when the report's pathway is Canada's Rural Community Immigration Program. */
   rcip?: RcipSection;
   sources: SourceLink[];
   dataset: { compiledOn: string; basis: string };
@@ -107,4 +154,4 @@ export interface PremiumReport {
 }
 
 export const DISCLAIMER =
-  "JapaPlan provides educational information and planning tools only. It does not issue visas, guarantee immigration approval, replace official government guidance, or provide regulated immigration advice or representation. Fees, requirements and processing times change often — always confirm every requirement on the official government website before you apply or pay.";
+  "JapaPlan provides plain-English planning information and preliminary checks only. It does not issue visas, guarantee approval, or give legal immigration advice. Government fees, rules and processing times change often, so always confirm every detail on the official immigration website before you apply or pay.";

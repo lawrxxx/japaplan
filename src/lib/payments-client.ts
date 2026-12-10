@@ -192,7 +192,7 @@ interface CheckoutResponse {
 export async function startCheckout(
   productId: ProductId,
   email: string,
-  opts: { method: PaymentMethodId; expectedTotalNgn: number },
+  opts: { method: PaymentMethodId; expectedTotalNgn: number; reportToken?: string },
 ): Promise<CheckoutResult> {
   const s = getState();
   const normalizedEmail = email.trim().toLowerCase();
@@ -225,10 +225,11 @@ export async function startCheckout(
       ownedReferences: s.receipts.map((r) => r.reference).slice(0, 12),
       method: opts.method,
       expectedTotalNgn: opts.expectedTotalNgn,
+      ...(opts.reportToken || s.latestReportToken ? { reportToken: opts.reportToken || s.latestReportToken } : {}),
       snapshot,
     });
   } catch {
-    return { kind: "error", message: "We couldn't reach the payment service. Check your internet connection and try again." };
+    return { kind: "error", message: "We could not reach the payment service. Check your internet connection and try again." };
   }
   const { status, data } = res;
 
@@ -252,7 +253,7 @@ export async function startCheckout(
   if (status >= 400 || !checkoutId || !data.checkoutUrl) {
     return {
       kind: "error",
-      message: data.error ?? (status >= 500 ? "Our payment service had a temporary problem. Nothing was charged. Please try again." : "We couldn't start the payment. Please try again."),
+      message: data.error ?? (status >= 500 ? "Our payment service had a temporary problem. Nothing was charged. Please try again." : "We could not start the payment. Please try again."),
       code: data.code,
       retryable: data.retryable ?? true,
     };
@@ -277,7 +278,7 @@ export async function startCheckout(
 }
 
 export type VerifyOutcome =
-  | { status: "success"; receipt: PurchaseReceipt }
+  | { status: "success"; receipt: PurchaseReceipt; reportToken?: string | null }
   | {
       status:
         | "pending"
@@ -295,24 +296,24 @@ export type VerifyOutcome =
 
 /** Plain explanations for each verification status. Nothing unlocks unless status is success. */
 const STATUS_TEXT: Partial<Record<VerifyOutcome["status"], string>> = {
-  pending: "Bachs hasn't confirmed this payment yet. Bank transfers can take a few minutes. Your report will unlock once it's confirmed.",
-  abandoned: "This payment wasn't completed — it may have been cancelled or the page was closed. If you sent a bank transfer, check again in a few minutes.",
-  expired: "This checkout session expired before payment was completed. If you already sent a bank transfer, check again in a few minutes — otherwise start a new payment.",
+  pending: "Bachs has not confirmed this payment yet. Bank transfers can take a few minutes. Your report will unlock once it is confirmed.",
+  abandoned: "This payment was not completed. It may have been cancelled or the page was closed. If you sent a bank transfer, check again in a few minutes.",
+  expired: "This checkout session expired before payment was completed. If you already sent a bank transfer, check again in a few minutes, or start a new payment.",
   underpaid: "The amount received was less than the total due, so your report was not unlocked. Contact us with your payment ID if you need help.",
-  failed: "The payment failed and your report was not unlocked. If money left your account, your bank will usually reverse it; contact us with the payment ID if it doesn't.",
-  mismatch: "This payment doesn't match the price of the report, so it can't unlock anything. Contact us with the payment ID.",
+  failed: "The payment failed and your report was not unlocked. If money left your account, your bank will usually reverse it. Contact us with your payment ID if it does not.",
+  mismatch: "This payment does not match the price of the report, so it cannot unlock anything. Contact us with your payment ID.",
 };
 
 export async function verifyPayment(reference: string): Promise<VerifyOutcome> {
   try {
-    const { data } = await post<{ status: VerifyOutcome["status"]; receipt?: PurchaseReceipt; message?: string; error?: string }>(
+    const { data } = await post<{ status: VerifyOutcome["status"]; receipt?: PurchaseReceipt; reportToken?: string | null; message?: string; error?: string }>(
       "/api/payments/verify",
       { reference },
     );
     if (data.status === "success" && data.receipt) {
       mergeReceipts([data.receipt]);
       await refreshEntitlements(true);
-      return { status: "success", receipt: data.receipt };
+      return { status: "success", receipt: data.receipt, reportToken: data.reportToken ?? null };
     }
     if (data.status === "failed") {
       update((s) => ({ ...s, pending: s.pending.filter((p) => p.reference !== reference) }));
@@ -320,7 +321,7 @@ export async function verifyPayment(reference: string): Promise<VerifyOutcome> {
     const st = (data.status as Exclude<VerifyOutcome["status"], "success">) ?? "error";
     return { status: st, message: STATUS_TEXT[st] ?? data.message ?? data.error ?? "Could not verify payment." };
   } catch {
-    return { status: "error", message: "Network error while verifying. Your payment ID is saved — try again." };
+    return { status: "error", message: "Network error while checking your payment. Your payment ID is saved, so please try again." };
   }
 }
 
@@ -328,7 +329,7 @@ export function dismissPending(reference: string) {
   update((s) => ({ ...s, pending: s.pending.filter((p) => p.reference !== reference) }));
 }
 
-/** Restore access with a payment ID (Bachs `chk_…` or legacy `jp_…`). Also restores saved plan answers if this browser has none. */
+/** Restore access with a payment ID (Bachs `chk_...` or legacy `jp_...`). Also restores saved plan answers if this browser has none. */
 export async function restoreWithReference(reference: string): Promise<{ ok: boolean; message: string; restoredAnswers: boolean }> {
   try {
     const { status, data } = await post<{
@@ -337,7 +338,7 @@ export async function restoreWithReference(reference: string): Promise<{ ok: boo
       message?: string;
       error?: string;
     }>("/api/payments/recover", { reference });
-    if (status >= 400) return { ok: false, message: data.error ?? "We couldn't check that payment ID.", restoredAnswers: false };
+    if (status >= 400) return { ok: false, message: data.error ?? "We could not check that payment ID.", restoredAnswers: false };
     const receipts = data.receipts ?? [];
     if (!receipts.length) return { ok: false, message: data.message ?? "No JapaPlan purchase was found for that payment ID.", restoredAnswers: false };
     mergeReceipts(receipts);
@@ -360,7 +361,7 @@ export async function restoreWithReference(reference: string): Promise<{ ok: boo
 
 /* --------------------------- report generation --------------------------- */
 
-export async function generateReport(): Promise<{ ok: true; report: PremiumReport } | { ok: false; message: string }> {
+export async function generateReport(reportToken?: string): Promise<{ ok: true; report: PremiumReport } | { ok: false; message: string }> {
   const s = getState();
   if (!s.receipts.length) return { ok: false, message: "No purchases found on this device." };
   try {
@@ -369,6 +370,7 @@ export async function generateReport(): Promise<{ ok: true; report: PremiumRepor
       profile: { ...s.profile, fullName: s.profile.fullName ?? "", occupationTitle: s.profile.occupationTitle ?? "" },
       pathwaySlug: s.selectedPathway,
       calculator: s.calculator,
+      ...(reportToken || s.latestReportToken ? { reportToken: reportToken || s.latestReportToken } : {}),
     });
     if (status >= 400 || !data.report) return { ok: false, message: data.error ?? "Could not generate your report." };
     await repo.saveReport(data.report);

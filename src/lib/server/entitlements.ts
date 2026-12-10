@@ -34,11 +34,11 @@ export type VerifyFailureState =
   | "legacy_unavailable";
 
 export type VerifyResult =
-  | { ok: true; receipt: PurchaseReceipt; snapshot?: PlanSnapshot }
+  | { ok: true; receipt: PurchaseReceipt; snapshot?: PlanSnapshot; reportToken?: string }
   | { ok: false; state: VerifyFailureState; message: string };
 
 // Verified completed payments are immutable, so cache them per server instance.
-const cache = new Map<string, { receipt: PurchaseReceipt; snapshot?: PlanSnapshot }>();
+const cache = new Map<string, { receipt: PurchaseReceipt; snapshot?: PlanSnapshot; reportToken?: string }>();
 
 export function clearVerificationCacheForTests() {
   cache.clear();
@@ -201,7 +201,8 @@ async function validateCheckoutSession(session: BachsCheckoutSession, depth = 0)
     email: buyerEmail,
     grants: products[productId].grants,
   };
-  return { ok: true, receipt, snapshot: snapshotFrom(meta) };
+  const rawReportToken = typeof meta.report_token === "string" && /^rpt_[a-f0-9]{16,64}$/.test(meta.report_token) ? meta.report_token : undefined;
+  return { ok: true, receipt, snapshot: snapshotFrom(meta), reportToken: rawReportToken };
 }
 
 export async function verifyReference(reference: string, depth = 0): Promise<VerifyResult> {
@@ -211,7 +212,7 @@ export async function verifyReference(reference: string, depth = 0): Promise<Ver
   }
   const hit = cache.get(ref);
   if (hit) {
-    return { ok: true, receipt: { ...hit.receipt, verifiedAt: new Date().toISOString() }, snapshot: hit.snapshot };
+    return { ok: true, receipt: { ...hit.receipt, verifiedAt: new Date().toISOString() }, snapshot: hit.snapshot, reportToken: hit.reportToken };
   }
 
   if (isLegacyPaystackReference(ref)) {
@@ -230,7 +231,7 @@ export async function verifyReference(reference: string, depth = 0): Promise<Ver
 
   const result = await validateCheckoutSession(res.data, depth);
   if (result.ok) {
-    cache.set(ref, { receipt: result.receipt, snapshot: result.snapshot });
+    cache.set(ref, { receipt: result.receipt, snapshot: result.snapshot, reportToken: result.reportToken });
   }
   return result;
 }

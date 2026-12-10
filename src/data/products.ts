@@ -2,7 +2,13 @@ import type { ProductId } from "@/lib/types";
 
 /**
  * Single source of truth for prices. The server always computes the charge from this
- * table — the browser never sends an amount.
+ * table, so the browser never sets an amount.
+ *
+ * JapaPlan has only ONE paid product: the Full Migration Report (id: "bundle", ₦3,000).
+ * The three legacy product IDs below (eligibility_report, budget_report, roadmap) are
+ * kept strictly so previously verified purchases remain valid and receive credit if
+ * an existing customer upgrades to the Full Migration Report. They cannot be bought
+ * as new items.
  */
 export interface Product {
   id: ProductId;
@@ -11,77 +17,73 @@ export interface Product {
   priceNgn: number;
   description: string;
   includes: string[];
-  /** products unlocked by buying this one */
+  /** Products unlocked by owning this item. */
   grants: ProductId[];
   featured?: boolean;
+  /** True only for products currently available to buy. */
+  purchasable: boolean;
 }
 
+export const FULL_REPORT_PRODUCT_ID: ProductId = "bundle";
+
 export const products: Record<ProductId, Product> = {
-  eligibility_report: {
-    id: "eligibility_report",
-    name: "Detailed eligibility report",
-    short: "Eligibility report",
-    priceNgn: 1000,
-    description: "A factor-by-factor assessment across every supported pathway, with indicative points scores and what to improve.",
-    includes: [
-      "Assessment against every pathway in Canada, the UK and Australia",
-      "Rural Community Immigration Program: requirement gap analysis and community selection report",
-      "Factor-by-factor breakdown with your gaps",
-      "Indicative Canada FSW and Australia points estimates",
-      "Ranked pathway recommendations for your profile",
-    ],
-    grants: ["eligibility_report"],
-  },
-  budget_report: {
-    id: "budget_report",
-    name: "Migration budget report",
-    short: "Budget report",
-    priceNgn: 500,
-    description: "A detailed cost breakdown in naira with a monthly savings plan towards your move.",
-    includes: [
-      "Itemised costs: official fees, estimates and variable expenses",
-      "Proof-of-funds target separated from money you spend",
-      "Monthly savings plan based on your target date",
-      "Comparison of your budget with your chosen pathway",
-    ],
-    grants: ["budget_report"],
-  },
-  roadmap: {
-    id: "roadmap",
-    name: "Personalised roadmap",
-    short: "Roadmap",
-    priceNgn: 1500,
-    description: "A dated, step-by-step plan for your chosen pathway with personal tasks based on your gaps.",
-    includes: [
-      "Target dates for each stage of your pathway (11 stages for the Rural Community Immigration Program)",
-      "Extra tasks generated from your eligibility gaps",
-      "Document preparation checklist",
-      "Estimated application timeline",
-    ],
-    grants: ["roadmap"],
-  },
   bundle: {
     id: "bundle",
-    name: "Complete migration bundle",
-    short: "Complete bundle",
+    name: "Full migration report",
+    short: "Full migration report",
     priceNgn: 3000,
-    description: "Everything JapaPlan offers in one downloadable PDF report, saved on this device.",
+    description: "One complete, personalised plan covering all five countries, estimated costs, documents and next steps.",
     includes: [
-      "Personalised eligibility assessment",
-      "Recommended migration pathways",
-      "Detailed migration cost breakdown",
-      "Personalised step-by-step roadmap",
-      "Document preparation checklist",
-      "Estimated application timeline",
-      "Downloadable PDF report",
-      "Saved access to your purchased report",
+      "Detailed analysis of your migration profile",
+      "Personalised country recommendations across Canada, the UK, Australia, New Zealand and Germany",
+      "Country-by-country breakdown of relevant immigration options",
+      "Clear list of requirements you may need to meet and gaps to work on",
+      "Estimated relocation budget in naira with a monthly savings plan",
+      "Personalised checklist of documents to prepare",
+      "Step-by-step migration plan with suggested timelines",
+      "Practical next steps, official government links and a downloadable PDF copy",
     ],
     grants: ["eligibility_report", "budget_report", "roadmap", "bundle"],
     featured: true,
+    purchasable: true,
+  },
+  // Legacy products: preserved strictly for verifying earlier purchases and upgrade credit.
+  eligibility_report: {
+    id: "eligibility_report",
+    name: "Detailed eligibility report (earlier version)",
+    short: "Eligibility report",
+    priceNgn: 1000,
+    description: "Earlier individual report product. Now included in the Full migration report.",
+    includes: ["Detailed preliminary eligibility breakdown across supported pathways"],
+    grants: ["eligibility_report"],
+    purchasable: false,
+  },
+  budget_report: {
+    id: "budget_report",
+    name: "Migration budget report (earlier version)",
+    short: "Budget report",
+    priceNgn: 500,
+    description: "Earlier individual report product. Now included in the Full migration report.",
+    includes: ["Detailed migration cost breakdown and monthly savings plan"],
+    grants: ["budget_report"],
+    purchasable: false,
+  },
+  roadmap: {
+    id: "roadmap",
+    name: "Personalised roadmap (earlier version)",
+    short: "Roadmap",
+    priceNgn: 1500,
+    description: "Earlier individual report product. Now included in the Full migration report.",
+    includes: ["Personalised step-by-step migration plan and document checklist"],
+    grants: ["roadmap"],
+    purchasable: false,
   },
 };
 
-export const productList: Product[] = [products.bundle, products.eligibility_report, products.roadmap, products.budget_report];
+/** Only the Full Migration Report (₦3,000) is offered for new purchases. */
+export const productList: Product[] = [products.bundle];
+
+export const PURCHASABLE_PRODUCTS: ProductId[] = ["bundle"];
 
 export const INDIVIDUAL_PRODUCTS: ProductId[] = ["eligibility_report", "budget_report", "roadmap"];
 
@@ -89,7 +91,11 @@ export function isProductId(v: unknown): v is ProductId {
   return typeof v === "string" && v in products;
 }
 
-/** Expand a set of purchased products into everything they unlock. Owning all three individual products = bundle. */
+export function isPurchasableProductId(v: unknown): v is ProductId {
+  return isProductId(v) && products[v].purchasable;
+}
+
+/** Expand a set of purchased products into everything they unlock. Owning all three earlier individual products equals the full report. */
 export function expandGrants(purchased: ProductId[]): ProductId[] {
   const set = new Set<ProductId>();
   for (const p of purchased) for (const g of products[p].grants) set.add(g);
@@ -98,9 +104,9 @@ export function expandGrants(purchased: ProductId[]): ProductId[] {
 }
 
 /**
- * Price to charge for `productId` given what the buyer already owns (verified).
- * - Already owned → 0 (never charge twice).
- * - Bundle → bundle price minus individual products already owned (upgrade credit).
+ * Price to charge for `productId` given what the buyer already owns (verified on server).
+ * - Already owned -> 0 (never charge twice).
+ * - Full report ("bundle") -> ₦3,000 minus credit for any earlier individual reports owned.
  */
 export function priceFor(productId: ProductId, owned: ProductId[]): number {
   const granted = expandGrants(owned);

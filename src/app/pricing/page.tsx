@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { Check, ShieldCheck } from "lucide-react";
 import { PageHeader, Section } from "@/components/site/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +17,6 @@ import { standardTasks } from "@/lib/roadmap";
 import { OutcomeIcon } from "@/components/site/assessment-ui";
 import type { MigrationProfile } from "@/lib/types";
 
-/** A made-up profile, used only to show what a report looks like. */
 const SAMPLE: MigrationProfile = {
   ...emptyProfile(),
   age: 29,
@@ -29,6 +28,7 @@ const SAMPLE: MigrationProfile = {
   languageBand: 0,
   budgetNgn: 6000000,
   preferredCountry: "united-kingdom",
+  interestedCountries: ["united-kingdom", "canada", "new-zealand"],
   objective: "healthcare-career",
   hasJobOffer: "no",
   updatedAt: "2026-12-10",
@@ -40,42 +40,45 @@ function SamplePreview() {
   const actions = actionsFor(a, p, SAMPLE).slice(0, 3);
   const lines = buildCostLines(p, defaultCalculatorState(p, 1));
   const t = totals(lines);
-  const groups = COST_GROUPS.map((g) => ({ ...g, total: lines.filter((l) => g.categories.includes(l.category) && !l.isHeldFunds).reduce((s, l) => s + l.amountNgn, 0) })).filter((g) => g.total > 0);
+  const groups = COST_GROUPS.map((g) => ({
+    ...g,
+    total: lines.filter((l) => g.categories.includes(l.category) && !l.isHeldFunds).reduce((s, l) => s + l.amountNgn, 0),
+  })).filter((g) => g.total > 0);
   const tasks = standardTasks(p).slice(0, 4);
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="rounded-2xl border bg-white p-5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">From the eligibility report</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Requirements breakdown</p>
         <p className="mt-2 font-medium">{p.name}</p>
-        <p className="text-xs text-muted">{LEVEL_LABEL[a.level]} · preliminary</p>
+        <p className="text-xs text-muted">{LEVEL_LABEL[a.level]} · preliminary check</p>
         <ul className="mt-3 space-y-1.5">
           {a.checks.slice(0, 5).map((c) => (
             <li key={c.factor} className="flex gap-2 text-sm"><OutcomeIcon outcome={c.outcome} /> <span>{c.factor}</span></li>
           ))}
         </ul>
-        <p className="mt-3 text-xs font-medium text-navy-700">What to do next</p>
+        <p className="mt-3 text-xs font-medium text-navy-700">Next steps</p>
         <ol className="mt-1 list-inside list-decimal space-y-0.5 text-xs text-navy-800">
           {actions.map((x) => <li key={x}>{x}</li>)}
         </ol>
       </div>
       <div className="rounded-2xl border bg-white p-5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">From the budget report</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Estimated relocation costs</p>
         <ul className="mt-2 space-y-1.5 text-sm">
           {groups.map((g) => (
             <li key={g.id} className="flex justify-between gap-3"><span className="text-muted">{g.title}</span><span className="tabular-nums">{formatNaira(g.total)}</span></li>
           ))}
         </ul>
         <p className="mt-3 flex justify-between border-t pt-2 text-sm font-medium"><span>Estimated total</span><span className="tabular-nums">{formatNaira(t.grand)}</span></p>
-        <p className="mt-1 text-xs text-muted">Plus a monthly savings target to reach it by your move date.</p>
+        <p className="mt-1 text-xs text-muted">Plus a monthly savings target based on your move timeline.</p>
       </div>
       <div className="rounded-2xl border bg-white p-5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">From the personalised roadmap</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Personalised migration plan</p>
         <ol className="mt-2 space-y-2 text-sm">
           {tasks.map((x, i) => (
             <li key={x.id} className="flex gap-2"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-surface-2 text-[11px]">{i + 1}</span> {x.title}</li>
           ))}
         </ol>
-        <p className="mt-3 text-xs text-muted">Each stage gets target dates, and extra tasks are added for your gaps.</p>
+        <p className="mt-3 text-xs text-muted">Includes target dates, document checklist and official links across all 5 countries.</p>
       </div>
     </div>
   );
@@ -83,114 +86,100 @@ function SamplePreview() {
 
 export const metadata: Metadata = { title: "Pricing" };
 
-const free = [
-  "Browse supported countries",
-  "Explore immigration pathways",
-  "Basic eligibility checker",
-  "Basic cost calculator",
-  "General document checklists",
-  "Compare two destinations",
-  "Save basic migration progress on this device",
+const freeFeatures = [
+  "Basic summary of your migration profile",
+  "Potentially suitable countries across Canada, UK, Australia, New Zealand and Germany",
+  "General overview of possible visa options",
+  "Basic eligibility insights",
+  "Broad relocation cost estimate in naira",
+  "General document checklist and recommended next steps",
+  "Saved report link emailed to you so you can return later",
 ];
 
 export default function PricingPage() {
-  const individual = [products.eligibility_report, products.roadmap, products.budget_report];
+  const fullReport = products.bundle;
   return (
     <>
-      <PageHeader eyebrow="Pricing" title="Pay once. Only for what you need." description="Every planning tool is free. Premium reports are one-time payments in naira — no subscriptions, and you're never charged twice for the same report." />
+      <PageHeader
+        eyebrow="Simple pricing"
+        title="Start free. Unlock the full report for ₦3,000 once."
+        description="JapaPlan has only two options. Get your Free Migration Report at ₦0, and only pay ₦3,000 once if you want the complete personalised report and PDF."
+      />
       <Section className="space-y-10">
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Free</CardTitle>
+              <Badge variant="outline" className="w-fit">Option 1</Badge>
+              <CardTitle className="mt-2 text-xl">Free Migration Report</CardTitle>
               <p className="text-3xl font-semibold">₦0</p>
-              <CardDescription>Everything you need to explore and start planning.</CardDescription>
+              <CardDescription>A genuinely useful overview based on your answers, with no payment needed.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
               <ul className="space-y-2.5">
-                {free.map((f) => (
+                {freeFeatures.map((f) => (
                   <li key={f} className="flex gap-2 text-sm"><Check className="mt-0.5 size-4 shrink-0 text-brand-600" /> {f}</li>
                 ))}
               </ul>
-              <Button asChild variant="outline" className="w-full">
-                <Link href="/eligibility">Start planning free</Link>
+              <Button asChild variant="outline" size="lg" className="w-full">
+                <Link href="/eligibility">Get my free migration report</Link>
               </Button>
             </CardContent>
           </Card>
           <Card className="border-2 border-navy-950 shadow-[var(--shadow-raised)]">
             <CardHeader>
               <div className="flex items-center justify-between">
-                <CardTitle className="text-lg">{products.bundle.name}</CardTitle>
-                <Badge variant="brand">All three in one</Badge>
+                <Badge variant="brand">Option 2 · Only paid product</Badge>
               </div>
-              <p className="text-3xl font-semibold">{formatNaira(products.bundle.priceNgn)}</p>
+              <CardTitle className="mt-2 text-xl">{fullReport.name}</CardTitle>
+              <p className="text-3xl font-semibold">{formatNaira(fullReport.priceNgn)}</p>
               <CardDescription>
-                The same total as buying the three reports separately ({formatNaira(products.eligibility_report.priceNgn)} + {formatNaira(products.budget_report.priceNgn)} + {formatNaira(products.roadmap.priceNgn)}), in one payment, with everything combined in one PDF.
+                One-time payment. No subscriptions. Everything you need to plan across Canada, the UK, Australia, New Zealand and Germany in one report and PDF.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
               <ul className="space-y-2.5">
-                {products.bundle.includes.map((f) => (
+                {fullReport.includes.map((f) => (
                   <li key={f} className="flex gap-2 text-sm"><Check className="mt-0.5 size-4 shrink-0 text-brand-600" /> {f}</li>
                 ))}
               </ul>
-              <PurchaseButton productId="bundle" variant="brand" size="lg" className="w-full" />
-              <p className="text-center text-xs text-muted">Already bought an individual report? Its price is credited towards the bundle.</p>
+              <PurchaseButton productId="bundle" variant="brand" size="lg" className="w-full">
+                Get my full report for ₦3,000
+              </PurchaseButton>
+              <p className="text-center text-xs text-muted">
+                Bought an earlier individual report before this update? Your earlier purchase still works and counts as credit toward the ₦3,000 Full Migration Report.
+              </p>
             </CardContent>
           </Card>
         </div>
 
         <div>
-          <h2 className="text-xl font-semibold tracking-tight">Individual tools</h2>
-          <div className="mt-4 grid gap-4 md:grid-cols-3">
-            {individual.map((p) => (
-              <Card key={p.id} className="flex flex-col">
-                <CardHeader>
-                  <CardTitle>{p.name}</CardTitle>
-                  <p className="text-2xl font-semibold">{formatNaira(p.priceNgn)}</p>
-                  <CardDescription>{p.description}</CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-1 flex-col">
-                  <ul className="space-y-2">
-                    {p.includes.map((f) => (
-                      <li key={f} className="flex gap-2 text-sm"><Check className="mt-0.5 size-4 shrink-0 text-brand-600" /> {f}</li>
-                    ))}
-                  </ul>
-                  <div className="mt-auto pt-5">
-                    <PurchaseButton productId={p.id} variant="outline" className="w-full" />
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-
-        <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-semibold tracking-tight">What a report looks like</h2>
-            <Badge variant="warn">Sample — made-up profile</Badge>
+            <h2 className="text-xl font-semibold tracking-tight">Inside the Full Migration Report</h2>
+            <Badge variant="outline">Sample profile</Badge>
           </div>
           <p className="mt-1 max-w-2xl text-sm text-muted">
-            Below is real JapaPlan output for an imaginary 29-year-old nurse with 4 years&apos; experience, no English test yet and a ₦6m budget. Your report uses your own answers. Figures are estimates and immigration data still requires verification.
+            Below is an example for a 29-year-old nurse with 4 years of experience, no English test yet and a ₦6m budget. Your report is built from your own answers.
           </p>
           <div className="mt-4">
             <SamplePreview />
           </div>
-          <p className="mt-3 text-xs text-muted">Reports never guarantee a visa. They help you plan and point you to the official sources.</p>
+          <p className="mt-3 text-xs text-muted">
+            JapaPlan reports provide planning information and preliminary checks only. They never guarantee visa approval.
+          </p>
         </div>
 
         <div className="grid gap-4 rounded-2xl border bg-surface p-6 text-sm text-navy-800 md:grid-cols-3">
           <div>
-            <p className="font-medium">Verified, secure payments</p>
-            <p className="mt-1 text-muted">Bachs processes your payment in naira. Processing fees are shown upfront before you pay, and we confirm every checkout with Bachs on our server before unlocking anything.</p>
+            <p className="flex items-center gap-1.5 font-medium"><ShieldCheck className="size-4 text-brand-600" /> Secure Bachs checkout</p>
+            <p className="mt-1 text-muted">Pay once in naira by bank transfer or card. The Bachs processing fee and exact total are shown clearly before you pay.</p>
           </div>
           <div>
             <p className="font-medium">Never charged twice</p>
-            <p className="mt-1 text-muted">If you already own a report, we&apos;ll tell you instead of taking payment. Regenerating a report is always free.</p>
+            <p className="mt-1 text-muted">Every payment is checked with Bachs on our server before unlocking. Updating your answers and regenerating your report is always free.</p>
           </div>
           <div>
-            <p className="font-medium">Restore on any device</p>
-            <p className="mt-1 text-muted">Enter your payment ID (<span className="font-mono">chk_…</span>) on the <Link href="/settings" className="text-brand-700 hover:underline">Data &amp; purchases</Link> page.</p>
+            <p className="font-medium">Access on any device</p>
+            <p className="mt-1 text-muted">Use the report link from your email, or enter your payment ID (<span className="font-mono">chk_...</span>) on <Link href="/settings" className="text-brand-700 hover:underline">Data &amp; purchases</Link>.</p>
           </div>
         </div>
       </Section>

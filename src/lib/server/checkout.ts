@@ -1,7 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
-import { INDIVIDUAL_PRODUCTS, isProductId, priceFor, products } from "@/data/products";
+import { INDIVIDUAL_PRODUCTS, isPurchasableProductId, priceFor, products } from "@/data/products";
 import { PAYMENT_METHOD_IDS, calculateFee, type FeeBreakdown } from "@/data/payment-methods";
 import type { ProductId, PurchaseReceipt } from "@/lib/types";
 import { emailSchema, profileSchema, referenceList } from "@/lib/validation";
@@ -18,6 +18,8 @@ export const checkoutBody = z.object({
   method: z.enum(PAYMENT_METHOD_IDS),
   /** The total (product price + published processing fee) shown to the buyer before redirect. */
   expectedTotalNgn: z.number().positive().max(1e9).optional(),
+  /** Optional saved free report token to unlock once payment is verified. */
+  reportToken: z.string().regex(/^rpt_[a-f0-9]{16,64}$/).optional(),
   snapshot: z.object({ profile: profileSchema, pathwaySlug: z.string().max(80) }).nullable().optional().default(null),
 });
 export type CheckoutBody = z.infer<typeof checkoutBody>;
@@ -33,6 +35,7 @@ export type Prepared =
       finalNgn: number;
       fee: FeeBreakdown;
       reference: string;
+      reportToken?: string;
       metadata: Record<string, unknown>;
       provenReceipts: PurchaseReceipt[];
     };
@@ -43,8 +46,16 @@ export type Prepared =
  * The processing fee is added by Bachs (`customer_bears_fee: true`), never added to `finalNgn`.
  */
 export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
-  if (!isProductId(input.productId)) {
-    return { ok: false, status: 400, body: { error: "Unknown product.", code: "bad_request", retryable: false } };
+  if (!isPurchasableProductId(input.productId)) {
+    return {
+      ok: false,
+      status: 400,
+      body: {
+        error: "Individual reports are no longer sold separately. Everything is now included in the Full Migration Report (₦3,000).",
+        code: "product_discontinued",
+        retryable: false,
+      },
+    };
   }
   const productId = input.productId as ProductId;
   const method = await enabledMethod(input.method);
@@ -52,11 +63,11 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
     return {
       ok: false,
       status: 400,
-      body: { error: "That payment method isn't available right now. Please choose another one.", code: "unsupported_method", retryable: true },
+      body: { error: "That payment method is not available right now. Please choose another one.", code: "unsupported_method", retryable: true },
     };
   }
 
-  const { email, clientId, ownedReferences, expectedTotalNgn, snapshot } = input;
+  const { email, clientId, ownedReferences, expectedTotalNgn, reportToken, snapshot } = input;
 
   // 1. Verify purchases this browser can prove with Bachs (and legacy Paystack if configured).
   const proven = await entitlementsFor(ownedReferences);
@@ -65,11 +76,11 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
     return {
       ok: false,
       status: 409,
-      body: { alreadyOwned: true, receipts: proven.receipts, message: "You already own this, so there's nothing to pay." },
+      body: { alreadyOwned: true, receipts: proven.receipts, message: "You already own the Full Migration Report, so there is nothing to pay." },
     };
   }
 
-  // 2. Bundle upgrade credit applies only to proven purchases made with the same buyer email.
+  // 2. Upgrade credit applies only to proven earlier individual purchases made with the same buyer email.
   const credited =
     productId === "bundle"
       ? proven.receipts.filter((r) => INDIVIDUAL_PRODUCTS.includes(r.productId) && r.email?.toLowerCase() === email).map((r) => r.reference)
@@ -102,6 +113,7 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
     client_id: clientId,
     payment_method: method.id,
     corridor: method.corridor,
+    ...(reportToken ? { report_token: reportToken } : {}),
     ...(credited.length ? { credited_references: JSON.stringify(credited) } : {}),
     // Lets the buyer rebuild their report on another device with their payment ID.
     ...(planSnapshot && planSnapshot.length <= 4000 ? { plan_snapshot: planSnapshot } : {}),
@@ -116,6 +128,7 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
     finalNgn,
     fee,
     reference,
+    reportToken,
     metadata,
     provenReceipts: proven.receipts,
   };

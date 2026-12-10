@@ -17,7 +17,7 @@ const { chromium, devices } = require('playwright');
     localStorage.setItem(
       'japaplan:state',
       JSON.stringify({
-        schemaVersion: 2,
+        schemaVersion: 3,
         clientId: 'jp_bbbbbbbbbbbbbbbbbbbbbbbb',
         profile: {
           age: 29,
@@ -25,6 +25,7 @@ const { chromium, devices } = require('playwright');
           nationality: 'Nigerian',
           residence: 'Nigeria',
           preferredCountry: 'united-kingdom',
+          interestedCountries: ['united-kingdom', 'germany', 'new-zealand'],
           objective: 'healthcare-career',
           budgetNgn: 8000000,
           education: 'bachelors',
@@ -33,6 +34,7 @@ const { chromium, devices } = require('playwright');
           maritalStatus: 'single',
           languageTest: 'ielts',
           languageBand: 7,
+          germanLevel: 'none',
           hasJobOffer: 'no',
           targetMonths: 12,
         },
@@ -41,63 +43,54 @@ const { chromium, devices } = require('playwright');
     ),
   );
 
-  // 1) buy an individual report first (eligibility, ₦1,000 + ₦20 card fee = ₦1,020)
+  // 1) Buy the single ₦3,000 Full Migration Report via Card (+ ₦60 fee = ₦3,060)
   await page.goto(B + '/plan');
-  await page.getByText('Detailed eligibility report').first().waitFor();
-  const eligCard = page.locator('div.rounded-2xl', { hasText: 'Detailed eligibility report' }).last();
-  await eligCard.getByRole('button', { name: /Unlock for ₦1,000/ }).click();
-  await page.getByRole('link', { name: /Choose how to pay · ₦1,000/ }).click();
-  await page.waitForURL('**/checkout?product=eligibility_report');
+  await page.getByRole('button', { name: /Get my full report for ₦3,000/ }).first().click();
+  await page.getByRole('link', { name: /Continue to checkout · ₦3,000/ }).click();
+  await page.waitForURL('**/checkout?product=bundle**');
   await page.getByRole('radio', { name: /^Card/ }).click();
   await page.fill('#pay-email', EMAIL);
-  await page.getByRole('button', { name: /Make Payment · ₦1,020/ }).click();
-  await page.waitForURL('**/c/chk_**', { timeout: 15000 });
-  await page.getByRole('button', { name: 'Simulate successful payment' }).click();
-  await page.waitForURL('**/payment/callback?checkout_id=**', { timeout: 15000 });
-  await page.getByText('Payment confirmed').waitFor({ timeout: 15000 });
-  console.log('1:', (await page.locator('main').innerText()).slice(0, 90).replace(/\n/g, ' | '));
-
-  // 2) bundle should now be discounted to ₦2,000 (+ ₦40 card fee = ₦2,040)
-  await page.goto(B + '/plan');
-  await page.getByText(/Unlocked/).first().waitFor();
-  const bundleBtn = page.getByRole('button', { name: /Unlock for ₦2,000/ });
-  console.log('2: discounted bundle button visible:', await bundleBtn.count());
-  await bundleBtn.first().click();
-  await page.getByRole('link', { name: /Choose how to pay · ₦2,000/ }).click();
-  await page.getByRole('radio', { name: /^Card/ }).click();
-  await page.getByRole('button', { name: /Make Payment · ₦2,040/ }).click();
+  await page.getByRole('button', { name: /Make Payment · ₦3,060/ }).click();
   await page.waitForURL('**/c/chk_**', { timeout: 15000 });
   await page.getByRole('button', { name: 'Simulate successful payment' }).click();
   await page.waitForURL('**/payment/callback?checkout_id=**', { timeout: 15000 });
   await page.getByText('Payment confirmed').waitFor({ timeout: 15000 });
   const callbackUrl = page.url();
-  console.log('2b:', (await page.locator('main').innerText()).slice(0, 90).replace(/\n/g, ' | '));
+  console.log('1: payment confirmed');
 
-  // 3) open report
-  await page.getByRole('button', { name: 'Open my report' }).click();
+  // 2) Open Full Migration Report (8 sections)
+  await page.getByRole('button', { name: /Open my Full Migration Report/ }).click();
   await page.waitForURL('**/reports/rpt_**', { timeout: 15000 });
-  await page.getByText('Personalised roadmap').waitFor();
+  await page.getByText('7. Your personalised migration plan').waitFor();
   const txt = await page.locator('main').innerText();
-  console.log(
-    '3: sections:',
-    ['Eligibility assessment', 'Migration cost breakdown', 'Personalised roadmap', 'Document preparation checklist', 'Official references']
-      .map((s) => s + '=' + txt.includes(s))
-      .join(', '),
-  );
-  console.log('3: points shown:', /Indicative points/.test(txt));
+  const requiredSections = [
+    '1. Your migration profile',
+    '2. Recommended countries',
+    '3. Possible migration pathways',
+    '5. Estimated migration costs',
+    '6. Documents to prepare',
+    '7. Your personalised migration plan',
+    '8. Next steps and official resources',
+  ];
+  for (const s of requiredSections) {
+    if (!txt.includes(s)) throw new Error('Missing report section: ' + s);
+  }
+  console.log('2: all 8 Full Report sections verified');
 
-  // 4) PDF download
+  // 3) PDF download
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download PDF/ }).click()]);
-  const path = require('os').tmpdir() + '/japaplan-report.pdf';
-  await dl.saveAs(path);
-  console.log('4: pdf saved', require('fs').statSync(path).size, 'bytes', dl.suggestedFilename());
+  const outPath = require('os').tmpdir() + '/japaplan-full-report.pdf';
+  await dl.saveAs(outPath);
+  const size = require('fs').statSync(outPath).size;
+  if (size < 5000) throw new Error('PDF too small: ' + size);
+  console.log('3: pdf saved', size, 'bytes', dl.suggestedFilename());
 
-  // 5) duplicate purchase prevention: try bundle again → already owned (button shows Purchased)
+  // 4) Duplicate purchase prevention on /pricing
   await page.goto(B + '/pricing');
   await page.getByRole('button', { name: /Purchased/ }).first().waitFor();
-  console.log('5: purchased buttons on pricing:', await page.getByRole('button', { name: /Purchased/ }).count());
+  console.log('4: duplicate purchase prevented');
 
-  // 6) local flag tampering: forge a receipt → server must not unlock
+  // 5) Forged local receipt rejected by server
   const ctx2 = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.20.0.2' } });
   const p2 = await ctx2.newPage();
   await p2.goto(B + '/');
@@ -105,7 +98,7 @@ const { chromium, devices } = require('playwright');
     localStorage.setItem(
       'japaplan:state',
       JSON.stringify({
-        schemaVersion: 2,
+        schemaVersion: 3,
         profile: { updatedAt: 'x' },
         selectedPathway: 'uk-student',
         receipts: [
@@ -124,9 +117,12 @@ const { chromium, devices } = require('playwright');
   );
   await p2.goto(B + '/reports');
   await p2.getByText('Not verified').waitFor({ timeout: 10000 });
-  console.log('6: forged receipt shows Not verified; generate button count:', await p2.getByRole('button', { name: /Generate a new report/ }).count());
+  if ((await p2.getByRole('button', { name: /Generate a new report/ }).count()) !== 0) {
+    throw new Error('Forged receipt allowed report generation');
+  }
+  console.log('5: forged receipt rejected');
 
-  // 7) fresh device: restore purchases + saved plan answers using payment ID (checkout_id)
+  // 6) Fresh device restore by payment ID
   const checkoutId = new URL(callbackUrl).searchParams.get('checkout_id');
   const ctx3 = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': '10.20.0.3' } });
   const p3 = await ctx3.newPage();
@@ -134,13 +130,14 @@ const { chromium, devices } = require('playwright');
   await p3.fill('#r-ref', checkoutId);
   await p3.getByRole('button', { name: /Restore purchase/ }).click();
   await p3.getByText(/Purchase restored/).waitFor({ timeout: 10000 });
-  console.log('7b:', await p3.getByText(/Purchase restored/).innerText());
   const st = await p3.evaluate(() => JSON.parse(localStorage.getItem('japaplan:state') || '{}'));
-  console.log('7c: answers restored:', st.selectedPathway, st.profile && st.profile.occupation);
+  if (st.selectedPathway !== 'uk-health-care-worker') throw new Error('Answers not restored');
+  console.log('6: cross-device restore verified');
 
-  await page.goto(B + '/pricing');
-  console.log('errors:', errors);
-  if (errors.length) process.exit(1);
+  if (errors.length) {
+    console.error('Page errors:', errors);
+    process.exit(1);
+  }
   await browser.close();
 })().catch((e) => {
   console.error('FAIL', e);

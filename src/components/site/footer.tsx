@@ -3,11 +3,11 @@ import { Logo } from "./logo";
 
 const groups = [
   {
-    title: "Plan",
+    title: "Explore",
     links: [
-      { href: "/countries", label: "Countries" },
-      { href: "/compare", label: "Compare destinations" },
-      { href: "/eligibility", label: "Eligibility checker" },
+      { href: "/countries", label: "All 5 countries" },
+      { href: "/compare", label: "Compare countries" },
+      { href: "/eligibility", label: "Free migration report" },
       { href: "/calculator", label: "Cost calculator" },
       { href: "/roadmap", label: "Roadmap" },
       { href: "/glossary", label: "Terms explained" },
@@ -17,14 +17,14 @@ const groups = [
     title: "Your plan",
     links: [
       { href: "/dashboard", label: "Dashboard" },
-      { href: "/documents", label: "Document tracker" },
-      { href: "/reports", label: "Reports" },
-      { href: "/pricing", label: "Pricing" },
+      { href: "/documents", label: "Document checklist" },
+      { href: "/reports", label: "Saved reports" },
+      { href: "/pricing", label: "Pricing (₦0 / ₦3,000)" },
       { href: "/settings", label: "Data & purchases" },
     ],
   },
   {
-    title: "Legal",
+    title: "Info",
     links: [
       { href: "/privacy", label: "Privacy policy" },
       { href: "/terms", label: "Terms of service" },
@@ -40,9 +40,9 @@ export function SiteFooter() {
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)]">
         <div className="space-y-3">
           <Logo />
-          <p className="max-w-xs text-sm text-muted">Plan your move. Know your options. Take the next step.</p>
+          <p className="max-w-xs text-sm text-muted">Clear migration planning for Canada, the UK, Australia, New Zealand and Germany.</p>
           <p className="max-w-sm text-xs leading-relaxed text-muted">
-            JapaPlan is an educational planning tool. It does not issue visas, guarantee approval or provide regulated immigration advice. Always confirm requirements on official government websites.
+            JapaPlan provides planning information and preliminary assessments only. It does not submit visa applications, guarantee approval or provide regulated immigration advice. Always confirm requirements on official government websites.
           </p>
         </div>
         {groups.map((g) => (
@@ -62,7 +62,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-muted sm:flex-row sm:justify-between sm:px-6">
-          <span>© {new Date().getFullYear()} JapaPlan. Built for people planning their move from Nigeria.</span>
+          <span>© {new Date().getFullYear()} JapaPlan. Built for people planning their move abroad.</span>
           <span>Payments securely processed by Bachs.</span>
         </div>
       </div>

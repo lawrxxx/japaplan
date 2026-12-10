@@ -350,7 +350,7 @@ export function initFailure(status: number, err: BachsErrorBody): { error: strin
     return { error: "Naira payments aren't available right now. Please try again later.", code: "currency", retryable: false };
   }
   if (code === "CONFLICT" || /reference/.test(detail)) {
-    return { error: "That payment couldn't be started. Please try again — a fresh session will be created.", code: "reference", retryable: true };
+    return { error: "That payment could not be started. Please try again and a fresh session will be created.", code: "reference", retryable: true };
   }
   if (status === 429 || code === "TOO_MANY_REQUESTS") {
     return { error: "Too many payment requests right now. Wait a moment and try again.", code: "rate_limited", retryable: true };

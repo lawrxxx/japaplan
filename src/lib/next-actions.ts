@@ -37,10 +37,10 @@ export function actionsFor(a: PathwayAssessment, pathway: Pathway, profile: Migr
         out.push("Increase your points: higher language scores have the biggest effect, then experience and education.");
         break;
       case "Budget":
-        out.push("Increase savings or adjust your timeline — see the budget section for a monthly savings target.");
+        out.push("Increase your savings or adjust your timeline. Check the budget section for a monthly savings target.");
         break;
       case "Age":
-        out.push("This pathway's age rules don't fit your profile — focus on other recommended pathways.");
+        out.push("This pathway's age rules do not fit your profile. Focus on other recommended options.");
         break;
       case "Designated employer":
         out.push("Confirm with the participating community that your employer is designated for the RCIP, or look for offers from employers on the community's official list.");
@@ -61,7 +61,7 @@ export function actionsFor(a: PathwayAssessment, pathway: Pathway, profile: Migr
         if (c.outcome === "unknown") out.push("Shortlist one or two participating communities in the RCIP directory.");
         break;
       case "Occupation":
-        out.push("This route is for specific occupations — consider routes open to your occupation.");
+        out.push("This route is for specific occupations. Consider options open to your work field.");
         break;
       default:
         if (c.outcome === "unknown") out.push(`Complete your profile: ${c.factor.toLowerCase()}.`);

@@ -7,7 +7,7 @@ export function json(data: unknown, status = 200) {
 }
 
 export const CONFIG_MESSAGE =
-  "Online payment is temporarily unavailable because of a setup problem on our side — not anything you did. Nothing has been charged. Please try again later; all free planning tools still work.";
+  "Online payment is temporarily unavailable because of a setup problem on our side, not anything you did. Nothing has been charged. Please try again later. All free planning tools still work.";
 
 export function handleError(err: unknown) {
   if (err instanceof BachsConfigError) {

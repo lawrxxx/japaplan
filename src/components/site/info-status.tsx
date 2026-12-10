@@ -1,30 +1,10 @@
-import { AlertTriangle, BadgeCheck, ExternalLink } from "lucide-react";
-import type { InfoStatus, SourceLink } from "@/lib/types";
-import { Badge } from "@/components/ui/badge";
-import { formatDate } from "@/lib/utils";
-import { DATASET_COMPILED_ON } from "@/data/meta";
+import { ExternalLink } from "lucide-react";
+import type { SourceLink } from "@/lib/types";
 
-export function InfoStatusBadge({ status, verifiedOn }: { status: InfoStatus; verifiedOn?: string | null }) {
-  if (status === "verified" && verifiedOn) {
-    return (
-      <Badge variant="brand">
-        <BadgeCheck /> Verified {formatDate(verifiedOn)}
-      </Badge>
-    );
-  }
+export function OfficialSourceNote({ className }: { className?: string }) {
   return (
-    <Badge variant="warn" title="Check this on the official website before relying on it">
-      <AlertTriangle /> Requires verification
-    </Badge>
-  );
-}
-
-export function VerificationNote({ status, verifiedOn }: { status: InfoStatus; verifiedOn?: string | null }) {
-  return (
-    <p className="text-xs text-muted">
-      {status === "verified" && verifiedOn
-        ? `Last verified against official sources on ${formatDate(verifiedOn)}.`
-        : `Not yet verified. Compiled ${formatDate(DATASET_COMPILED_ON)} from last-known official figures — confirm on the official site.`}
+    <p className={className ?? "text-xs text-muted"}>
+      Government visa rules and fees can change at any time. Always confirm details on the official immigration page before applying.
     </p>
   );
 }

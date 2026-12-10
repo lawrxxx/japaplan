@@ -1,67 +1,78 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, CircleDashed, FileText, HelpCircle, ListChecks } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleDashed, HelpCircle, Loader2, Mail, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { Badge } from "@/components/ui/badge";
-import { Disclaimer } from "@/components/site/disclaimer";
+import { Alert } from "@/components/ui/alert";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
-import { assessAll, EDUCATION_LABEL, resultLabel } from "@/lib/eligibility";
+import { EDUCATION_LABEL, GERMAN_LABEL } from "@/lib/eligibility";
 import { emptyRcipAnswers } from "@/lib/rcip-assessment";
 import { RCIP_COMMUNITIES, RCIP_PATHWAY_SLUG } from "@/data/rcip";
 import { SCORE_HINT, SCORE_OPTIONS, TEST_NAME } from "@/lib/language";
-import { countries, countryName } from "@/data/countries";
-import { getPathway } from "@/data/pathways";
+import { countries } from "@/data/countries";
+import { trackEvent } from "@/lib/analytics-client";
 import type { CountrySlug, MigrationProfile, RcipAnswers } from "@/lib/types";
-import { cn, formatDate, formatNaira } from "@/lib/utils";
-import { LEVEL_STYLE, OutcomeIcon } from "@/components/site/assessment-ui";
-import { Alert } from "@/components/ui/alert";
-import { Term } from "@/components/site/term";
-import { actionsFor } from "@/lib/next-actions";
-import { DATASET_COMPILED_ON } from "@/data/meta";
+import { cn } from "@/lib/utils";
 
-
-const STEPS = ["About you", "Education & work", "Language", "Goals & budget", "Your result"];
+const STEPS = [
+  "Countries",
+  "About you",
+  "Education & work",
+  "Language & budget",
+  "Get your free report",
+];
 
 const OCCUPATIONS: { value: MigrationProfile["occupation"]; label: string }[] = [
-  { value: "nursing-midwifery", label: "Nursing / midwifery" },
+  { value: "nursing-midwifery", label: "Nursing or midwifery" },
   { value: "medical-doctor", label: "Medical doctor" },
-  { value: "allied-health", label: "Allied health (pharmacy, lab, physio, radiography…)" },
-  { value: "technology", label: "Technology / IT" },
+  { value: "allied-health", label: "Other healthcare (pharmacy, lab, physio, radiography)" },
+  { value: "technology", label: "Technology or IT" },
   { value: "engineering", label: "Engineering" },
   { value: "finance-business", label: "Finance, accounting or business" },
-  { value: "education", label: "Teaching / education" },
-  { value: "skilled-trades", label: "Skilled trades" },
-  { value: "student", label: "Student / recent graduate" },
-  { value: "other", label: "Other" },
+  { value: "education", label: "Teaching or education" },
+  { value: "skilled-trades", label: "Skilled trades (electrician, plumber, mechanic, builder)" },
+  { value: "student", label: "Student or recent graduate" },
+  { value: "other", label: "Other work field" },
 ];
 
 const OBJECTIVES: { value: MigrationProfile["objective"]; label: string }[] = [
-  { value: "study", label: "Study abroad" },
   { value: "work", label: "Work abroad" },
-  { value: "permanent-residence", label: "Permanent residence" },
-  { value: "healthcare-career", label: "Healthcare career" },
-  { value: "family", label: "Relocate with my family" },
+  { value: "permanent-residence", label: "Move permanently" },
+  { value: "study", label: "Study abroad" },
+  { value: "healthcare-career", label: "Healthcare career abroad" },
+  { value: "family", label: "Move with my family" },
 ];
 
 function WhyWeAsk({ children }: { children: React.ReactNode }) {
   return (
     <details className="group text-xs text-muted">
       <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-info-700 [&::-webkit-details-marker]:hidden">
-        <HelpCircle className="size-3.5" /> Why we ask
+        <HelpCircle className="size-3.5" /> Why we ask this
       </summary>
       <p className="mt-1 rounded-lg bg-info-50 px-3 py-2 text-info-700">{children}</p>
     </details>
   );
 }
 
-function Field({ label, hint, why, children, htmlFor }: { label: string; hint?: React.ReactNode; why?: React.ReactNode; children: React.ReactNode; htmlFor: string }) {
+function Field({
+  label,
+  hint,
+  why,
+  children,
+  htmlFor,
+}: {
+  label: string;
+  hint?: React.ReactNode;
+  why?: React.ReactNode;
+  children: React.ReactNode;
+  htmlFor: string;
+}) {
   return (
     <div className="space-y-1.5">
       <Label htmlFor={htmlFor}>{label}</Label>
@@ -72,18 +83,17 @@ function Field({ label, hint, why, children, htmlFor }: { label: string; hint?: 
   );
 }
 
-function ResultList({ title, tone, items }: { title: string; tone: "met" | "unknown" | "gap"; items: React.ReactNode[] }) {
-  if (!items.length) return null;
-  const color = tone === "met" ? "text-brand-700" : tone === "gap" ? "text-danger-600" : "text-warn-700";
-  return (
-    <div>
-      <p className={cn("text-xs font-semibold uppercase tracking-wide", color)}>{title}</p>
-      <ul className="mt-1.5 space-y-1.5">{items.map((it, i) => <li key={i} className="flex gap-2.5 text-sm">{it}</li>)}</ul>
-    </div>
-  );
-}
-
-function Choice({ options, value, onChange, name }: { options: { value: string; label: string }[]; value: string; onChange: (v: string) => void; name: string }) {
+function Choice({
+  options,
+  value,
+  onChange,
+  name,
+}: {
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (v: string) => void;
+  name: string;
+}) {
   return (
     <div role="radiogroup" aria-label={name} className="grid gap-2 sm:grid-cols-2">
       {options.map((o) => (
@@ -94,12 +104,16 @@ function Choice({ options, value, onChange, name }: { options: { value: string; 
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors",
-            value === o.value ? "border-brand-600 bg-brand-50 text-navy-950" : "bg-white hover:bg-surface",
+            "flex min-h-12 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors",
+            value === o.value ? "border-brand-600 bg-brand-50 font-medium text-navy-950" : "bg-white hover:bg-surface",
           )}
         >
-          {o.label}
-          {value === o.value ? <Check className="size-4 shrink-0 text-brand-600" /> : <CircleDashed className="size-4 shrink-0 text-navy-500/40" />}
+          <span>{o.label}</span>
+          {value === o.value ? (
+            <Check className="size-4 shrink-0 text-brand-600" />
+          ) : (
+            <CircleDashed className="size-4 shrink-0 text-navy-500/40" />
+          )}
         </button>
       ))}
     </div>
@@ -116,10 +130,21 @@ export function EligibilityForm() {
   const hydrated = useHydrated();
   const router = useRouter();
   const params = useSearchParams();
-  const profile = useAppState((s) => s.profile);
-  const selectedPathway = useAppState((s) => s.selectedPathway);
-  const savedStep = useAppState((s) => s.onboardingStep ?? 0);
+  const state = useAppState((s) => s);
+  const profile = state.profile;
+  const savedStep = state.onboardingStep ?? 0;
+
   const [step, setStepState] = useState(0);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [firstName, setFirstName] = useState("");
+  const [email, setEmail] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [emailConsent, setEmailConsent] = useState(false);
+  const [whatsappConsent, setWhatsappConsent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const startedSent = useRef(false);
+
   const setStep = (v: number | ((prev: number) => number)) => {
     setStepState((prev) => {
       const n = typeof v === "function" ? v(prev) : v;
@@ -127,45 +152,118 @@ export function EligibilityForm() {
       return n;
     });
   };
-  const [errors, setErrors] = useState<string[]>([]);
 
-  // Prefill destination from ?country= when the profile doesn't have one yet
   useEffect(() => {
-    const c = params.get("country");
-    if (hydrated && c && countries.some((x) => x.slug === c) && !profile.preferredCountry) {
-      update((s) => ({ ...s, profile: { ...s.profile, preferredCountry: c as CountrySlug } }));
+    if (!hydrated) return;
+    if (!startedSent.current) {
+      startedSent.current = true;
+      trackEvent("assessment_started", { country: params.get("country") || undefined });
     }
-    if (hydrated && params.get("step") === "result" && profile.updatedAt) setStep(4);
-    else if (hydrated && savedStep > 0) setStepState(Math.min(savedStep, profile.updatedAt ? 4 : 0));
+    setFirstName((prev) => prev || state.preferences.firstName || profile.fullName || "");
+    setEmail((prev) => prev || state.preferences.email || "");
+    setWhatsapp((prev) => prev || state.preferences.whatsapp || "");
+
+    const c = params.get("country");
+    const pw = params.get("pathway");
+    if (c && countries.some((x) => x.slug === c)) {
+      update((s) => {
+        const list = s.profile.interestedCountries?.length ? s.profile.interestedCountries : [c as CountrySlug];
+        const nextCountries = list.includes(c as CountrySlug) ? list : [...list, c as CountrySlug];
+        return {
+          ...s,
+          selectedPathway: pw || s.selectedPathway,
+          profile: {
+            ...s.profile,
+            preferredCountry: c as CountrySlug,
+            interestedCountries: nextCountries,
+          },
+        };
+      });
+    } else if (pw) {
+      update((s) => ({ ...s, selectedPathway: pw }));
+    }
+
+    if (savedStep > 0 && savedStep < STEPS.length) {
+      setStepState(savedStep);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
   const set = <K extends keyof MigrationProfile>(key: K, value: MigrationProfile[K]) =>
     update((s) => ({ ...s, profile: { ...s.profile, [key]: value, updatedAt: new Date().toISOString() } }));
+
+  const selectedCountries: CountrySlug[] = profile.interestedCountries?.length
+    ? profile.interestedCountries
+    : profile.preferredCountry
+      ? [profile.preferredCountry]
+      : [];
+
+  const toggleCountry = (slug: CountrySlug) => {
+    const next = selectedCountries.includes(slug)
+      ? selectedCountries.filter((c) => c !== slug)
+      : [...selectedCountries, slug];
+    update((s) => ({
+      ...s,
+      profile: {
+        ...s.profile,
+        interestedCountries: next,
+        preferredCountry: next[0] ?? "",
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+  };
+
+  const selectAllCountries = () => {
+    const all = countries.map((c) => c.slug);
+    update((s) => ({
+      ...s,
+      profile: {
+        ...s.profile,
+        interestedCountries: all,
+        preferredCountry: "",
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+  };
+
   const rcip: RcipAnswers = { ...emptyRcipAnswers(), ...(profile.rcip ?? {}) };
   const setRcip = <K extends keyof RcipAnswers>(key: K, value: RcipAnswers[K]) =>
-    update((s) => ({ ...s, profile: { ...s.profile, rcip: { ...emptyRcipAnswers(), ...(s.profile.rcip ?? {}), [key]: value }, updatedAt: new Date().toISOString() } }));
-  const rcipFocus = params.get("pathway") === RCIP_PATHWAY_SLUG || selectedPathway === RCIP_PATHWAY_SLUG;
-  const showRcip = rcipFocus || profile.preferredCountry === "canada" || profile.preferredCountry === "";
+    update((s) => ({
+      ...s,
+      profile: {
+        ...s.profile,
+        rcip: { ...emptyRcipAnswers(), ...(s.profile.rcip ?? {}), [key]: value },
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+
+  const rcipFocus = params.get("pathway") === RCIP_PATHWAY_SLUG || state.selectedPathway === RCIP_PATHWAY_SLUG;
+  const germanySelected = selectedCountries.length === 0 || selectedCountries.includes("germany");
 
   const validate = (i: number): string[] => {
     const e: string[] = [];
     if (i === 0) {
-      if (profile.age == null || profile.age < 16 || profile.age > 80) e.push("Enter your age (16–80).");
-      if (!profile.maritalStatus) e.push("Select your marital status.");
+      if (selectedCountries.length === 0) e.push("Choose at least one country, or tap All 5 countries.");
     }
     if (i === 1) {
-      if (!profile.education) e.push("Select your highest education.");
-      if (!profile.occupation) e.push("Select your occupation.");
-      if (profile.experienceYears == null) e.push("Enter your years of work experience (0 if none).");
+      if (profile.age == null || profile.age < 16 || profile.age > 80) e.push("Please enter your age (between 16 and 80).");
+      if (!profile.maritalStatus) e.push("Please choose your family or marital status.");
     }
     if (i === 2) {
-      if (!profile.languageTest) e.push("Tell us whether you've taken a language test.");
-      else if (profile.languageTest !== "none" && profile.languageBand === 0) e.push("Select your result.");
+      if (!profile.education) e.push("Please choose your highest level of education.");
+      if (!profile.occupation) e.push("Please choose your main work field.");
+      if (profile.experienceYears == null) e.push("Please enter how many years of work experience you have (0 if none).");
     }
     if (i === 3) {
-      if (!profile.objective) e.push("Select your main objective.");
-      if (profile.budgetNgn == null) e.push("Enter your available budget in naira (an estimate is fine).");
+      if (!profile.languageTest) e.push("Please tell us whether you have taken an English test.");
+      else if (profile.languageTest !== "none" && profile.languageBand === 0) e.push("Please choose your English test score.");
+      if (!profile.objective) e.push("Please choose your main goal.");
+      if (profile.budgetNgn == null) e.push("Please enter your rough budget in naira (an estimate is fine).");
+    }
+    if (i === 4) {
+      if (!firstName.trim()) e.push("Please enter your first name.");
+      if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) e.push("Please enter a valid email address so we can send your report link.");
+      if (whatsappConsent && !whatsapp.trim()) e.push("Please enter your WhatsApp number if you want WhatsApp updates, or untick the WhatsApp box.");
     }
     return e;
   };
@@ -174,23 +272,92 @@ export function EligibilityForm() {
     const e = validate(step);
     setErrors(e);
     if (e.length) return;
+    if (step === 3) {
+      trackEvent("assessment_completed", { country: selectedCountries[0] || "all" });
+    }
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
   const back = () => {
     setErrors([]);
     setStep((s) => Math.max(0, s - 1));
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const results = useMemo(() => {
-    if (step !== 4) return [];
-    const all = assessAll(profile, { country: profile.preferredCountry || undefined, objective: profile.objective || undefined });
-    // Someone who came to check the RCIP sees that result first.
-    return rcipFocus ? [...all.filter((r) => r.pathwaySlug === RCIP_PATHWAY_SLUG), ...all.filter((r) => r.pathwaySlug !== RCIP_PATHWAY_SLUG)] : all;
-  }, [profile, step, rcipFocus]);
+  const submitFreeReport = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    const e = validate(4);
+    setErrors(e);
+    if (e.length) return;
+
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      const normalizedEmail = email.trim().toLowerCase();
+      const res = await fetch("/api/leads/capture", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId: state.clientId,
+          firstName: firstName.trim(),
+          email: normalizedEmail,
+          whatsappNumber: whatsapp.trim(),
+          emailMarketingConsent: emailConsent,
+          whatsappConsent: whatsappConsent && Boolean(whatsapp.trim()),
+          interestedCountries: selectedCountries,
+          profile: {
+            ...profile,
+            fullName: firstName.trim(),
+            interestedCountries: selectedCountries,
+            preferredCountry: selectedCountries[0] ?? "",
+          },
+          pathwaySlug: rcipFocus ? RCIP_PATHWAY_SLUG : state.selectedPathway,
+          calculator: state.calculator,
+          existingReportToken: state.latestReportToken || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        token?: string;
+        freeReport?: { possibleOptions?: Array<{ pathwaySlug: string }> };
+        error?: string;
+      };
+      if (!res.ok || !data.token) {
+        setSubmitError(data.error || "Could not create your free report right now. Please try again.");
+        setSubmitting(false);
+        return;
+      }
+
+      const topPathway = rcipFocus ? RCIP_PATHWAY_SLUG : data.freeReport?.possibleOptions?.[0]?.pathwaySlug || state.selectedPathway;
+      update((s) => ({
+        ...s,
+        selectedPathway: topPathway,
+        latestReportToken: data.token!,
+        onboardingStep: 0,
+        profile: {
+          ...s.profile,
+          fullName: firstName.trim(),
+          interestedCountries: selectedCountries,
+          preferredCountry: selectedCountries[0] ?? "",
+          updatedAt: new Date().toISOString(),
+        },
+        preferences: {
+          ...s.preferences,
+          firstName: firstName.trim(),
+          email: normalizedEmail,
+          whatsapp: whatsapp.trim(),
+        },
+      }));
+
+      router.push(`/report/${data.token}`);
+    } catch {
+      setSubmitError("Network error while building your report. Check your connection and try again.");
+      setSubmitting(false);
+    }
+  };
 
   if (!hydrated) {
-    return <div className="h-96 animate-pulse rounded-2xl bg-surface" aria-busy="true" />;
+    return <div className="mx-auto h-96 max-w-2xl animate-pulse rounded-2xl bg-surface" aria-busy="true" />;
   }
 
   return (
@@ -203,14 +370,17 @@ export function EligibilityForm() {
           <span className="text-muted">{Math.round(((step + 1) / STEPS.length) * 100)}%</span>
         </div>
         <Progress value={((step + 1) / STEPS.length) * 100} />
-        <ol className="mt-3 hidden gap-2 sm:flex">
+        <ol className="mt-3 hidden flex-wrap gap-2 sm:flex">
           {STEPS.map((s, i) => (
             <li key={s}>
               <button
                 type="button"
-                disabled={i > step && validate(step).length > 0}
+                disabled={i > step}
                 onClick={() => i <= step && setStep(i)}
-                className={cn("rounded-full px-2.5 py-1 text-xs", i === step ? "bg-navy-950 text-white" : i < step ? "bg-brand-50 text-brand-700" : "text-muted")}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-xs",
+                  i === step ? "bg-navy-950 text-white" : i < step ? "bg-brand-50 text-brand-700" : "text-muted",
+                )}
               >
                 {s}
               </button>
@@ -219,377 +389,461 @@ export function EligibilityForm() {
         </ol>
       </div>
 
-      {step < 4 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">{STEPS[step]}</CardTitle>
-            <CardDescription>
-              {
-                [
-                  "Basic details that affect age limits and family plans.",
-                  "Your qualifications and experience shape which routes are open.",
-                  "Most pathways need an approved English test result.",
-                  "Where you want to go, why, and what you can spend.",
-                ][step]
-              }
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            {step === 0 && (
-              <>
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <Field label="Age" htmlFor="age" why="Some routes have age limits, and the Canadian and Australian points systems give different points at different ages.">
-                    <Input id="age" inputMode="numeric" value={profile.age ?? ""} onChange={(e) => set("age", numOrNull(e.target.value))} placeholder="e.g. 29" />
-                  </Field>
-                  <Field label="Nationality" htmlFor="nat" why="Some requirements, such as a TB test for the UK, depend on your nationality and where you live.">
-                    <Input id="nat" value={profile.nationality} onChange={(e) => set("nationality", e.target.value)} />
-                  </Field>
-                </div>
-                <Field label="Current country of residence" htmlFor="res">
-                  <Input id="res" value={profile.residence} onChange={(e) => set("residence", e.target.value)} />
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">
+            {
+              [
+                "Which countries are you interested in?",
+                "Tell us a little about yourself",
+                "Your education and work experience",
+                "Your language score, goal and budget",
+                "Where should we send your free migration report?",
+              ][step]
+            }
+          </CardTitle>
+          <CardDescription>
+            {
+              [
+                "Pick one or more countries, or compare all 5. Your answers save automatically so you can return later.",
+                "These basic details help check age rules and family costs.",
+                "Your qualification and job field decide which visa options are open to you.",
+                "Most countries ask for a language test and proof that you can support yourself.",
+                "Your free report opens straight away on this screen, and we email you a secure link so you never lose it.",
+              ][step]
+            }
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent className="space-y-5">
+          {/* STEP 0: COUNTRIES */}
+          {step === 0 && (
+            <>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {countries.map((c) => {
+                  const active = selectedCountries.includes(c.slug);
+                  return (
+                    <button
+                      key={c.slug}
+                      type="button"
+                      onClick={() => toggleCountry(c.slug)}
+                      aria-pressed={active}
+                      className={cn(
+                        "flex min-h-16 items-start justify-between gap-3 rounded-xl border p-4 text-left transition-colors",
+                        active ? "border-brand-600 bg-brand-50" : "bg-white hover:bg-surface",
+                      )}
+                    >
+                      <div>
+                        <p className="font-medium text-navy-950">{c.name}</p>
+                        <p className="mt-0.5 text-xs text-muted">{c.currency}</p>
+                      </div>
+                      {active ? (
+                        <Check className="mt-0.5 size-4 shrink-0 text-brand-600" />
+                      ) : (
+                        <CircleDashed className="mt-0.5 size-4 shrink-0 text-navy-500/40" />
+                      )}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={selectAllCountries}
+                  className={cn(
+                    "flex min-h-16 items-center justify-between gap-3 rounded-xl border border-dashed p-4 text-left transition-colors",
+                    selectedCountries.length === countries.length ? "border-brand-600 bg-brand-50" : "bg-surface hover:bg-surface-2",
+                  )}
+                >
+                  <div>
+                    <p className="font-medium text-navy-950">Compare all 5 countries</p>
+                    <p className="mt-0.5 text-xs text-muted">Not sure yet? Check every country.</p>
+                  </div>
+                  <Check className={cn("size-4 shrink-0", selectedCountries.length === countries.length ? "text-brand-600" : "text-muted")} />
+                </button>
+              </div>
+              <p className="text-xs text-muted">
+                You can change your countries at any time. Your free report will rank options across your chosen countries first.
+              </p>
+            </>
+          )}
+
+          {/* STEP 1: ABOUT YOU */}
+          {step === 1 && (
+            <>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field
+                  label="How old are you?"
+                  htmlFor="age"
+                  why="Some visas have age cut-offs, and countries like Canada and Australia award points based on age."
+                >
+                  <Input
+                    id="age"
+                    inputMode="numeric"
+                    value={profile.age ?? ""}
+                    onChange={(e) => set("age", numOrNull(e.target.value))}
+                    placeholder="e.g. 29"
+                  />
                 </Field>
-                <Field label="Marital status" htmlFor="ms" why="A spouse or partner can change your fees, the money you need to show and, in points systems, your score.">
-                  <NativeSelect id="ms" value={profile.maritalStatus} onChange={(e) => set("maritalStatus", e.target.value as MigrationProfile["maritalStatus"])}>
-                    <option value="">Select…</option>
-                    <option value="single">Single</option>
-                    <option value="married">Married</option>
-                    <option value="partner">In a long-term relationship (common-law/de facto)</option>
-                    <option value="divorced">Divorced / separated</option>
-                    <option value="widowed">Widowed</option>
-                  </NativeSelect>
-                </Field>
-                <Field label="Family members moving with you" hint="Spouse/partner and children." why="Visa fees, health charges and proof of funds are often charged for each person who comes with you." htmlFor="dep">
+                <Field
+                  label="How many family members are moving with you?"
+                  htmlFor="dep"
+                  hint="Enter 0 if you are planning to move alone."
+                  why="Partner and children add to visa fees and the living money you must show in your bank account."
+                >
                   <NativeSelect id="dep" value={profile.dependants} onChange={(e) => set("dependants", Number(e.target.value))}>
                     {[0, 1, 2, 3, 4, 5].map((n) => (
                       <option key={n} value={n}>
-                        {n === 0 ? "Just me" : `${n} family member${n > 1 ? "s" : ""}`}
+                        {n === 0 ? "Just me (0 dependants)" : `${n} family member${n > 1 ? "s" : ""}`}
                       </option>
                     ))}
                   </NativeSelect>
                 </Field>
-              </>
-            )}
+              </div>
+              <Field label="Marital status" htmlFor="marital">
+                <Choice
+                  name="Marital status"
+                  value={profile.maritalStatus}
+                  onChange={(v) => set("maritalStatus", v as MigrationProfile["maritalStatus"])}
+                  options={[
+                    { value: "single", label: "Single" },
+                    { value: "married", label: "Married" },
+                    { value: "partnered", label: "With a partner" },
+                  ]}
+                />
+              </Field>
+            </>
+          )}
 
-            {step === 1 && (
-              <>
-                <Field label="Highest education" htmlFor="edu" why={<>Many routes set a minimum qualification, and points systems give more points for higher ones. You may need a <Term id="credential-assessment">credential assessment</Term> to prove it.</>}>
-                  <NativeSelect id="edu" value={profile.education} onChange={(e) => set("education", e.target.value as MigrationProfile["education"])}>
-                    <option value="">Select…</option>
-                    {Object.entries(EDUCATION_LABEL).map(([v, l]) => (
-                      <option key={v} value={v}>
-                        {l}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Field>
-                <div className="space-y-1.5">
-                  <Label>Occupation</Label>
-                  <Choice name="Occupation" options={OCCUPATIONS as { value: string; label: string }[]} value={profile.occupation} onChange={(v) => set("occupation", v as MigrationProfile["occupation"])} />
-                  <WhyWeAsk>Some routes are only for certain jobs (for example health and care), and skilled routes need your job to be on an eligible list.</WhyWeAsk>
-                </div>
-                <Field label="Job title (optional)" htmlFor="title">
-                  <Input id="title" value={profile.occupationTitle ?? ""} onChange={(e) => set("occupationTitle", e.target.value)} placeholder="e.g. Registered nurse" />
-                </Field>
-                <Field label="Years of paid work experience in your field" htmlFor="exp" hint="Enter 0 if you haven't worked yet." why="Skilled work routes often need a minimum amount of paid work in one occupation, backed by reference letters.">
-                  <Input id="exp" inputMode="decimal" value={profile.experienceYears ?? ""} onChange={(e) => set("experienceYears", numOrNull(e.target.value))} placeholder="e.g. 4" />
-                </Field>
-              </>
-            )}
+          {/* STEP 2: EDUCATION & WORK */}
+          {step === 2 && (
+            <>
+              <Field
+                label="What is your highest completed qualification?"
+                htmlFor="edu"
+                why="Many skilled visas require a university degree, polytechnic diploma or formal trade qualification."
+              >
+                <NativeSelect id="edu" value={profile.education} onChange={(e) => set("education", e.target.value as MigrationProfile["education"])}>
+                  <option value="">Choose one...</option>
+                  {(Object.keys(EDUCATION_LABEL) as Array<keyof typeof EDUCATION_LABEL>).map((k) => (
+                    <option key={k} value={k}>
+                      {EDUCATION_LABEL[k]}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
 
-            {step === 2 && (
-              <>
-                <Field label="Language test" htmlFor="lt" why="Almost every route needs proof of English from an approved test, and the score you need is different for each pathway.">
-                  <NativeSelect
-                    id="lt"
-                    value={profile.languageTest}
-                    onChange={(e) => {
-                      const v = e.target.value as MigrationProfile["languageTest"];
-                      set("languageTest", v);
-                      // Scores aren't comparable across tests, so ask again after a switch
-                      set("languageBand", 0);
-                    }}
-                  >
-                    <option value="">Select…</option>
-                    <option value="none">I haven&apos;t taken a test yet</option>
-                    <option value="ielts">IELTS</option>
-                    <option value="pte">PTE</option>
-                    <option value="toefl">TOEFL</option>
-                    <option value="celpip">CELPIP</option>
-                    <option value="oet">OET</option>
-                    <option value="other">Other</option>
-                  </NativeSelect>
-                </Field>
-                {profile.languageTest && profile.languageTest !== "none" && (
-                  <div className="space-y-1.5">
-                    <Label>Your {TEST_NAME[profile.languageTest]} result</Label>
-                    <Choice
-                      name="Language result"
-                      options={SCORE_OPTIONS[profile.languageTest].map((o) => ({ value: String(o.band), label: o.label }))}
-                      value={String(profile.languageBand)}
-                      onChange={(v) => set("languageBand", Number(v) as MigrationProfile["languageBand"])}
-                    />
-                    <p className="text-xs text-muted">{SCORE_HINT[profile.languageTest]}</p>
-                  </div>
-                )}
-              </>
-            )}
+              <Field
+                label="What type of work do you do?"
+                htmlFor="occ"
+                why="Healthcare, IT, engineering and skilled trades often have faster or lower-cost visa routes."
+              >
+                <NativeSelect id="occ" value={profile.occupation} onChange={(e) => set("occupation", e.target.value as MigrationProfile["occupation"])}>
+                  <option value="">Choose your work field...</option>
+                  {OCCUPATIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
 
-            {step === 3 && (
-              <>
-                <div className="space-y-1.5">
-                  <Label>Preferred destination</Label>
-                  <Choice
-                    name="Destination"
-                    options={[...countries.map((c) => ({ value: c.slug, label: c.name })), { value: "", label: "Not sure yet" }]}
-                    value={profile.preferredCountry}
-                    onChange={(v) => set("preferredCountry", v as MigrationProfile["preferredCountry"])}
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field
+                  label="Years of paid work experience"
+                  htmlFor="exp"
+                  hint="Enter 0 if you are a student or fresh graduate."
+                >
+                  <Input
+                    id="exp"
+                    inputMode="numeric"
+                    value={profile.experienceYears ?? ""}
+                    onChange={(e) => set("experienceYears", numOrNull(e.target.value))}
+                    placeholder="e.g. 3"
                   />
-                  <WhyWeAsk>We show that country&apos;s routes. Choose &ldquo;Not sure yet&rdquo; to compare all three countries.</WhyWeAsk>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Main objective</Label>
-                  <Choice name="Objective" options={OBJECTIVES as { value: string; label: string }[]} value={profile.objective} onChange={(v) => set("objective", v as MigrationProfile["objective"])} />
-                  <WhyWeAsk>Routes that match what you want to do are shown first.</WhyWeAsk>
-                </div>
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <Field label="Available migration budget (₦)" htmlFor="budget" hint={profile.budgetNgn ? formatNaira(profile.budgetNgn) : <>Include savings you could show as <Term id="proof-of-funds">proof of funds</Term>.</>} why="We compare it with official fees and the money you must show, so you can see any gap early. It stays on this device.">
-                    <Input id="budget" inputMode="numeric" value={profile.budgetNgn ?? ""} onChange={(e) => set("budgetNgn", numOrNull(e.target.value))} placeholder="e.g. 15000000" />
-                  </Field>
-                  <Field label="When do you hope to move?" htmlFor="target" why="We use it to work out how much you would need to save each month.">
-                    <NativeSelect id="target" value={profile.targetMonths} onChange={(e) => set("targetMonths", Number(e.target.value))}>
-                      {[6, 9, 12, 18, 24, 36].map((m) => (
-                        <option key={m} value={m}>
-                          Within {m} months
+                </Field>
+                <Field label="Do you already have a job offer abroad?" htmlFor="job">
+                  <NativeSelect id="job" value={profile.hasJobOffer} onChange={(e) => set("hasJobOffer", e.target.value as MigrationProfile["hasJobOffer"])}>
+                    <option value="no">No job offer yet</option>
+                    <option value="yes">Yes, I have a job offer</option>
+                  </NativeSelect>
+                </Field>
+              </div>
+            </>
+          )}
+
+          {/* STEP 3: LANGUAGE, GOAL & BUDGET */}
+          {step === 3 && (
+            <>
+              <Field
+                label="Have you taken an English language test?"
+                htmlFor="lang"
+                why="Almost every work, study and permanent residence route asks for proof of English (such as IELTS, PTE, CELPIP or OET)."
+              >
+                <NativeSelect
+                  id="lang"
+                  value={profile.languageTest}
+                  onChange={(e) => {
+                    const v = e.target.value as MigrationProfile["languageTest"];
+                    set("languageTest", v);
+                    if (v === "none" || v === "") set("languageBand", 0);
+                  }}
+                >
+                  <option value="">Choose one...</option>
+                  <option value="none">Not taken yet</option>
+                  {(Object.keys(TEST_NAME) as Array<keyof typeof TEST_NAME>).map((k) => (
+                    <option key={k} value={k}>
+                      {TEST_NAME[k]}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+
+              {profile.languageTest && profile.languageTest !== "none" && (
+                <Field
+                  label={`What was your ${TEST_NAME[profile.languageTest]} score?`}
+                  htmlFor="score"
+                  hint={SCORE_HINT[profile.languageTest]}
+                >
+                  <NativeSelect
+                    id="score"
+                    value={profile.languageBand || ""}
+                    onChange={(e) => set("languageBand", Number(e.target.value) as MigrationProfile["languageBand"])}
+                  >
+                    <option value="">Choose your score range...</option>
+                    {SCORE_OPTIONS[profile.languageTest].map((o) => (
+                      <option key={o.band} value={o.band}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              )}
+
+              {germanySelected && (
+                <Field
+                  label="Do you speak any German? (Optional, helps for Germany)"
+                  htmlFor="german"
+                  why="You do not always need German for an EU Blue Card or Opportunity Card, but A1 or B1 German can open more options."
+                >
+                  <NativeSelect
+                    id="german"
+                    value={profile.germanLevel || "none"}
+                    onChange={(e) => set("germanLevel", e.target.value as MigrationProfile["germanLevel"])}
+                  >
+                    {(Object.keys(GERMAN_LABEL) as Array<keyof typeof GERMAN_LABEL>).map((k) => (
+                      <option key={k} value={k}>
+                        {GERMAN_LABEL[k]}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              )}
+
+              <Field label="What is your main goal?" htmlFor="obj">
+                <Choice
+                  name="Main goal"
+                  value={profile.objective}
+                  onChange={(v) => set("objective", v as MigrationProfile["objective"])}
+                  options={OBJECTIVES}
+                />
+              </Field>
+
+              {profile.objective === "study" && (
+                <Field label="Do you already have a school admission offer abroad?" htmlFor="adm">
+                  <NativeSelect id="adm" value={profile.hasAdmission} onChange={(e) => set("hasAdmission", e.target.value as MigrationProfile["hasAdmission"])}>
+                    <option value="no">Not yet</option>
+                    <option value="yes">Yes, I have an admission offer</option>
+                  </NativeSelect>
+                </Field>
+              )}
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field
+                  label="Rough budget available (in naira)"
+                  htmlFor="budget"
+                  hint="Include savings you can show in your bank account. A rough estimate is fine."
+                  why="Comparing your budget against typical visa fees and living funds helps highlight realistic options first."
+                >
+                  <Input
+                    id="budget"
+                    inputMode="numeric"
+                    value={profile.budgetNgn ?? ""}
+                    onChange={(e) => set("budgetNgn", numOrNull(e.target.value))}
+                    placeholder="e.g. 8000000"
+                  />
+                </Field>
+                <Field label="When do you hope to move?" htmlFor="months">
+                  <NativeSelect id="months" value={profile.targetMonths} onChange={(e) => set("targetMonths", Number(e.target.value))}>
+                    <option value={6}>Within 6 months</option>
+                    <option value={12}>Within 12 months</option>
+                    <option value={18}>Within 18 months</option>
+                    <option value={24}>Within 2 years</option>
+                    <option value={36}>2 to 3 years</option>
+                  </NativeSelect>
+                </Field>
+              </div>
+
+              {rcipFocus && (
+                <div className="space-y-4 rounded-xl border bg-surface p-4">
+                  <p className="text-sm font-semibold text-navy-950">Canada Rural Community (RCIP) details</p>
+                  <Field label="Preferred participating community (optional)" htmlFor="rcip-comm">
+                    <NativeSelect id="rcip-comm" value={rcip.community} onChange={(e) => setRcip("community", e.target.value)}>
+                      <option value="">Not chosen yet</option>
+                      {RCIP_COMMUNITIES.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}, {c.province}
                         </option>
                       ))}
                     </NativeSelect>
                   </Field>
-                </div>
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <Field label="Do you have a job offer abroad?" htmlFor="job" why={<>Work routes in the UK and Australia need a job offer from a <Term id="sponsoring-employer">sponsoring employer</Term>.</>}>
-                    <NativeSelect id="job" value={profile.hasJobOffer} onChange={(e) => set("hasJobOffer", e.target.value as MigrationProfile["hasJobOffer"])}>
-                      <option value="">Not sure</option>
-                      <option value="yes">Yes</option>
-                      <option value="no">No</option>
-                    </NativeSelect>
-                  </Field>
-                  <Field label="Do you have a school admission offer?" htmlFor="adm" why="Student routes need an offer from an approved school before you can apply for the visa.">
-                    <NativeSelect id="adm" value={profile.hasAdmission} onChange={(e) => set("hasAdmission", e.target.value as MigrationProfile["hasAdmission"])}>
-                      <option value="">Not sure / not applicable</option>
+                  <Field label="Have you worked at least 1 year (1,560 hours) in a related job in the last 3 years?" htmlFor="rcip-rec">
+                    <NativeSelect
+                      id="rcip-rec"
+                      value={rcip.recentExperience}
+                      onChange={(e) => setRcip("recentExperience", e.target.value as RcipAnswers["recentExperience"])}
+                    >
+                      <option value="unsure">Not sure</option>
                       <option value="yes">Yes</option>
                       <option value="no">No</option>
                     </NativeSelect>
                   </Field>
                 </div>
-                {showRcip && (
-                  <details open={rcipFocus} className="rounded-xl border p-4">
-                    <summary className="cursor-pointer text-sm font-medium text-navy-950">
-                      Canada&apos;s Rural Community Immigration Program {rcipFocus ? "" : "(optional)"}
-                      <span className="block text-xs font-normal text-muted">A few extra questions so we can check this pathway properly. Answer &ldquo;Not sure&rdquo; if you don&apos;t know.</span>
-                    </summary>
-                    <div className="mt-4 space-y-5">
-                      <div className="grid gap-5 sm:grid-cols-2">
-                        <Field label="Is the employer designated by a participating community?" htmlFor="rcip-des" why={<>Only offers from a <Term id="designated-employer">designated employer</Term> count for this program.</>}>
-                          <NativeSelect id="rcip-des" value={rcip.employerDesignated} onChange={(e) => setRcip("employerDesignated", e.target.value as RcipAnswers["employerDesignated"])}>
-                            <option value="">Not applicable / no offer yet</option>
-                            <option value="yes">Yes, the community confirmed it</option>
-                            <option value="unsure">Not sure</option>
-                            <option value="no">No</option>
-                          </NativeSelect>
-                        </Field>
-                        <Field label="Do you have a community recommendation?" htmlFor="rcip-rec" why={<>You need a <Term id="community-recommendation">community recommendation</Term> certificate before you apply for permanent residence.</>}>
-                          <NativeSelect id="rcip-rec" value={rcip.recommendation} onChange={(e) => setRcip("recommendation", e.target.value as RcipAnswers["recommendation"])}>
-                            <option value="">Not sure</option>
-                            <option value="yes">Yes, I have the certificate</option>
-                            <option value="applied">I&apos;ve applied and I&apos;m waiting</option>
-                            <option value="no">No</option>
-                          </NativeSelect>
-                        </Field>
-                      </div>
-                      <Field label="Preferred rural community" htmlFor="rcip-com" hint="Communities from the previous pilot that are expected, but not yet confirmed, to take part." why="We use it to tailor your community report and roadmap.">
-                        <NativeSelect id="rcip-com" value={rcip.community} onChange={(e) => setRcip("community", e.target.value)}>
-                          <option value="">Not sure yet</option>
-                          {RCIP_COMMUNITIES.map((c) => (
-                            <option key={c.id} value={c.id}>{c.name}, {c.province}</option>
-                          ))}
-                        </NativeSelect>
-                      </Field>
-                      <div className="grid gap-5 sm:grid-cols-2">
-                        <Field label="At least 1 year (1,560 hours) of related work in the last 3 years?" htmlFor="rcip-exp" why="The program counts recent work related to the job you're offered, subject to exemptions.">
-                          <NativeSelect id="rcip-exp" value={rcip.recentExperience} onChange={(e) => setRcip("recentExperience", e.target.value as RcipAnswers["recentExperience"])}>
-                            <option value="">Select…</option>
-                            <option value="yes">Yes</option>
-                            <option value="unsure">Not sure</option>
-                            <option value="no">No</option>
-                          </NativeSelect>
-                        </Field>
-                        <Field label="Canadian credential or education assessment (ECA)?" htmlFor="rcip-eca" why={<>Foreign qualifications usually need an <Term id="eca">ECA</Term>, where required.</>}>
-                          <NativeSelect id="rcip-eca" value={rcip.educationAssessed} onChange={(e) => setRcip("educationAssessed", e.target.value as RcipAnswers["educationAssessed"])}>
-                            <option value="">Select…</option>
-                            <option value="yes">Yes, I have one</option>
-                            <option value="no">Not yet</option>
-                            <option value="unsure">Not sure</option>
-                          </NativeSelect>
-                        </Field>
-                      </div>
-                      <Field label="Money you could show as settlement funds (₦)" htmlFor="rcip-funds" hint={rcip.settlementFundsNgn ? formatNaira(rcip.settlementFundsNgn) : "Savings you can keep in your account, separate from fees. An estimate is fine."} why="Settlement funds may be required. We haven't verified the amount yet, so we only record what you have.">
-                        <Input id="rcip-funds" inputMode="numeric" value={rcip.settlementFundsNgn ?? ""} onChange={(e) => setRcip("settlementFundsNgn", numOrNull(e.target.value))} placeholder="e.g. 8000000" />
-                      </Field>
-                    </div>
-                  </details>
-                )}
-              </>
-            )}
+              )}
+            </>
+          )}
 
-            {errors.length > 0 && (
-              <div role="alert" className="rounded-xl bg-danger-50 p-3 text-sm text-danger-600">
-                <ul className="list-inside list-disc space-y-0.5">
-                  {errors.map((e) => (
-                    <li key={e}>{e}</li>
-                  ))}
-                </ul>
+          {/* STEP 4: CONTACT DETAILS & EXPLICIT OPTIONAL CONSENT */}
+          {step === 4 && (
+            <form id="lead-capture-form" onSubmit={submitFreeReport} className="space-y-5">
+              <div className="rounded-xl bg-brand-50/70 p-4 text-sm text-navy-900">
+                <p className="flex items-center gap-2 font-medium text-brand-700">
+                  <Mail className="size-4" /> Your free migration report is ready to generate
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-navy-800">
+                  We ask for your email address so we can send you a secure link to your free report. That way you can open it again later on any phone or computer.
+                </p>
               </div>
-            )}
 
-            <div className="flex items-center justify-between gap-3 border-t pt-5">
-              <Button variant="ghost" onClick={back} disabled={step === 0}>
-                <ArrowLeft /> Back
-              </Button>
-              <Button onClick={next}>
-                {step === 3 ? "See my result" : "Continue"} <ArrowRight />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="First name" htmlFor="firstName">
+                  <Input
+                    id="firstName"
+                    autoComplete="given-name"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="e.g. Chidi"
+                    required
+                  />
+                </Field>
+                <Field label="Email address" htmlFor="leadEmail" hint="Needed to send you a copy and saved link to your report.">
+                  <Input
+                    id="leadEmail"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    required
+                  />
+                </Field>
+              </div>
+
+              <Field
+                label="WhatsApp number (optional)"
+                htmlFor="leadWhatsapp"
+                hint="Only needed if you want occasional WhatsApp tips below. Leave blank if you prefer not to share it."
+              >
+                <Input
+                  id="leadWhatsapp"
+                  type="tel"
+                  autoComplete="tel"
+                  value={whatsapp}
+                  onChange={(e) => setWhatsapp(e.target.value)}
+                  placeholder="e.g. +234 803 000 0000"
+                />
+              </Field>
+
+              <div className="space-y-3 rounded-xl border bg-surface p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">Optional updates (you can leave both unticked)</p>
+                <label className="flex cursor-pointer items-start gap-3 text-sm text-navy-900">
+                  <Checkbox
+                    id="consent-email"
+                    checked={emailConsent}
+                    onCheckedChange={(v) => setEmailConsent(v === true)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    Email me useful migration tips and updates.
+                    <span className="block text-xs text-muted">Short tips matched to your chosen countries. Unsubscribe in one click any time.</span>
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-start gap-3 text-sm text-navy-900">
+                  <Checkbox
+                    id="consent-whatsapp"
+                    checked={whatsappConsent}
+                    onCheckedChange={(v) => setWhatsappConsent(v === true)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    Send me migration tips and updates on WhatsApp.
+                    <span className="block text-xs text-muted">Only sent if you tick this box and add your number. Reply STOP at any time.</span>
+                  </span>
+                </label>
+              </div>
+
+              {submitError && (
+                <Alert variant="danger" role="alert">
+                  <p>{submitError}</p>
+                </Alert>
+              )}
+
+              <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                <Button type="button" variant="outline" onClick={back} disabled={submitting}>
+                  <ArrowLeft /> Back
+                </Button>
+                <Button type="submit" size="lg" variant="brand" disabled={submitting} className="w-full sm:w-auto">
+                  {submitting ? (
+                    <>
+                      <Loader2 className="animate-spin" /> Building your free report...
+                    </>
+                  ) : (
+                    <>
+                      Show my free migration report <ArrowRight />
+                    </>
+                  )}
+                </Button>
+              </div>
+              <p className="flex items-center justify-center gap-1.5 text-xs text-muted">
+                <ShieldCheck className="size-3.5" /> Free report costs ₦0. No payment or marketing sign-up is required.
+              </p>
+            </form>
+          )}
+
+          {errors.length > 0 && (
+            <Alert variant="danger" role="alert">
+              <ul className="list-inside list-disc space-y-1 text-sm">
+                {errors.map((err) => (
+                  <li key={err}>{err}</li>
+                ))}
+              </ul>
+            </Alert>
+          )}
+
+          {step < 4 && (
+            <div className="flex items-center justify-between gap-3 border-t pt-4">
+              {step > 0 ? (
+                <Button type="button" variant="outline" onClick={back}>
+                  <ArrowLeft /> Back
+                </Button>
+              ) : (
+                <span className="text-xs text-muted">Takes about 3 minutes</span>
+              )}
+              <Button type="button" onClick={next}>
+                Continue <ArrowRight />
               </Button>
             </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {step === 4 && (
-        <div className="space-y-5">
-          <Alert variant="warn">
-            <div>
-            <p className="font-medium">This is a preliminary check, not a legal eligibility decision.</p>
-            <p className="mt-1">
-              Only the immigration authority decides if you qualify. We compare your answers with simplified rules taken from official guidance (compiled {formatDate(DATASET_COMPILED_ON)}), which still need to be checked against the official pages before you act.
-            </p>
-            </div>
-          </Alert>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Your preliminary results</CardTitle>
-              <CardDescription>
-                {profile.preferredCountry ? `Pathways in ${countryName(profile.preferredCountry)}` : "Pathways across all destinations"}, best fit first. Tap a pathway to see the details.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {results.map((r, idx) => {
-                const p = getPathway(r.pathwaySlug)!;
-                const isSelected = selectedPathway === p.slug;
-                const met = r.checks.filter((c) => c.outcome === "met");
-                const unconfirmed = r.checks.filter((c) => c.outcome === "unknown" || c.outcome === "partial");
-                const gaps = r.checks.filter((c) => c.outcome === "not-met");
-                const actions = actionsFor(r, p, profile).slice(0, 4);
-                const fitsGoal = !!profile.objective && p.objectives.includes(profile.objective as never);
-                return (
-                  <details key={r.pathwaySlug} open={idx === 0} className={cn("group rounded-xl border p-4", isSelected && "border-brand-600")}>
-                    <summary className="flex cursor-pointer list-none flex-wrap items-start justify-between gap-2 [&::-webkit-details-marker]:hidden">
-                      <div>
-                        <p className="font-medium text-navy-950">{p.name}</p>
-                        <p className="text-xs text-muted">
-                          {countryName(p.country)} · {met.length} of {r.checks.length} checks appear met
-                          {gaps.length ? ` · ${gaps.length} gap${gaps.length > 1 ? "s" : ""}` : ""}
-                        </p>
-                      </div>
-                      <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", LEVEL_STYLE[r.level])}>{resultLabel(r)}</span>
-                    </summary>
-
-                    <div className="mt-4 space-y-4">
-                      {r.verdict && (
-                        <div className="rounded-lg bg-info-50 p-3 text-sm">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-info-700">Why you got this result</p>
-                          <ul className="mt-1 list-inside list-disc space-y-0.5 text-navy-800">
-                            {r.verdict.reasons.map((x) => <li key={x}>{x}</li>)}
-                          </ul>
-                        </div>
-                      )}
-                      <div className="rounded-lg bg-surface p-3 text-sm">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-navy-700">Why this pathway may suit you</p>
-                        <p className="mt-1 text-navy-800">
-                          {p.summary}
-                          {fitsGoal ? " It matches the goal you chose." : ""}
-                          {met.length ? ` You appear to meet: ${met.map((c) => c.factor.toLowerCase()).join(", ")}.` : ""}
-                        </p>
-                      </div>
-
-                      <ResultList title="Appears to be met" tone="met" items={met.map((c) => <><OutcomeIcon outcome={c.outcome} /><span><span className="font-medium text-navy-900">{c.factor}:</span> <span className="text-muted">{c.detail}</span></span></>)} />
-                      <ResultList title="Not yet confirmed" tone="unknown" items={unconfirmed.map((c) => <><OutcomeIcon outcome={c.outcome} /><span><span className="font-medium text-navy-900">{c.factor}:</span> <span className="text-muted">{c.detail}</span></span></>)} />
-                      <ResultList title="Gaps to close" tone="gap" items={gaps.map((c) => <><OutcomeIcon outcome={c.outcome} /><span><span className="font-medium text-navy-900">{c.factor}:</span> <span className="text-muted">{c.detail}</span></span></>)} />
-
-                      <div>
-                        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-navy-700"><FileText className="size-3.5" /> Documents you will likely need</p>
-                        <ul className="mt-1.5 list-inside list-disc space-y-0.5 text-sm text-navy-800">
-                          {p.documents.slice(0, 5).map((d) => <li key={d}>{d}</li>)}
-                        </ul>
-                        {p.documents.length > 5 && <p className="mt-1 text-xs text-muted">+ {p.documents.length - 5} more on the requirements page.</p>}
-                      </div>
-
-                      {actions.length > 0 && (
-                        <div>
-                          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-navy-700"><ListChecks className="size-3.5" /> Your next steps</p>
-                          <ol className="mt-1.5 list-inside list-decimal space-y-1 text-sm text-navy-800">
-                            {actions.map((a) => <li key={a}>{a}</li>)}
-                          </ol>
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          variant={isSelected ? "outline" : "default"}
-                          onClick={() => {
-                            update((s) => ({ ...s, selectedPathway: p.slug, profile: { ...s.profile, preferredCountry: p.country } }));
-                            router.push("/plan");
-                          }}
-                        >
-                          {isSelected ? "Selected — view plan" : "Choose this pathway"}
-                        </Button>
-                        <Button asChild size="sm" variant="ghost">
-                          <Link href={`/countries/${p.country}/${p.slug}`}>Full requirements</Link>
-                        </Button>
-                      </div>
-                    </div>
-                  </details>
-                );
-              })}
-            </CardContent>
-          </Card>
-
-          <Card className="border-navy-950">
-            <CardHeader>
-              <Badge variant="brand" className="w-fit">Premium</Badge>
-              <CardTitle className="mt-2 text-lg">Get a clearer picture of your eligibility, costs and next steps.</CardTitle>
-              <CardDescription>
-                The detailed eligibility report checks you against every pathway in JapaPlan, estimates your Canada and Australia points, and tells you exactly what to improve.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2 sm:flex-row">
-              <Button asChild>
-                <Link href="/plan">See my personalised plan preview</Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href={`/calculator${selectedPathway ? `?pathway=${selectedPathway}` : ""}`}>Estimate my costs (free)</Link>
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Disclaimer />
-
-          <div className="flex justify-between">
-            <Button variant="ghost" onClick={() => setStep(0)}>
-              <ArrowLeft /> Edit my answers
-            </Button>
-          </div>
-        </div>
-      )}
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

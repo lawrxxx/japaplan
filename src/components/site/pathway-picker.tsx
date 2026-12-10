@@ -18,10 +18,10 @@ export function PathwayPicker({ value, id = "pathway" }: { value: string; id?: s
           if (p) update((s) => ({ ...s, selectedPathway: p.slug, profile: { ...s.profile, preferredCountry: p.country } }));
         }}
       >
-        <option value="">Choose a pathway…</option>
+        <option value="">Choose a visa option...</option>
         {pathways.map((p) => (
           <option key={p.slug} value={p.slug}>
-            {countryName(p.country)} — {p.shortName}
+            {countryName(p.country)}: {p.shortName}
           </option>
         ))}
       </NativeSelect>

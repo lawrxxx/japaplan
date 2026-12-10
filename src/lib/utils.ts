@@ -19,13 +19,13 @@ const nairaExactFormatter = new Intl.NumberFormat("en-NG", {
 });
 
 export function formatNaira(amount: number): string {
-  if (!Number.isFinite(amount)) return "₦—";
+  if (!Number.isFinite(amount)) return "₦0";
   return nairaFormatter.format(Math.round(amount));
 }
 
 /** Shows exact kobo when non-zero (e.g. ₦507.50) and whole naira without decimals (e.g. ₦500). */
 export function formatNairaExact(amount: number): string {
-  if (!Number.isFinite(amount)) return "₦—";
+  if (!Number.isFinite(amount)) return "₦0";
   const rounded = Math.round(amount * 100) / 100;
   return Number.isInteger(rounded) ? nairaFormatter.format(rounded) : nairaExactFormatter.format(rounded);
 }
@@ -43,9 +43,9 @@ export function formatMoney(amount: number, currency: string): string {
 }
 
 export function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "Not set";
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return "Not set";
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 

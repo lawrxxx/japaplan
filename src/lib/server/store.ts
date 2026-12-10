@@ -1,0 +1,569 @@
+import "server-only";
+
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import type { CalculatorState, CountrySlug, MigrationProfile, ProductId } from "@/lib/types";
+import type { FreeReport, PremiumReport } from "@/lib/report-types";
+
+export interface FollowupLog {
+  immediate?: string;
+  day1?: string;
+  day3?: string;
+  day5?: string;
+  day7?: string;
+  whatsappDay2?: string;
+  whatsappDay6?: string;
+  incompleteReminder?: string;
+}
+
+export interface LeadRecord {
+  id: string;
+  clientId?: string;
+  firstName: string;
+  email: string;
+  whatsappNumber: string;
+  interestedCountries: CountrySlug[];
+  profile: MigrationProfile;
+  pathwaySlug: string;
+  calculator: CalculatorState | null;
+  assessmentCompletedAt: string | null;
+  freeReportToken: string | null;
+  freeReportGeneratedAt: string | null;
+  freeReportViewedAt: string | null;
+  emailMarketingConsent: boolean;
+  whatsappConsent: boolean;
+  consentRecordedAt: string;
+  unsubscribedEmailAt: string | null;
+  unsubscribedWhatsappAt: string | null;
+  followupsSent: FollowupLog;
+  purchased: boolean;
+  purchaseDate: string | null;
+  purchaseReference: string | null;
+  purchaseAmountNgn: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoredReport {
+  token: string;
+  leadId: string;
+  email: string;
+  firstName: string;
+  profile: MigrationProfile;
+  pathwaySlug: string;
+  calculator: CalculatorState | null;
+  freeReport: FreeReport;
+  fullReport?: PremiumReport;
+  unlockedReference?: string;
+  unlockedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AnalyticsEventName =
+  | "assessment_started"
+  | "assessment_completed"
+  | "contact_submitted"
+  | "free_report_generated"
+  | "free_report_viewed"
+  | "checkout_initiated"
+  | "purchase_verified"
+  | "followup_email_sent"
+  | "followup_whatsapp_sent"
+  | "full_report_accessed";
+
+export interface AnalyticsEvent {
+  id: string;
+  name: AnalyticsEventName;
+  leadId?: string;
+  email?: string;
+  country?: string;
+  reference?: string;
+  amountNgn?: number;
+  meta?: Record<string, string | number | boolean>;
+  createdAt: string;
+}
+
+export interface DeliveryRecord {
+  id: string;
+  channel: "email" | "whatsapp";
+  step: string;
+  leadId: string;
+  to: string;
+  subject?: string;
+  preview: string;
+  status: "sent" | "simulated" | "failed";
+  providerId?: string;
+  error?: string;
+  createdAt: string;
+}
+
+interface StoreSnapshot {
+  leads: Record<string, LeadRecord>;
+  emailIndex: Record<string, string>;
+  reports: Record<string, StoredReport>;
+  events: AnalyticsEvent[];
+  verifiedPurchaseRefs: string[];
+  deliveries: DeliveryRecord[];
+}
+
+const EMPTY_STORE: StoreSnapshot = {
+  leads: {},
+  emailIndex: {},
+  reports: {},
+  events: [],
+  verifiedPurchaseRefs: [],
+  deliveries: [],
+};
+
+const REDIS_KEY = "japaplan:v2:store";
+
+function redisCredentials() {
+  const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "").trim().replace(/\/+$/, "");
+  const token = (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || "").trim();
+  return url && token ? { url, token } : null;
+}
+
+function localFilePath(): string {
+  return process.env.JAPAPLAN_DATA_FILE || path.join(process.cwd(), ".japaplan-data", "store.json");
+}
+
+// In-memory fallback for read-only serverless environments when Redis is not yet configured.
+let memoryStore: StoreSnapshot | null = null;
+
+async function readStore(): Promise<StoreSnapshot> {
+  const redis = redisCredentials();
+  if (redis) {
+    const res = await fetch(`${redis.url}/get/${encodeURIComponent(REDIS_KEY)}`, {
+      headers: { Authorization: `Bearer ${redis.token}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`Redis read failed (${res.status})`);
+    const body = (await res.json()) as { result?: string | null };
+    if (!body.result) return structuredClone(EMPTY_STORE);
+    try {
+      return { ...structuredClone(EMPTY_STORE), ...(JSON.parse(body.result) as Partial<StoreSnapshot>) };
+    } catch {
+      return structuredClone(EMPTY_STORE);
+    }
+  }
+
+  const file = localFilePath();
+  try {
+    const raw = await fs.readFile(file, "utf8");
+    const parsed = JSON.parse(raw) as Partial<StoreSnapshot>;
+    return { ...structuredClone(EMPTY_STORE), ...parsed };
+  } catch {
+    return memoryStore ? structuredClone(memoryStore) : structuredClone(EMPTY_STORE);
+  }
+}
+
+async function writeStore(data: StoreSnapshot): Promise<void> {
+  // Keep bounded lists so the JSON store stays compact.
+  if (data.events.length > 5000) data.events = data.events.slice(-5000);
+  if (data.deliveries.length > 2000) data.deliveries = data.deliveries.slice(-2000);
+
+  const redis = redisCredentials();
+  if (redis) {
+    const res = await fetch(`${redis.url}/set/${encodeURIComponent(REDIS_KEY)}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(JSON.stringify(data)),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`Redis write failed (${res.status})`);
+    return;
+  }
+
+  memoryStore = structuredClone(data);
+  const file = localFilePath();
+  try {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify(data, null, 2), { encoding: "utf8", mode: 0o600 });
+  } catch {
+    // On read-only filesystems without Redis configured yet, keep in-memory state.
+  }
+}
+
+export function storeDriver(): "redis" | "local-file" {
+  return redisCredentials() ? "redis" : "local-file";
+}
+
+export function newSecureToken(prefix: string): string {
+  return `${prefix}_${crypto.randomBytes(16).toString("hex")}`;
+}
+
+export async function upsertLead(input: {
+  clientId?: string;
+  firstName: string;
+  email: string;
+  whatsappNumber?: string;
+  interestedCountries: CountrySlug[];
+  profile: MigrationProfile;
+  pathwaySlug: string;
+  calculator: CalculatorState | null;
+  assessmentCompleted: boolean;
+  emailMarketingConsent: boolean;
+  whatsappConsent: boolean;
+}): Promise<LeadRecord> {
+  const store = await readStore();
+  const email = input.email.trim().toLowerCase();
+  const now = new Date().toISOString();
+  const existingId = store.emailIndex[email];
+  const existing = existingId ? store.leads[existingId] : undefined;
+
+  const id = existing?.id ?? newSecureToken("lead");
+  const lead: LeadRecord = {
+    id,
+    clientId: input.clientId ?? existing?.clientId,
+    firstName: input.firstName.trim(),
+    email,
+    whatsappNumber: (input.whatsappNumber ?? "").trim() || existing?.whatsappNumber || "",
+    interestedCountries: input.interestedCountries.length ? input.interestedCountries : existing?.interestedCountries ?? [],
+    profile: input.profile,
+    pathwaySlug: input.pathwaySlug || existing?.pathwaySlug || "",
+    calculator: input.calculator ?? existing?.calculator ?? null,
+    assessmentCompletedAt: input.assessmentCompleted ? existing?.assessmentCompletedAt ?? now : existing?.assessmentCompletedAt ?? null,
+    freeReportToken: existing?.freeReportToken ?? null,
+    freeReportGeneratedAt: existing?.freeReportGeneratedAt ?? null,
+    freeReportViewedAt: existing?.freeReportViewedAt ?? null,
+    emailMarketingConsent: input.emailMarketingConsent,
+    whatsappConsent: input.whatsappConsent,
+    consentRecordedAt: now,
+    // Re-opt-in only if the user explicitly checks the box again.
+    unsubscribedEmailAt: input.emailMarketingConsent ? null : existing?.unsubscribedEmailAt ?? null,
+    unsubscribedWhatsappAt: input.whatsappConsent ? null : existing?.unsubscribedWhatsappAt ?? null,
+    followupsSent: existing?.followupsSent ?? {},
+    purchased: existing?.purchased ?? false,
+    purchaseDate: existing?.purchaseDate ?? null,
+    purchaseReference: existing?.purchaseReference ?? null,
+    purchaseAmountNgn: existing?.purchaseAmountNgn ?? null,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  };
+
+  store.leads[id] = lead;
+  store.emailIndex[email] = id;
+  await writeStore(store);
+  return lead;
+}
+
+export async function saveStoredReport(input: {
+  leadId: string;
+  email: string;
+  firstName: string;
+  profile: MigrationProfile;
+  pathwaySlug: string;
+  calculator: CalculatorState | null;
+  freeReport: FreeReport;
+  existingToken?: string | null;
+}): Promise<StoredReport> {
+  const store = await readStore();
+  const now = new Date().toISOString();
+  const token = input.existingToken && store.reports[input.existingToken] ? input.existingToken : newSecureToken("rpt");
+  const prev = store.reports[token];
+  const record: StoredReport = {
+    token,
+    leadId: input.leadId,
+    email: input.email.trim().toLowerCase(),
+    firstName: input.firstName.trim(),
+    profile: input.profile,
+    pathwaySlug: input.pathwaySlug,
+    calculator: input.calculator,
+    freeReport: input.freeReport,
+    fullReport: prev?.fullReport,
+    unlockedReference: prev?.unlockedReference,
+    unlockedAt: prev?.unlockedAt,
+    createdAt: prev?.createdAt ?? now,
+    updatedAt: now,
+  };
+  store.reports[token] = record;
+  const lead = store.leads[input.leadId];
+  if (lead) {
+    lead.freeReportToken = token;
+    lead.freeReportGeneratedAt = lead.freeReportGeneratedAt ?? now;
+    lead.updatedAt = now;
+  }
+  await writeStore(store);
+  return record;
+}
+
+export async function getStoredReport(token: string): Promise<StoredReport | null> {
+  if (!token || !/^rpt_[a-f0-9]{16,64}$/.test(token)) return null;
+  const store = await readStore();
+  return store.reports[token] ?? null;
+}
+
+export async function markFreeReportViewed(token: string): Promise<void> {
+  const store = await readStore();
+  const report = store.reports[token];
+  if (!report) return;
+  const lead = store.leads[report.leadId];
+  const now = new Date().toISOString();
+  if (lead && !lead.freeReportViewedAt) {
+    lead.freeReportViewedAt = now;
+    lead.updatedAt = now;
+  }
+  store.events.push({
+    id: newSecureToken("evt"),
+    name: "free_report_viewed",
+    leadId: report.leadId,
+    email: report.email,
+    country: report.profile.preferredCountry || report.profile.interestedCountries?.[0] || "",
+    createdAt: now,
+  });
+  await writeStore(store);
+}
+
+export async function attachFullReportToToken(token: string, reference: string, fullReport: PremiumReport): Promise<StoredReport | null> {
+  const store = await readStore();
+  const report = store.reports[token];
+  if (!report) return null;
+  const now = new Date().toISOString();
+  report.fullReport = fullReport;
+  report.unlockedReference = reference;
+  report.unlockedAt = report.unlockedAt ?? now;
+  report.updatedAt = now;
+  await writeStore(store);
+  return report;
+}
+
+export async function recordAnalyticsEvent(input: {
+  name: AnalyticsEventName;
+  leadId?: string;
+  email?: string;
+  country?: string;
+  reference?: string;
+  amountNgn?: number;
+  meta?: Record<string, string | number | boolean>;
+}): Promise<void> {
+  const store = await readStore();
+  store.events.push({
+    id: newSecureToken("evt"),
+    name: input.name,
+    leadId: input.leadId,
+    email: input.email?.trim().toLowerCase(),
+    country: input.country,
+    reference: input.reference,
+    amountNgn: input.amountNgn,
+    meta: input.meta,
+    createdAt: new Date().toISOString(),
+  });
+  await writeStore(store);
+}
+
+/**
+ * Record a verified Bachs purchase idempotently (deduplicated by checkout reference).
+ * Stops all promotional follow-up emails and WhatsApp messages for that buyer immediately.
+ */
+export async function recordVerifiedPurchase(input: {
+  reference: string;
+  email?: string;
+  productId: ProductId;
+  amountNgn: number;
+  paidAt: string;
+  reportToken?: string;
+}): Promise<{ duplicate: boolean; leadId?: string; reportToken?: string }> {
+  const store = await readStore();
+  const now = new Date().toISOString();
+  const email = input.email?.trim().toLowerCase();
+  const leadIdByEmail = email ? store.emailIndex[email] : undefined;
+  const directReport = input.reportToken ? store.reports[input.reportToken] : undefined;
+  const lead = (leadIdByEmail ? store.leads[leadIdByEmail] : undefined) ?? (directReport ? store.leads[directReport.leadId] : undefined);
+
+  if (lead) {
+    lead.purchased = true;
+    lead.purchaseDate = lead.purchaseDate ?? input.paidAt ?? now;
+    lead.purchaseReference = input.reference;
+    lead.purchaseAmountNgn = input.amountNgn;
+    lead.updatedAt = now;
+    if (lead.freeReportToken && store.reports[lead.freeReportToken]) {
+      const rpt = store.reports[lead.freeReportToken];
+      rpt.unlockedReference = input.reference;
+      rpt.unlockedAt = rpt.unlockedAt ?? now;
+      rpt.updatedAt = now;
+    }
+  }
+  if (directReport) {
+    directReport.unlockedReference = input.reference;
+    directReport.unlockedAt = directReport.unlockedAt ?? now;
+    directReport.updatedAt = now;
+  }
+
+  const duplicate = store.verifiedPurchaseRefs.includes(input.reference);
+  if (!duplicate) {
+    store.verifiedPurchaseRefs.push(input.reference);
+    store.events.push({
+      id: newSecureToken("evt"),
+      name: "purchase_verified",
+      leadId: lead?.id,
+      email,
+      country: lead?.interestedCountries?.[0] || lead?.profile.preferredCountry || "",
+      reference: input.reference,
+      amountNgn: input.amountNgn,
+      meta: {
+        productId: input.productId,
+        hadFollowupEmail: !!(lead && (lead.followupsSent.day1 || lead.followupsSent.day3 || lead.followupsSent.day5 || lead.followupsSent.day7)),
+      },
+      createdAt: now,
+    });
+  }
+
+  await writeStore(store);
+  return { duplicate, leadId: lead?.id, reportToken: directReport?.token ?? lead?.freeReportToken ?? undefined };
+}
+
+export async function unsubscribeLead(input: { email?: string; whatsappNumber?: string; channel: "email" | "whatsapp" | "all" }): Promise<boolean> {
+  const store = await readStore();
+  const now = new Date().toISOString();
+  let matched = false;
+
+  const targetEmail = input.email?.trim().toLowerCase();
+  const targetDigits = (input.whatsappNumber ?? "").replace(/\D/g, "");
+
+  for (const lead of Object.values(store.leads)) {
+    const emailHit = !!targetEmail && lead.email === targetEmail;
+    const phoneDigits = lead.whatsappNumber.replace(/\D/g, "");
+    const phoneHit = !!targetDigits && phoneDigits.length >= 7 && (phoneDigits === targetDigits || phoneDigits.endsWith(targetDigits) || targetDigits.endsWith(phoneDigits));
+    if (!emailHit && !phoneHit) continue;
+    matched = true;
+    if (input.channel === "email" || input.channel === "all") {
+      lead.unsubscribedEmailAt = now;
+      lead.emailMarketingConsent = false;
+    }
+    if (input.channel === "whatsapp" || input.channel === "all") {
+      lead.unsubscribedWhatsappAt = now;
+      lead.whatsappConsent = false;
+    }
+    lead.updatedAt = now;
+  }
+
+  if (matched) await writeStore(store);
+  return matched;
+}
+
+export async function markFollowupSent(
+  leadId: string,
+  step: keyof FollowupLog,
+  delivery: Omit<DeliveryRecord, "id" | "createdAt">,
+): Promise<void> {
+  const store = await readStore();
+  const now = new Date().toISOString();
+  const lead = store.leads[leadId];
+  if (lead) {
+    lead.followupsSent[step] = now;
+    lead.updatedAt = now;
+  }
+  store.deliveries.push({
+    ...delivery,
+    id: newSecureToken("dlv"),
+    createdAt: now,
+  });
+  if (delivery.status !== "failed") {
+    store.events.push({
+      id: newSecureToken("evt"),
+      name: delivery.channel === "email" ? "followup_email_sent" : "followup_whatsapp_sent",
+      leadId,
+      email: lead?.email,
+      meta: { step },
+      createdAt: now,
+    });
+  }
+  await writeStore(store);
+}
+
+export async function listLeads(): Promise<LeadRecord[]> {
+  const store = await readStore();
+  return Object.values(store.leads).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function getLeadByEmail(email: string): Promise<LeadRecord | null> {
+  const store = await readStore();
+  const id = store.emailIndex[email.trim().toLowerCase()];
+  return id ? store.leads[id] ?? null : null;
+}
+
+export async function getDeliveries(limit = 50): Promise<DeliveryRecord[]> {
+  const store = await readStore();
+  return store.deliveries.slice(-limit).reverse();
+}
+
+export interface AnalyticsSummary {
+  totalAssessmentsStarted: number;
+  completedAssessments: number;
+  freeReportsGenerated: number;
+  freeReportsViewed: number;
+  totalLeads: number;
+  contactCaptureRate: number;
+  emailOptInCount: number;
+  emailOptInRate: number;
+  whatsappOptInCount: number;
+  whatsappOptInRate: number;
+  checkoutInitiated: number;
+  verifiedPurchases: number;
+  freeToPaidRate: number;
+  emailToPurchaseCount: number;
+  emailToPurchaseRate: number;
+  revenueNgn: number;
+  followupEmailsSent: number;
+  followupWhatsappSent: number;
+  fullReportsAccessed: number;
+}
+
+export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
+  const store = await readStore();
+  const leads = Object.values(store.leads);
+  const countEvent = (name: AnalyticsEventName) => store.events.filter((e) => e.name === name).length;
+
+  const totalAssessmentsStarted = Math.max(countEvent("assessment_started"), leads.length);
+  const completedAssessments = Math.max(
+    countEvent("assessment_completed"),
+    leads.filter((l) => !!l.assessmentCompletedAt).length,
+  );
+  const freeReportsGenerated = Math.max(
+    countEvent("free_report_generated"),
+    leads.filter((l) => !!l.freeReportGeneratedAt).length,
+  );
+  const freeReportsViewed = countEvent("free_report_viewed");
+  const totalLeads = leads.length;
+  const emailOptInCount = leads.filter((l) => l.emailMarketingConsent && !l.unsubscribedEmailAt).length;
+  const whatsappOptInCount = leads.filter((l) => l.whatsappConsent && !l.unsubscribedWhatsappAt && !!l.whatsappNumber).length;
+  const checkoutInitiated = countEvent("checkout_initiated");
+  const purchaseEvents = store.events.filter((e) => e.name === "purchase_verified");
+  const verifiedPurchases = purchaseEvents.length;
+  const revenueNgn = purchaseEvents.reduce((sum, e) => sum + (e.amountNgn ?? 0), 0);
+  const emailToPurchaseCount = purchaseEvents.filter((e) => e.meta?.hadFollowupEmail === true).length;
+  const followupEmailsSent = countEvent("followup_email_sent");
+  const followupWhatsappSent = countEvent("followup_whatsapp_sent");
+  const fullReportsAccessed = countEvent("full_report_accessed");
+
+  const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0);
+
+  return {
+    totalAssessmentsStarted,
+    completedAssessments,
+    freeReportsGenerated,
+    freeReportsViewed,
+    totalLeads,
+    contactCaptureRate: pct(totalLeads, Math.max(completedAssessments, totalLeads)),
+    emailOptInCount,
+    emailOptInRate: pct(emailOptInCount, totalLeads),
+    whatsappOptInCount,
+    whatsappOptInRate: pct(whatsappOptInCount, totalLeads),
+    checkoutInitiated,
+    verifiedPurchases,
+    freeToPaidRate: pct(verifiedPurchases, freeReportsGenerated),
+    emailToPurchaseCount,
+    emailToPurchaseRate: pct(emailToPurchaseCount, Math.max(emailOptInCount, 1)),
+    revenueNgn,
+    followupEmailsSent,
+    followupWhatsappSent,
+    fullReportsAccessed,
+  };
+}

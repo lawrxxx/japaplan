@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ExternalLink, Info, RotateCcw, Save, Trash2 } from "lucide-react";
+import { ExternalLink, Info, RotateCcw, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, NativeSelect } from "@/components/ui/input";
@@ -21,6 +21,7 @@ import type { CalculatorState, CostLine } from "@/lib/types";
 import { cn, formatDate, formatMoney, formatNaira, randomId } from "@/lib/utils";
 
 const KIND_BADGE: Record<CostLine["kind"], "info" | "default" | "warn"> = { official: "info", estimate: "default", variable: "warn" };
+const RATE_KEYS = ["CAD", "GBP", "AUD", "NZD", "EUR"] as const;
 
 function NairaInput({ value, onCommit, id }: { value: number; onCommit: (n: number) => void; id: string }) {
   const [text, setText] = useState(String(value));
@@ -57,12 +58,17 @@ export function Calculator() {
     pathways.find((p) => p.country === profile.preferredCountry)?.slug ||
     pathways[0].slug;
 
-  // Initialise or switch calculator state when pathway changes
   useEffect(() => {
     if (!hydrated) return;
     const p = getPathway(initialSlug) ?? pathways[0];
     if (!stored || stored.pathwaySlug !== p.slug) {
-      update((s) => ({ ...s, calculator: { ...defaultCalculatorState(p, 1 + (s.profile.dependants || 0)), rates: s.calculator?.rates ?? { ...DEFAULT_RATES } } }));
+      update((s) => ({
+        ...s,
+        calculator: {
+          ...defaultCalculatorState(p, 1 + (s.profile.dependants || 0)),
+          rates: { ...DEFAULT_RATES, ...(s.calculator?.rates ?? {}) },
+        },
+      }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, initialSlug]);
@@ -79,16 +85,16 @@ export function Calculator() {
 
   const switchPathway = (slug: string) => {
     const p = getPathway(slug)!;
-    update((s) => ({ ...s, calculator: { ...defaultCalculatorState(p, state.applicants), rates: state.rates } }));
+    update((s) => ({ ...s, calculator: { ...defaultCalculatorState(p, state.applicants), rates: { ...DEFAULT_RATES, ...state.rates } } }));
   };
 
   const hasPerYear = pathway.fees.some((f) => f.perYear);
   const groupTotals = COST_GROUPS.map((g) => ({ ...g, items: lines.filter((l) => g.categories.includes(l.category) && !l.isHeldFunds) }))
     .map((g) => ({ ...g, total: g.items.reduce((s, l) => s + l.amountNgn, 0) }))
     .filter((g) => g.items.length > 0);
-  const ratesAreDefault = (["CAD", "GBP", "AUD"] as const).every((c) => state.rates[c] === DEFAULT_RATES[c]);
+  const ratesAreDefault = RATE_KEYS.every((c) => (state.rates[c] ?? DEFAULT_RATES[c]) === DEFAULT_RATES[c]);
   const budget = profile.budgetNgn;
-  const unverifiedLeft = lines.filter((l) => l.unverified && !l.edited).length;
+  const blankOfficialLeft = lines.filter((l) => l.unverified && !l.edited).length;
 
   const saveCalc = () => {
     update((s) => ({
@@ -108,24 +114,24 @@ export function Calculator() {
         <Alert variant="warn" className="flex gap-3">
           <Info className="mt-0.5 size-4 shrink-0" />
           <div>
-            <p className="font-medium">This is an estimate, not a final bill.</p>
+            <p className="font-medium">This is a planning estimate, not a final bill.</p>
             <p className="mt-0.5">
-              Official fees come from government tables that still need verification and can change. Other costs are rough starting figures — replace them with real quotes. Exchange rates move daily.
+              Government fees and exchange rates change regularly. Replace any rough figure below with real quotes as you get them.
             </p>
           </div>
         </Alert>
         <Card>
           <CardHeader>
-            <CardTitle>Assumptions</CardTitle>
-            <CardDescription>Change any of these and the totals update instantly. Everything is saved on this device.</CardDescription>
+            <CardTitle>Your assumptions</CardTitle>
+            <CardDescription>Change any figure below and the totals update straight away. Everything saves automatically on this device.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="space-y-1.5">
-              <Label htmlFor="pw">Pathway</Label>
+              <Label htmlFor="pw">Country and visa option</Label>
               <NativeSelect id="pw" value={pathway.slug} onChange={(e) => switchPathway(e.target.value)}>
                 {pathways.map((p) => (
                   <option key={p.slug} value={p.slug}>
-                    {countryName(p.country)} — {p.shortName}
+                    {countryName(p.country)}: {p.shortName}
                   </option>
                 ))}
               </NativeSelect>
@@ -156,38 +162,41 @@ export function Calculator() {
             </div>
             <div>
               <p className="text-sm font-medium text-navy-900">Exchange rates (₦ per unit)</p>
-              <div className="mt-2 grid grid-cols-3 gap-3">
-                {(["CAD", "GBP", "AUD"] as const).map((c) => (
-                  <div key={c} className="space-y-1">
-                    <Label htmlFor={`r-${c}`} className="text-xs text-muted">
-                      1 {c}
-                    </Label>
-                    <Input
-                      id={`r-${c}`}
-                      inputMode="decimal"
-                      className="h-10 tabular-nums"
-                      defaultValue={state.rates[c]}
-                      key={`${c}-${state.rates[c]}`}
-                      onBlur={(e) => {
-                        const v = Number(e.target.value);
-                        if (v > 0) patch({ rates: { ...state.rates, [c]: v, updatedAt: new Date().toISOString().slice(0, 10) } });
-                      }}
-                    />
-                  </div>
-                ))}
+              <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                {RATE_KEYS.map((c) => {
+                  const val = state.rates[c] ?? DEFAULT_RATES[c];
+                  return (
+                    <div key={c} className="space-y-1">
+                      <Label htmlFor={`r-${c}`} className="text-xs text-muted">
+                        1 {c}
+                      </Label>
+                      <Input
+                        id={`r-${c}`}
+                        inputMode="decimal"
+                        className="h-10 tabular-nums"
+                        defaultValue={val}
+                        key={`${c}-${val}`}
+                        onBlur={(e) => {
+                          const v = Number(e.target.value);
+                          if (v > 0) patch({ rates: { ...DEFAULT_RATES, ...state.rates, [c]: v, updatedAt: new Date().toISOString().slice(0, 10) } });
+                        }}
+                      />
+                    </div>
+                  );
+                })}
               </div>
               <p className="mt-2 rounded-lg bg-info-50 px-3 py-2 text-xs text-info-700">
                 {ratesAreDefault
-                  ? `Using JapaPlan's assumed rates, set ${formatDate(DEFAULT_RATES.updatedAt)}. These are not live rates: enter today's rate from your bank for accuracy.`
-                  : `Using your own rates (last changed ${formatDate(state.rates.updatedAt)}).`}
+                  ? `Using JapaPlan planning rates (dated ${formatDate(DEFAULT_RATES.updatedAt)}). Enter your bank's rate for today if you want closer naira figures.`
+                  : `Using your custom rates (updated ${formatDate(state.rates.updatedAt)}).`}
               </p>
             </div>
             {pathway.proofOfFunds && (
               <label className="flex items-start gap-3 text-sm">
                 <Checkbox checked={state.includeProofOfFunds} onCheckedChange={(v) => patch({ includeProofOfFunds: v === true })} className="mt-0.5" />
                 <span>
-                  Include proof of funds
-                  <span className="block text-xs text-muted">Money you must show in your account. It isn&apos;t spent on fees, but you need to have it.</span>
+                  Include money you need to show when you arrive
+                  <span className="block text-xs text-muted">This is money kept in your bank account to support yourself, not a fee you lose.</span>
                 </span>
               </label>
             )}
@@ -214,18 +223,11 @@ export function Calculator() {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-navy-900">{l.label}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                      <Badge variant={KIND_BADGE[l.kind]}>{l.edited ? (l.unverified ? "Official fee (entered by you)" : "Official fee (edited by you)") : KIND_LABEL[l.kind]}</Badge>
+                      <Badge variant={KIND_BADGE[l.kind]}>{l.edited ? "Updated by you" : KIND_LABEL[l.kind]}</Badge>
                       {l.unverified && !l.edited && (
-                        <span className="inline-flex items-center gap-1 font-medium text-warn-700">
-                          <AlertTriangle className="size-3" /> Amount not verified — enter it from the official page
-                        </span>
+                        <span className="font-medium text-muted">Enter the current fee from the official page</span>
                       )}
                       {l.original && !l.edited && <span className="text-navy-700">{formatMoney(l.original.amount, l.original.currency)}</span>}
-                      {l.status === "needs-verification" && !l.unverified && (
-                        <span className="inline-flex items-center gap-1 text-warn-700">
-                          <AlertTriangle className="size-3" /> Requires verification
-                        </span>
-                      )}
                       {l.sourceUrl && (
                         <a href={l.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-700 hover:underline">
                           <ExternalLink className="size-3" /> Official source
@@ -249,7 +251,7 @@ export function Calculator() {
                           patch({ overrides: next });
                         }}
                       >
-                        {l.unverified ? "Clear my figure" : "Use the official figure"}
+                        {l.unverified ? "Clear my figure" : "Use default figure"}
                       </button>
                     )}
                   </div>
@@ -263,19 +265,17 @@ export function Calculator() {
           <Card key={l.id}>
             <CardHeader>
               <div className="flex items-center gap-2">
-                <CardTitle>Proof of funds</CardTitle>
-                <Badge variant="info">Money you hold, not spend</Badge>
+                <CardTitle>Money you need to show</CardTitle>
+                <Badge variant="info">Kept in your account</Badge>
               </div>
               <CardDescription>
-                {l.note}. You show this in your bank account as <Term id="proof-of-funds">proof of funds</Term>; it usually stays yours.
+                {l.note}. You show this in your bank account as <Term id="proof-of-funds">proof of funds</Term>, and it stays yours to live on after arrival.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="space-y-1 text-xs text-muted">
                 {l.unverified && !l.edited && (
-                  <p className="inline-flex items-center gap-1 font-medium text-warn-700">
-                    <AlertTriangle className="size-3" /> Amount not verified — enter the figure for your family size from the official page
-                  </p>
+                  <p className="font-medium text-muted">Enter the figure for your family size from the official page.</p>
                 )}
                 <p>
                   {l.original && !l.edited && <span className="mr-2 text-navy-700">{formatMoney(l.original.amount, l.original.currency)}</span>}
@@ -302,7 +302,7 @@ export function Calculator() {
                       patch({ overrides: next });
                     }}
                   >
-                    {l.unverified ? "Clear my figure" : "Use the official figure"}
+                    {l.unverified ? "Clear my figure" : "Use default figure"}
                   </button>
                 )}
               </div>
@@ -325,20 +325,20 @@ export function Calculator() {
               </div>
             ))}
             <p className="text-xs text-muted">
-              Of this, official fees are {formatNaira(t.official)}; the rest are estimates.
+              Official government fees make up {formatNaira(t.official)} of this. The rest are personal planning estimates.
             </p>
-            {unverifiedLeft > 0 && (
-              <p className="rounded-lg bg-warn-50 px-3 py-2 text-xs text-warn-700">
-                {unverifiedLeft} official amount{unverifiedLeft > 1 ? "s are" : " is"} not verified and counted as ₦0 until you enter {unverifiedLeft > 1 ? "them" : "it"}. Your real total will be higher.
+            {blankOfficialLeft > 0 && (
+              <p className="rounded-lg bg-info-50 px-3 py-2 text-xs text-info-700">
+                {blankOfficialLeft} official figure{blankOfficialLeft > 1 ? "s are" : " is"} set to ₦0 until you enter {blankOfficialLeft > 1 ? "them" : "it"} from the official link.
               </p>
             )}
             <div className="flex justify-between border-t pt-3 font-medium">
-              <span>Money you&apos;ll spend</span>
+              <span>Money you spend</span>
               <span className="tabular-nums">{formatNaira(t.spend)}</span>
             </div>
             {t.held > 0 && (
               <div className="flex justify-between text-sm">
-                <span className="text-muted">+ Proof of funds to hold</span>
+                <span className="text-muted">+ Living funds to hold</span>
                 <span className="tabular-nums">{formatNaira(t.held)}</span>
               </div>
             )}
@@ -346,7 +346,7 @@ export function Calculator() {
               <p className="text-xs text-white/70">Total you need access to</p>
               <p className="mt-1 text-2xl font-semibold tabular-nums">{formatNaira(t.grand)}</p>
               <p className="mt-1 text-xs text-white/70">
-                Estimate only. Rates: CAD ₦{state.rates.CAD.toLocaleString()} · GBP ₦{state.rates.GBP.toLocaleString()} · AUD ₦{state.rates.AUD.toLocaleString()} ({formatDate(state.rates.updatedAt)})
+                Estimate only (rates updated {formatDate(state.rates.updatedAt)})
               </p>
             </div>
             {budget != null && budget > 0 && (
@@ -363,7 +363,7 @@ export function Calculator() {
               </Button>
               {savedMsg && <p className="text-center text-xs text-brand-700" role="status">{savedMsg}</p>}
               <Button asChild variant="outline">
-                <Link href="/plan">Get a detailed budget report</Link>
+                <Link href="/checkout?product=bundle">Get my full report for ₦3,000</Link>
               </Button>
             </div>
           </CardContent>

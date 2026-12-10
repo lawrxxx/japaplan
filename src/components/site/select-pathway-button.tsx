@@ -24,7 +24,7 @@ export function SelectPathwayButton({ slug, country, className }: { slug: string
   if (hydrated && selected) {
     return (
       <Button variant="outline" className={className} onClick={() => router.push("/plan")}>
-        <Check className="text-brand-600" /> Selected — view my plan
+        <Check className="text-brand-600" /> Selected (view my plan)
       </Button>
     );
   }
