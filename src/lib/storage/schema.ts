@@ -34,6 +34,8 @@ export interface LocalState {
   /** Cached receipts. NOT proof of payment — the server re-verifies each reference with Paystack. */
   receipts: PurchaseReceipt[];
   pending: PendingPayment[];
+  /** Last onboarding step the user was on, so they can pick up where they left off. */
+  onboardingStep?: number;
   preferences: {
     email: string;
     storageNoticeDismissed: boolean;

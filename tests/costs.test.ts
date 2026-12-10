@@ -22,11 +22,16 @@ describe("cost calculator", () => {
     expect(t.grand).toBe(t.spend + t.held);
     expect(lines.every((l) => ["official", "estimate", "variable"].includes(l.kind))).toBe(true);
   });
-  it("applies user overrides to estimates only", () => {
+  it("applies user edits and flags edited official fees", () => {
     const p = getPathway("canada-express-entry-fsw")!;
     const state = { ...defaultCalculatorState(p), overrides: { "est-language-test": 123, "ca-ee-processing": 1 } };
     const lines = buildCostLines(p, state);
     expect(lines.find((l) => l.id === "est-language-test")!.amountNgn).toBe(123);
-    expect(lines.find((l) => l.id === "ca-ee-processing")!.amountNgn).not.toBe(1);
+    const fee = lines.find((l) => l.id === "ca-ee-processing")!;
+    expect(fee.amountNgn).toBe(1);
+    expect(fee.edited).toBe(true);
+    expect(fee.kind).toBe("official");
+    const untouched = buildCostLines(p, defaultCalculatorState(p)).find((l) => l.id === "ca-ee-processing")!;
+    expect(untouched.edited).toBeUndefined();
   });
 });

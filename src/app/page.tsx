@@ -32,6 +32,10 @@ const faqs = [
     a: "No. JapaPlan is a planning tool. It helps you understand official requirements and organise your preparation. It does not submit applications, issue visas, guarantee approval or provide regulated immigration advice.",
   },
   {
+    q: "Can JapaPlan guarantee I'll get a visa?",
+    a: "No. Only the immigration authority decides. Our eligibility results are a preliminary check based on what you tell us and simplified rules from official guidance — use them to plan, then confirm on the official website.",
+  },
+  {
     q: "Where does the immigration information come from?",
     a: "From the official government websites for each country: IRCC (Canada), UK Visas and Immigration (UK) and the Department of Home Affairs (Australia). Each requirement links to its source and shows whether it has been verified. Always confirm on the official site before paying any fee.",
   },
@@ -67,7 +71,7 @@ export default function HomePage() {
               Your japa journey deserves a proper plan.
             </h1>
             <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-muted">
-              Explore countries, understand your options, estimate your costs and build a relocation roadmap that makes sense for your situation.
+              JapaPlan helps people in Nigeria understand the main ways to move to Canada, the UK or Australia, see roughly what it costs in naira, and know what to do next — step by step, in plain English.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Button asChild size="lg">
@@ -125,6 +129,32 @@ export default function HomePage() {
               </div>
             </CardContent>
           </Card>
+        </div>
+      </section>
+
+      {/* Quick answers */}
+      <section aria-labelledby="quick" className="mx-auto max-w-6xl px-4 pt-14 sm:px-6">
+        <h2 id="quick" className="text-2xl font-semibold tracking-tight sm:text-3xl">JapaPlan in 30 seconds</h2>
+        <dl className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            ["What is it?", "A free planning tool that explains visa routes, estimates costs and gives you a step-by-step roadmap. It is not a visa agent and can't guarantee a visa."],
+            ["Who is it for?", "Nigerians thinking about studying, working or settling in Canada, the UK or Australia — especially if you don't know where to start."],
+            ["What's free?", "The eligibility check, pathway guides, cost calculator, roadmap, document checklist and comparisons. No account needed."],
+            ["What's paid?", `Optional one-time reports from ${formatNaira(500)} to ${formatNaira(3000)}, paid in naira through Paystack. No subscriptions.`],
+            ["How do I start?", "Answer 4 short sets of questions (about 3 minutes). You'll see which routes may fit you and what to do next."],
+          ].map(([q, a]) => (
+            <div key={q} className="rounded-2xl border bg-white p-4">
+              <dt className="font-medium text-navy-950">{q}</dt>
+              <dd className="mt-1 text-sm leading-relaxed text-muted">{a}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-5">
+          <Button asChild>
+            <Link href="/eligibility">
+              Check my options (free) <ArrowRight />
+            </Link>
+          </Button>
         </div>
       </section>
 

@@ -192,6 +192,8 @@ export interface CostLine {
     | "funds";
   kind: "official" | "estimate" | "variable";
   amountNgn: number;
+  /** true when the user replaced the default amount */
+  edited?: boolean;
   original?: { amount: number; currency: ForeignCurrency };
   note?: string;
   status?: InfoStatus;

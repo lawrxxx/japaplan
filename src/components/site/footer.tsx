@@ -10,6 +10,7 @@ const groups = [
       { href: "/eligibility", label: "Eligibility checker" },
       { href: "/calculator", label: "Cost calculator" },
       { href: "/roadmap", label: "Roadmap" },
+      { href: "/glossary", label: "Terms explained" },
     ],
   },
   {

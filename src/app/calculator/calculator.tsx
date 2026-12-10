@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ExternalLink, RotateCcw, Save, Trash2 } from "lucide-react";
+import { AlertTriangle, ExternalLink, Info, RotateCcw, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, NativeSelect } from "@/components/ui/input";
@@ -14,7 +14,8 @@ import { Alert } from "@/components/ui/alert";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
 import { pathways, getPathway } from "@/data/pathways";
 import { countryName } from "@/data/countries";
-import { buildCostLines, defaultCalculatorState, KIND_LABEL, totals } from "@/lib/costs";
+import { buildCostLines, COST_GROUPS, defaultCalculatorState, KIND_LABEL, totals } from "@/lib/costs";
+import { Term } from "@/components/site/term";
 import { DEFAULT_RATES } from "@/lib/rates";
 import type { CalculatorState, CostLine } from "@/lib/types";
 import { cn, formatDate, formatMoney, formatNaira, randomId } from "@/lib/utils";
@@ -82,11 +83,10 @@ export function Calculator() {
   };
 
   const hasPerYear = pathway.fees.some((f) => f.perYear);
-  const groups: { kind: CostLine["kind"]; title: string; desc: string }[] = [
-    { kind: "official", title: "Official government fees", desc: "From the government fee tables, converted at your exchange rates." },
-    { kind: "estimate", title: "Your estimates", desc: "Tests, assessments, medicals and documents — replace the starting figures with real quotes." },
-    { kind: "variable", title: "Variable expenses", desc: "Costs that depend on your choices and timing." },
-  ];
+  const groupTotals = COST_GROUPS.map((g) => ({ ...g, items: lines.filter((l) => g.categories.includes(l.category) && !l.isHeldFunds) }))
+    .map((g) => ({ ...g, total: g.items.reduce((s, l) => s + l.amountNgn, 0) }))
+    .filter((g) => g.items.length > 0);
+  const ratesAreDefault = (["CAD", "GBP", "AUD"] as const).every((c) => state.rates[c] === DEFAULT_RATES[c]);
   const budget = profile.budgetNgn;
 
   const saveCalc = () => {
@@ -104,6 +104,15 @@ export function Calculator() {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="space-y-6">
+        <Alert variant="warn" className="flex gap-3">
+          <Info className="mt-0.5 size-4 shrink-0" />
+          <div>
+            <p className="font-medium">This is an estimate, not a final bill.</p>
+            <p className="mt-0.5">
+              Official fees come from government tables that still need verification and can change. Other costs are rough starting figures — replace them with real quotes. Exchange rates move daily.
+            </p>
+          </div>
+        </Alert>
         <Card>
           <CardHeader>
             <CardTitle>Assumptions</CardTitle>
@@ -166,8 +175,10 @@ export function Calculator() {
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-muted">
-                Default assumptions, not live rates (set {formatDate(DEFAULT_RATES.updatedAt)}). Use today&apos;s rate from your bank for accuracy.
+              <p className="mt-2 rounded-lg bg-info-50 px-3 py-2 text-xs text-info-700">
+                {ratesAreDefault
+                  ? `Using JapaPlan's assumed rates, set ${formatDate(DEFAULT_RATES.updatedAt)}. These are not live rates: enter today's rate from your bank for accuracy.`
+                  : `Using your own rates (last changed ${formatDate(state.rates.updatedAt)}).`}
               </p>
             </div>
             {pathway.proofOfFunds && (
@@ -187,67 +198,71 @@ export function Calculator() {
           </CardContent>
         </Card>
 
-        {groups.map((g) => {
-          const items = lines.filter((l) => l.kind === g.kind && !l.isHeldFunds);
-          if (!items.length) return null;
-          return (
-            <Card key={g.kind}>
-              <CardHeader>
-                <div className="flex items-center gap-2">
-                  <CardTitle>{g.title}</CardTitle>
-                  <Badge variant={KIND_BADGE[g.kind]}>{KIND_LABEL[g.kind]}</Badge>
-                </div>
-                <CardDescription>{g.desc}</CardDescription>
-              </CardHeader>
-              <CardContent className="divide-y p-0 sm:p-0">
-                {items.map((l) => (
-                  <div key={l.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-navy-900">{l.label}</p>
-                      {l.note && <p className="mt-0.5 text-xs leading-relaxed text-muted">{l.note}</p>}
-                      {l.kind === "official" && (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-                          {l.original && <span className="text-navy-700">{formatMoney(l.original.amount, l.original.currency)}</span>}
-                          {l.status === "needs-verification" && (
-                            <span className="inline-flex items-center gap-1 text-warn-700">
-                              <AlertTriangle className="size-3" /> Requires verification
-                            </span>
-                          )}
-                          {l.sourceUrl && (
-                            <a href={l.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-700 hover:underline">
-                              <ExternalLink className="size-3" /> Source
-                            </a>
-                          )}
-                        </div>
+        {groupTotals.map((g) => (
+          <Card key={g.id}>
+            <CardHeader>
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle>{g.title}</CardTitle>
+                <span className="text-sm font-semibold tabular-nums">{formatNaira(g.total)}</span>
+              </div>
+              <CardDescription>{g.desc}</CardDescription>
+            </CardHeader>
+            <CardContent className="divide-y p-0 sm:p-0">
+              {g.items.map((l) => (
+                <div key={l.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-navy-900">{l.label}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                      <Badge variant={KIND_BADGE[l.kind]}>{l.edited ? "Official fee (edited by you)" : KIND_LABEL[l.kind]}</Badge>
+                      {l.original && !l.edited && <span className="text-navy-700">{formatMoney(l.original.amount, l.original.currency)}</span>}
+                      {l.status === "needs-verification" && (
+                        <span className="inline-flex items-center gap-1 text-warn-700">
+                          <AlertTriangle className="size-3" /> Requires verification
+                        </span>
+                      )}
+                      {l.sourceUrl && (
+                        <a href={l.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-700 hover:underline">
+                          <ExternalLink className="size-3" /> Official source
+                        </a>
                       )}
                     </div>
-                    <div className="sm:w-40">
-                      {l.kind === "official" ? (
-                        <p className="text-right text-sm font-semibold tabular-nums">{formatNaira(l.amountNgn)}</p>
-                      ) : (
-                        <>
-                          <Label htmlFor={`o-${l.id}`} className="sr-only">
-                            {l.label} amount in naira
-                          </Label>
-                          <NairaInput id={`o-${l.id}`} value={l.amountNgn} onCommit={(n) => patch({ overrides: { ...state.overrides, [l.id]: n } })} />
-                        </>
-                      )}
-                    </div>
+                    {l.note && <p className="mt-1 text-xs leading-relaxed text-muted">{l.note}</p>}
                   </div>
-                ))}
-              </CardContent>
-            </Card>
-          );
-        })}
+                  <div className="sm:w-40">
+                    <Label htmlFor={`o-${l.id}`} className="sr-only">
+                      {l.label} amount in naira
+                    </Label>
+                    <NairaInput id={`o-${l.id}`} value={l.amountNgn} onCommit={(n) => patch({ overrides: { ...state.overrides, [l.id]: n } })} />
+                    {l.edited && (
+                      <button
+                        type="button"
+                        className="mt-1 w-full text-right text-xs text-brand-700 hover:underline"
+                        onClick={() => {
+                          const next = { ...state.overrides };
+                          delete next[l.id];
+                          patch({ overrides: next });
+                        }}
+                      >
+                        Use the official figure
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        ))}
 
         {lines.filter((l) => l.isHeldFunds).map((l) => (
           <Card key={l.id}>
             <CardHeader>
               <div className="flex items-center gap-2">
                 <CardTitle>Proof of funds</CardTitle>
-                <Badge variant="info">Official requirement</Badge>
+                <Badge variant="info">Money you hold, not spend</Badge>
               </div>
-              <CardDescription>{l.note}</CardDescription>
+              <CardDescription>
+                {l.note}. You show this in your bank account as <Term id="proof-of-funds">proof of funds</Term>; it usually stays yours.
+              </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs text-muted">
@@ -271,16 +286,15 @@ export function Calculator() {
             <CardDescription>{pathway.name}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {[
-              ["Official fees", t.official],
-              ["Your estimates", t.estimates],
-              ["Variable expenses", t.variable],
-            ].map(([k, v]) => (
-              <div key={k as string} className="flex justify-between text-sm">
-                <span className="text-muted">{k}</span>
-                <span className="tabular-nums">{formatNaira(v as number)}</span>
+            {groupTotals.map((g) => (
+              <div key={g.id} className="flex justify-between gap-3 text-sm">
+                <span className="text-muted">{g.title}</span>
+                <span className="tabular-nums">{formatNaira(g.total)}</span>
               </div>
             ))}
+            <p className="text-xs text-muted">
+              Of this, official fees are {formatNaira(t.official)}; the rest are estimates.
+            </p>
             <div className="flex justify-between border-t pt-3 font-medium">
               <span>Money you&apos;ll spend</span>
               <span className="tabular-nums">{formatNaira(t.spend)}</span>
@@ -294,6 +308,9 @@ export function Calculator() {
             <div className="rounded-xl bg-navy-950 p-4 text-white">
               <p className="text-xs text-white/70">Total you need access to</p>
               <p className="mt-1 text-2xl font-semibold tabular-nums">{formatNaira(t.grand)}</p>
+              <p className="mt-1 text-xs text-white/70">
+                Estimate only. Rates: CAD ₦{state.rates.CAD.toLocaleString()} · GBP ₦{state.rates.GBP.toLocaleString()} · AUD ₦{state.rates.AUD.toLocaleString()} ({formatDate(state.rates.updatedAt)})
+              </p>
             </div>
             {budget != null && budget > 0 && (
               <Alert variant={budget >= t.grand ? "success" : "warn"}>

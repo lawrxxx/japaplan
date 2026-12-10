@@ -53,7 +53,7 @@ export function SiteHeader() {
       </div>
       {open && (
         <nav className="border-t bg-white px-4 pb-4 pt-2 md:hidden" aria-label="Mobile">
-          {[...NAV, { href: "/dashboard", label: "Dashboard" }, { href: "/documents", label: "Documents" }, { href: "/reports", label: "Reports" }].map((n) => (
+          {[...NAV, { href: "/dashboard", label: "Dashboard" }, { href: "/documents", label: "Documents" }, { href: "/reports", label: "Reports" }, { href: "/glossary", label: "Terms explained" }].map((n) => (
             <Link key={n.href} href={n.href} className="block rounded-lg px-3 py-3 text-[15px] text-navy-800 hover:bg-surface">
               {n.label}
             </Link>

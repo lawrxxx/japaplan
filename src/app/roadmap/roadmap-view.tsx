@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { CalendarDays, Lock } from "lucide-react";
+import { ArrowRight, CalendarDays, ExternalLink, Lock } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
@@ -16,7 +16,55 @@ import { STAGES, standardTasks } from "@/lib/roadmap";
 import { useEntitlements } from "@/lib/payments-client";
 import { useLatestRoadmapReport } from "@/lib/hooks";
 import { cn, formatDate } from "@/lib/utils";
-import type { RoadmapStageId } from "@/lib/types";
+import type { Pathway, RoadmapStageId } from "@/lib/types";
+import { guideFor } from "@/lib/task-guide";
+import { Term } from "@/components/site/term";
+
+function TaskDetails({ task, pathway, open }: { task: { stage: RoadmapStageId; title: string; personal?: boolean }; pathway: Pathway; open?: boolean }) {
+  const g = guideFor(task, pathway);
+  return (
+    <details open={open} className="mt-1.5 text-sm">
+      <summary className="cursor-pointer text-xs font-medium text-brand-700">What, why and how</summary>
+      <div className="mt-2 space-y-2.5 rounded-lg bg-surface p-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-navy-700">What</p>
+          <p className="text-navy-800">{task.title}.</p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-navy-700">Why it matters</p>
+          <p className="text-navy-800">{g.why}</p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-navy-700">How to do it</p>
+          <ul className="mt-0.5 list-inside list-disc space-y-0.5 text-navy-800">
+            {g.how.map((h) => <li key={h}>{h}</li>)}
+          </ul>
+        </div>
+        {g.terms.length > 0 && (
+          <p className="text-xs text-muted">
+            Terms:{" "}
+            {g.terms.map((id, i) => (
+              <span key={id}>
+                {i > 0 && ", "}
+                <Term id={id} />
+              </span>
+            ))}
+          </p>
+        )}
+        {g.links.length > 0 && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {g.links.map((l) => (
+              <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline">
+                Official: {l.label} <ExternalLink className="size-3" />
+              </a>
+            ))}
+          </div>
+        )}
+        <p className="text-[11px] text-muted">General guidance. Check the official page for the current rules, fees and timings.</p>
+      </div>
+    </details>
+  );
+}
 
 interface Task {
   id: string;
@@ -54,6 +102,8 @@ export function RoadmapView() {
 
   const doneCount = tasks.filter((t) => completed[t.id]).length;
   const pct = tasks.length ? Math.round((doneCount / tasks.length) * 100) : 0;
+  const stageOrder = new Map(STAGES.map((s) => [s.id, s.index]));
+  const nextTask = [...tasks].sort((a, b) => (stageOrder.get(a.stage) ?? 0) - (stageOrder.get(b.stage) ?? 0)).find((t) => !completed[t.id]);
 
   return (
     <div className="space-y-6">
@@ -109,6 +159,29 @@ export function RoadmapView() {
               </CardContent>
             </Card>
           )}
+          {nextTask ? (
+            <Card className="border-brand-600">
+              <CardHeader>
+                <Badge variant="brand" className="w-fit">Your next step</Badge>
+                <CardTitle className="mt-1 text-lg">{nextTask.title}</CardTitle>
+                <CardDescription>
+                  Stage {stageOrder.get(nextTask.stage)} of 7: {STAGES.find((s) => s.id === nextTask.stage)?.title}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <TaskDetails task={nextTask} pathway={pathway} open />
+                <Button size="sm" onClick={() => toggle(nextTask.id, true)}>
+                  Mark as done <ArrowRight />
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            tasks.length > 0 && (
+              <Card className="border-brand-200 bg-brand-50">
+                <CardContent className="pt-5 text-sm text-brand-800 sm:pt-6">All tasks are marked done. Keep checking the official pages for updates before you travel.</CardContent>
+              </Card>
+            )
+          )}
           <ol className="space-y-4">
             {STAGES.map((stage) => {
               const items = tasks.filter((t) => t.stage === stage.id);
@@ -141,14 +214,24 @@ export function RoadmapView() {
                       ) : (
                         <ul className="space-y-1">
                           {items.map((t) => (
-                            <li key={t.id}>
-                              <label className="flex cursor-pointer items-start gap-3 rounded-lg px-2 py-2 hover:bg-surface">
-                                <Checkbox checked={!!completed[t.id]} onCheckedChange={(v) => toggle(t.id, v === true)} className="mt-0.5" />
-                                <span className={cn("text-[15px] leading-snug", completed[t.id] && "text-muted line-through")}>
+                            <li key={t.id} className="flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-surface/60">
+                              <Checkbox
+                                id={`task-${t.id}`}
+                                checked={!!completed[t.id]}
+                                onCheckedChange={(v) => toggle(t.id, v === true)}
+                                className="mt-0.5"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <label htmlFor={`task-${t.id}`} className={cn("cursor-pointer text-[15px] leading-snug", completed[t.id] && "text-muted line-through")}>
                                   {t.title}
-                                  {t.personal && <Badge variant="brand" className="ml-2 align-middle">For you</Badge>}
+                                </label>
+                                <span className="ml-2 inline-flex gap-1 align-middle">
+                                  {t.personal && <Badge variant="brand">For you</Badge>}
+                                  {nextTask?.id === t.id && <Badge variant="outline">Next</Badge>}
+                                  {completed[t.id] && <span className="text-xs text-brand-700">Done {formatDate(completed[t.id])}</span>}
                                 </span>
-                              </label>
+                                <TaskDetails task={t} pathway={pathway} />
+                              </div>
                             </li>
                           ))}
                         </ul>

@@ -36,12 +36,15 @@ export function buildCostLines(pathway: Pathway, state: CalculatorState): CostLi
     const multipliers: string[] = [];
     if (fee.perPerson && applicants > 1) multipliers.push(`× ${applicants} people`);
     if (fee.perYear) multipliers.push(`× ${visaYears} year(s)`);
+    const edited = overrides[fee.id];
+    const isEdited = typeof edited === "number" && Number.isFinite(edited);
     lines.push({
       id: fee.id,
       label: fee.label,
       category: fee.kind === "official" ? "application" : "assessment",
       kind: "official",
-      amountNgn: toNaira(amt, fee.currency, rates),
+      amountNgn: isEdited ? edited : toNaira(amt, fee.currency, rates),
+      edited: isEdited || undefined,
       original: { amount: amt, currency: fee.currency },
       note: [multipliers.join(" "), fee.note].filter(Boolean).join(" · ") || undefined,
       status: fee.status,
@@ -113,6 +116,18 @@ export function minimumOfficialNgn(pathway: Pathway, rates: ExchangeRates = DEFA
   if (pathway.proofOfFunds) total += toNaira(pathway.proofOfFunds.amount, pathway.proofOfFunds.currency, rates);
   return total;
 }
+
+/** Display groups for the calculator and budget report, in the order a person pays them. */
+export const COST_GROUPS: { id: string; title: string; desc: string; categories: CostLine["category"][] }[] = [
+  { id: "official", title: "Official visa fees", desc: "Charged by the government, from the official fee tables.", categories: ["application"] },
+  { id: "exams", title: "Exams", desc: "Language tests and similar exams, paid to the test provider.", categories: ["exams"] },
+  { id: "assessment", title: "Credential and skills assessments", desc: "Paid to assessment bodies or professional regulators.", categories: ["assessment"] },
+  { id: "documents", title: "Document processing", desc: "Transcripts, certification, courier, translations, photos.", categories: ["documents"] },
+  { id: "checks", title: "Medical and police checks", desc: "Paid to approved clinics and the police.", categories: ["medical", "police"] },
+  { id: "flights", title: "Flights", desc: "Depends on season, airline and how early you book.", categories: ["flights"] },
+  { id: "accommodation", title: "Accommodation", desc: "Your first weeks or months of housing.", categories: ["accommodation"] },
+  { id: "settlement", title: "Settlement", desc: "Living costs while you settle in.", categories: ["settlement"] },
+];
 
 export const KIND_LABEL: Record<CostLine["kind"], string> = {
   official: "Official fee",

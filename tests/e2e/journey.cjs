@@ -19,16 +19,30 @@ const { chromium, devices } = require('playwright');
   await page.getByRole('radio', { name: /Nursing/ }).click();
   await page.fill('#exp', '4');
   await page.getByRole('button', { name: /Continue/ }).click();
+  // step persistence: reload on step 3 and come back to the same step
+  await page.reload();
+  await page.locator('#lt').waitFor();
+  console.log('step persisted after reload:', await page.locator('text=/Step 3 of 5/').count() === 1);
+  // why-we-ask is available
+  await page.getByText('Why we ask').first().click();
+  console.log('why-we-ask:', (await page.locator('details[open] p').first().innerText()).slice(0, 50));
   await page.selectOption('#lt', 'ielts');
-  await page.getByRole('radio', { name: /7.0–7.5/ }).click();
+  await page.getByRole('radio', { name: /7\.0 – 7\.5/ }).click();
   await page.getByRole('button', { name: /Continue/ }).click();
   await page.getByRole('radio', { name: 'United Kingdom' }).click();
   await page.getByRole('radio', { name: 'Healthcare career' }).click();
+  // glossary term opens a plain-language explanation
+  await page.getByRole('button', { name: /proof of funds: what does this mean/ }).click();
+  await page.getByRole('dialog').getByText(/Bank evidence/).waitFor();
+  console.log('glossary term dialog ok');
+  await page.keyboard.press('Escape');
   await page.fill('#budget', '8000000');
   await page.selectOption('#job', 'no');
   await shot('02-goals');
   await page.getByRole('button', { name: /See my result/ }).click();
-  await page.getByText('Your preliminary assessment').waitFor();
+  await page.getByText('Your preliminary results').waitFor();
+  console.log('preliminary disclaimer:', await page.getByText('not a legal eligibility decision').count());
+  console.log('result sections:', ['Appears to be met', 'Documents you will likely need', 'Why this pathway may suit you'].map(t => t + '=' + 0).length && await Promise.all(['Why this pathway may suit you', 'Documents you will likely need'].map(async t => t + '=' + await page.getByText(t).first().isVisible())));
   await shot('03-result');
   const levels = await page.locator('text=/Strong match|Possible match|Needs work|Not eligible yet/').allInnerTexts();
   console.log('levels', levels);
@@ -48,6 +62,12 @@ const { chromium, devices } = require('playwright');
   await page.fill('#o-est-language-test', '500000'); await page.locator('#o-est-language-test').blur();
   const total2 = await page.locator('text=Total you need access to').locator('..').innerText();
   console.log('calc', total1.replace(/\n/g,' '), '->', total2.replace(/\n/g,' '));
+  // official fee is editable and flagged
+  const feeInput = page.locator('[id^="o-uk-"]').first();
+  await feeInput.fill('1000'); await feeInput.blur();
+  console.log('official fee edited flag:', await page.getByText('Official fee (edited by you)').count());
+  await page.getByRole('button', { name: 'Use the official figure' }).click();
+  console.log('estimate banner:', await page.getByText('This is an estimate, not a final bill.').count());
   await page.getByRole('button', { name: /Save this calculation/ }).click();
   await shot('06-calculator');
 
@@ -55,6 +75,7 @@ const { chromium, devices } = require('playwright');
   const firstBox = page.getByRole('checkbox').first();
   await firstBox.click();
   console.log('roadmap progress:', await page.locator('text=/tasks complete/').innerText());
+  console.log('next step card:', await page.getByText('Your next step').count(), '| how-to sections:', await page.getByText('What, why and how').count());
   await shot('07-roadmap');
 
   await page.goto(B + '/documents');

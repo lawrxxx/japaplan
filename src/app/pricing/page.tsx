@@ -8,6 +8,78 @@ import { Button } from "@/components/ui/button";
 import { PurchaseButton } from "@/components/premium/purchase-dialog";
 import { products } from "@/data/products";
 import { formatNaira } from "@/lib/utils";
+import { emptyProfile } from "@/lib/storage/schema";
+import { assessPathway, LEVEL_LABEL } from "@/lib/eligibility";
+import { actionsFor } from "@/lib/next-actions";
+import { getPathway } from "@/data/pathways";
+import { buildCostLines, COST_GROUPS, defaultCalculatorState, totals } from "@/lib/costs";
+import { standardTasks } from "@/lib/roadmap";
+import { OutcomeIcon } from "@/components/site/assessment-ui";
+import type { MigrationProfile } from "@/lib/types";
+
+/** A made-up profile, used only to show what a report looks like. */
+const SAMPLE: MigrationProfile = {
+  ...emptyProfile(),
+  age: 29,
+  education: "bachelors",
+  occupation: "nursing-midwifery",
+  experienceYears: 4,
+  maritalStatus: "single",
+  languageTest: "none",
+  languageBand: 0,
+  budgetNgn: 6000000,
+  preferredCountry: "united-kingdom",
+  objective: "healthcare-career",
+  hasJobOffer: "no",
+  updatedAt: "2026-12-10",
+};
+
+function SamplePreview() {
+  const p = getPathway("uk-health-care-worker")!;
+  const a = assessPathway(SAMPLE, p);
+  const actions = actionsFor(a, p, SAMPLE).slice(0, 3);
+  const lines = buildCostLines(p, defaultCalculatorState(p, 1));
+  const t = totals(lines);
+  const groups = COST_GROUPS.map((g) => ({ ...g, total: lines.filter((l) => g.categories.includes(l.category) && !l.isHeldFunds).reduce((s, l) => s + l.amountNgn, 0) })).filter((g) => g.total > 0);
+  const tasks = standardTasks(p).slice(0, 4);
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      <div className="rounded-2xl border bg-white p-5">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">From the eligibility report</p>
+        <p className="mt-2 font-medium">{p.name}</p>
+        <p className="text-xs text-muted">{LEVEL_LABEL[a.level]} · preliminary</p>
+        <ul className="mt-3 space-y-1.5">
+          {a.checks.slice(0, 5).map((c) => (
+            <li key={c.factor} className="flex gap-2 text-sm"><OutcomeIcon outcome={c.outcome} /> <span>{c.factor}</span></li>
+          ))}
+        </ul>
+        <p className="mt-3 text-xs font-medium text-navy-700">What to do next</p>
+        <ol className="mt-1 list-inside list-decimal space-y-0.5 text-xs text-navy-800">
+          {actions.map((x) => <li key={x}>{x}</li>)}
+        </ol>
+      </div>
+      <div className="rounded-2xl border bg-white p-5">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">From the budget report</p>
+        <ul className="mt-2 space-y-1.5 text-sm">
+          {groups.map((g) => (
+            <li key={g.id} className="flex justify-between gap-3"><span className="text-muted">{g.title}</span><span className="tabular-nums">{formatNaira(g.total)}</span></li>
+          ))}
+        </ul>
+        <p className="mt-3 flex justify-between border-t pt-2 text-sm font-medium"><span>Estimated total</span><span className="tabular-nums">{formatNaira(t.grand)}</span></p>
+        <p className="mt-1 text-xs text-muted">Plus a monthly savings target to reach it by your move date.</p>
+      </div>
+      <div className="rounded-2xl border bg-white p-5">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">From the personalised roadmap</p>
+        <ol className="mt-2 space-y-2 text-sm">
+          {tasks.map((x, i) => (
+            <li key={x.id} className="flex gap-2"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-surface-2 text-[11px]">{i + 1}</span> {x.title}</li>
+          ))}
+        </ol>
+        <p className="mt-3 text-xs text-muted">Each stage gets target dates, and extra tasks are added for your gaps.</p>
+      </div>
+    </div>
+  );
+}
 
 export const metadata: Metadata = { title: "Pricing" };
 
@@ -49,10 +121,12 @@ export default function PricingPage() {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle className="text-lg">{products.bundle.name}</CardTitle>
-                <Badge variant="brand">Best value</Badge>
+                <Badge variant="brand">All three in one</Badge>
               </div>
               <p className="text-3xl font-semibold">{formatNaira(products.bundle.priceNgn)}</p>
-              <CardDescription>One payment. No subscriptions.</CardDescription>
+              <CardDescription>
+                The same total as buying the three reports separately ({formatNaira(products.eligibility_report.priceNgn)} + {formatNaira(products.budget_report.priceNgn)} + {formatNaira(products.roadmap.priceNgn)}), in one payment, with everything combined in one PDF.
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
               <ul className="space-y-2.5">
@@ -89,6 +163,20 @@ export default function PricingPage() {
               </Card>
             ))}
           </div>
+        </div>
+
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xl font-semibold tracking-tight">What a report looks like</h2>
+            <Badge variant="warn">Sample — made-up profile</Badge>
+          </div>
+          <p className="mt-1 max-w-2xl text-sm text-muted">
+            Below is real JapaPlan output for an imaginary 29-year-old nurse with 4 years&apos; experience, no English test yet and a ₦6m budget. Your report uses your own answers. Figures are estimates and immigration data still requires verification.
+          </p>
+          <div className="mt-4">
+            <SamplePreview />
+          </div>
+          <p className="mt-3 text-xs text-muted">Reports never guarantee a visa. They help you plan and point you to the official sources.</p>
         </div>
 
         <div className="grid gap-4 rounded-2xl border bg-surface p-6 text-sm text-navy-800 md:grid-cols-3">

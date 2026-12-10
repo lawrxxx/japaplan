@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, CircleDashed } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleDashed, FileText, HelpCircle, ListChecks } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, NativeSelect } from "@/components/ui/input";
@@ -17,8 +17,13 @@ import { SCORE_HINT, SCORE_OPTIONS, TEST_NAME } from "@/lib/language";
 import { countries, countryName } from "@/data/countries";
 import { getPathway } from "@/data/pathways";
 import type { CountrySlug, MigrationProfile } from "@/lib/types";
-import { cn, formatNaira } from "@/lib/utils";
+import { cn, formatDate, formatNaira } from "@/lib/utils";
 import { LEVEL_STYLE, OutcomeIcon } from "@/components/site/assessment-ui";
+import { Alert } from "@/components/ui/alert";
+import { Term } from "@/components/site/term";
+import { actionsFor } from "@/lib/next-actions";
+import { DATASET_COMPILED_ON } from "@/data/meta";
+
 
 const STEPS = ["About you", "Education & work", "Language", "Goals & budget", "Your result"];
 
@@ -43,12 +48,35 @@ const OBJECTIVES: { value: MigrationProfile["objective"]; label: string }[] = [
   { value: "family", label: "Relocate with my family" },
 ];
 
-function Field({ label, hint, children, htmlFor }: { label: string; hint?: string; children: React.ReactNode; htmlFor: string }) {
+function WhyWeAsk({ children }: { children: React.ReactNode }) {
+  return (
+    <details className="group text-xs text-muted">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-info-700 [&::-webkit-details-marker]:hidden">
+        <HelpCircle className="size-3.5" /> Why we ask
+      </summary>
+      <p className="mt-1 rounded-lg bg-info-50 px-3 py-2 text-info-700">{children}</p>
+    </details>
+  );
+}
+
+function Field({ label, hint, why, children, htmlFor }: { label: string; hint?: React.ReactNode; why?: React.ReactNode; children: React.ReactNode; htmlFor: string }) {
   return (
     <div className="space-y-1.5">
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
       {hint && <p className="text-xs text-muted">{hint}</p>}
+      {why && <WhyWeAsk>{why}</WhyWeAsk>}
+    </div>
+  );
+}
+
+function ResultList({ title, tone, items }: { title: string; tone: "met" | "unknown" | "gap"; items: React.ReactNode[] }) {
+  if (!items.length) return null;
+  const color = tone === "met" ? "text-brand-700" : tone === "gap" ? "text-danger-600" : "text-warn-700";
+  return (
+    <div>
+      <p className={cn("text-xs font-semibold uppercase tracking-wide", color)}>{title}</p>
+      <ul className="mt-1.5 space-y-1.5">{items.map((it, i) => <li key={i} className="flex gap-2.5 text-sm">{it}</li>)}</ul>
     </div>
   );
 }
@@ -88,7 +116,15 @@ export function EligibilityForm() {
   const params = useSearchParams();
   const profile = useAppState((s) => s.profile);
   const selectedPathway = useAppState((s) => s.selectedPathway);
-  const [step, setStep] = useState(0);
+  const savedStep = useAppState((s) => s.onboardingStep ?? 0);
+  const [step, setStepState] = useState(0);
+  const setStep = (v: number | ((prev: number) => number)) => {
+    setStepState((prev) => {
+      const n = typeof v === "function" ? v(prev) : v;
+      update((s) => ({ ...s, onboardingStep: n }));
+      return n;
+    });
+  };
   const [errors, setErrors] = useState<string[]>([]);
 
   // Prefill destination from ?country= when the profile doesn't have one yet
@@ -98,6 +134,7 @@ export function EligibilityForm() {
       update((s) => ({ ...s, profile: { ...s.profile, preferredCountry: c as CountrySlug } }));
     }
     if (hydrated && params.get("step") === "result" && profile.updatedAt) setStep(4);
+    else if (hydrated && savedStep > 0) setStepState(Math.min(savedStep, profile.updatedAt ? 4 : 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
@@ -182,7 +219,7 @@ export function EligibilityForm() {
                 [
                   "Basic details that affect age limits and family plans.",
                   "Your qualifications and experience shape which routes are open.",
-                  "Most pathways need an approved English test.",
+                  "Most pathways need an approved English test result.",
                   "Where you want to go, why, and what you can spend.",
                 ][step]
               }
@@ -192,17 +229,17 @@ export function EligibilityForm() {
             {step === 0 && (
               <>
                 <div className="grid gap-5 sm:grid-cols-2">
-                  <Field label="Age" htmlFor="age">
+                  <Field label="Age" htmlFor="age" why="Some routes have age limits, and the Canadian and Australian points systems give different points at different ages.">
                     <Input id="age" inputMode="numeric" value={profile.age ?? ""} onChange={(e) => set("age", numOrNull(e.target.value))} placeholder="e.g. 29" />
                   </Field>
-                  <Field label="Nationality" htmlFor="nat">
+                  <Field label="Nationality" htmlFor="nat" why="Some requirements, such as a TB test for the UK, depend on your nationality and where you live.">
                     <Input id="nat" value={profile.nationality} onChange={(e) => set("nationality", e.target.value)} />
                   </Field>
                 </div>
                 <Field label="Current country of residence" htmlFor="res">
                   <Input id="res" value={profile.residence} onChange={(e) => set("residence", e.target.value)} />
                 </Field>
-                <Field label="Marital status" htmlFor="ms">
+                <Field label="Marital status" htmlFor="ms" why="A spouse or partner can change your fees, the money you need to show and, in points systems, your score.">
                   <NativeSelect id="ms" value={profile.maritalStatus} onChange={(e) => set("maritalStatus", e.target.value as MigrationProfile["maritalStatus"])}>
                     <option value="">Select…</option>
                     <option value="single">Single</option>
@@ -212,7 +249,7 @@ export function EligibilityForm() {
                     <option value="widowed">Widowed</option>
                   </NativeSelect>
                 </Field>
-                <Field label="Family members moving with you" hint="Spouse/partner and children. Used to estimate per-person fees." htmlFor="dep">
+                <Field label="Family members moving with you" hint="Spouse/partner and children." why="Visa fees, health charges and proof of funds are often charged for each person who comes with you." htmlFor="dep">
                   <NativeSelect id="dep" value={profile.dependants} onChange={(e) => set("dependants", Number(e.target.value))}>
                     {[0, 1, 2, 3, 4, 5].map((n) => (
                       <option key={n} value={n}>
@@ -226,7 +263,7 @@ export function EligibilityForm() {
 
             {step === 1 && (
               <>
-                <Field label="Highest education" htmlFor="edu">
+                <Field label="Highest education" htmlFor="edu" why={<>Many routes set a minimum qualification, and points systems give more points for higher ones. You may need a <Term id="credential-assessment">credential assessment</Term> to prove it.</>}>
                   <NativeSelect id="edu" value={profile.education} onChange={(e) => set("education", e.target.value as MigrationProfile["education"])}>
                     <option value="">Select…</option>
                     {Object.entries(EDUCATION_LABEL).map(([v, l]) => (
@@ -239,11 +276,12 @@ export function EligibilityForm() {
                 <div className="space-y-1.5">
                   <Label>Occupation</Label>
                   <Choice name="Occupation" options={OCCUPATIONS as { value: string; label: string }[]} value={profile.occupation} onChange={(v) => set("occupation", v as MigrationProfile["occupation"])} />
+                  <WhyWeAsk>Some routes are only for certain jobs (for example health and care), and skilled routes need your job to be on an eligible list.</WhyWeAsk>
                 </div>
                 <Field label="Job title (optional)" htmlFor="title">
                   <Input id="title" value={profile.occupationTitle ?? ""} onChange={(e) => set("occupationTitle", e.target.value)} placeholder="e.g. Registered nurse" />
                 </Field>
-                <Field label="Years of paid work experience in your field" htmlFor="exp" hint="Enter 0 if you haven't worked yet.">
+                <Field label="Years of paid work experience in your field" htmlFor="exp" hint="Enter 0 if you haven't worked yet." why="Skilled work routes often need a minimum amount of paid work in one occupation, backed by reference letters.">
                   <Input id="exp" inputMode="decimal" value={profile.experienceYears ?? ""} onChange={(e) => set("experienceYears", numOrNull(e.target.value))} placeholder="e.g. 4" />
                 </Field>
               </>
@@ -251,7 +289,7 @@ export function EligibilityForm() {
 
             {step === 2 && (
               <>
-                <Field label="Language test" htmlFor="lt">
+                <Field label="Language test" htmlFor="lt" why="Almost every route needs proof of English from an approved test, and the score you need is different for each pathway.">
                   <NativeSelect
                     id="lt"
                     value={profile.languageTest}
@@ -297,16 +335,18 @@ export function EligibilityForm() {
                     value={profile.preferredCountry}
                     onChange={(v) => set("preferredCountry", v as MigrationProfile["preferredCountry"])}
                   />
+                  <WhyWeAsk>We show that country&apos;s routes. Choose &ldquo;Not sure yet&rdquo; to compare all three countries.</WhyWeAsk>
                 </div>
                 <div className="space-y-1.5">
                   <Label>Main objective</Label>
                   <Choice name="Objective" options={OBJECTIVES as { value: string; label: string }[]} value={profile.objective} onChange={(v) => set("objective", v as MigrationProfile["objective"])} />
+                  <WhyWeAsk>Routes that match what you want to do are shown first.</WhyWeAsk>
                 </div>
                 <div className="grid gap-5 sm:grid-cols-2">
-                  <Field label="Available migration budget (₦)" htmlFor="budget" hint={profile.budgetNgn ? formatNaira(profile.budgetNgn) : "Include savings you could show as proof of funds."}>
+                  <Field label="Available migration budget (₦)" htmlFor="budget" hint={profile.budgetNgn ? formatNaira(profile.budgetNgn) : <>Include savings you could show as <Term id="proof-of-funds">proof of funds</Term>.</>} why="We compare it with official fees and the money you must show, so you can see any gap early. It stays on this device.">
                     <Input id="budget" inputMode="numeric" value={profile.budgetNgn ?? ""} onChange={(e) => set("budgetNgn", numOrNull(e.target.value))} placeholder="e.g. 15000000" />
                   </Field>
-                  <Field label="When do you hope to move?" htmlFor="target">
+                  <Field label="When do you hope to move?" htmlFor="target" why="We use it to work out how much you would need to save each month.">
                     <NativeSelect id="target" value={profile.targetMonths} onChange={(e) => set("targetMonths", Number(e.target.value))}>
                       {[6, 9, 12, 18, 24, 36].map((m) => (
                         <option key={m} value={m}>
@@ -317,14 +357,14 @@ export function EligibilityForm() {
                   </Field>
                 </div>
                 <div className="grid gap-5 sm:grid-cols-2">
-                  <Field label="Do you have a job offer abroad?" htmlFor="job">
+                  <Field label="Do you have a job offer abroad?" htmlFor="job" why={<>Work routes in the UK and Australia need a job offer from a <Term id="sponsoring-employer">sponsoring employer</Term>.</>}>
                     <NativeSelect id="job" value={profile.hasJobOffer} onChange={(e) => set("hasJobOffer", e.target.value as MigrationProfile["hasJobOffer"])}>
                       <option value="">Not sure</option>
                       <option value="yes">Yes</option>
                       <option value="no">No</option>
                     </NativeSelect>
                   </Field>
-                  <Field label="Do you have a school admission offer?" htmlFor="adm">
+                  <Field label="Do you have a school admission offer?" htmlFor="adm" why="Student routes need an offer from an approved school before you can apply for the visa.">
                     <NativeSelect id="adm" value={profile.hasAdmission} onChange={(e) => set("hasAdmission", e.target.value as MigrationProfile["hasAdmission"])}>
                       <option value="">Not sure / not applicable</option>
                       <option value="yes">Yes</option>
@@ -359,52 +399,91 @@ export function EligibilityForm() {
 
       {step === 4 && (
         <div className="space-y-5">
+          <Alert variant="warn">
+            <div>
+            <p className="font-medium">This is a preliminary check, not a legal eligibility decision.</p>
+            <p className="mt-1">
+              Only the immigration authority decides if you qualify. We compare your answers with simplified rules taken from official guidance (compiled {formatDate(DATASET_COMPILED_ON)}), which still need to be checked against the official pages before you act.
+            </p>
+            </div>
+          </Alert>
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Your preliminary assessment</CardTitle>
+              <CardTitle className="text-lg">Your preliminary results</CardTitle>
               <CardDescription>
-                {profile.preferredCountry ? `Pathways in ${countryName(profile.preferredCountry)}` : "Pathways across all destinations"}, based on what you told us.
+                {profile.preferredCountry ? `Pathways in ${countryName(profile.preferredCountry)}` : "Pathways across all destinations"}, best fit first. Tap a pathway to see the details.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {results.map((r) => {
+              {results.map((r, idx) => {
                 const p = getPathway(r.pathwaySlug)!;
                 const isSelected = selectedPathway === p.slug;
+                const met = r.checks.filter((c) => c.outcome === "met");
+                const unconfirmed = r.checks.filter((c) => c.outcome === "unknown" || c.outcome === "partial");
+                const gaps = r.checks.filter((c) => c.outcome === "not-met");
+                const actions = actionsFor(r, p, profile).slice(0, 4);
+                const fitsGoal = !!profile.objective && p.objectives.includes(profile.objective as never);
                 return (
-                  <div key={r.pathwaySlug} className={cn("rounded-xl border p-4", isSelected && "border-brand-600")}>
-                    <div className="flex flex-wrap items-start justify-between gap-2">
+                  <details key={r.pathwaySlug} open={idx === 0} className={cn("group rounded-xl border p-4", isSelected && "border-brand-600")}>
+                    <summary className="flex cursor-pointer list-none flex-wrap items-start justify-between gap-2 [&::-webkit-details-marker]:hidden">
                       <div>
                         <p className="font-medium text-navy-950">{p.name}</p>
-                        <p className="text-xs text-muted">{countryName(p.country)}</p>
+                        <p className="text-xs text-muted">
+                          {countryName(p.country)} · {met.length} of {r.checks.length} checks appear met
+                          {gaps.length ? ` · ${gaps.length} gap${gaps.length > 1 ? "s" : ""}` : ""}
+                        </p>
                       </div>
                       <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", LEVEL_STYLE[r.level])}>{LEVEL_LABEL[r.level]}</span>
+                    </summary>
+
+                    <div className="mt-4 space-y-4">
+                      <div className="rounded-lg bg-surface p-3 text-sm">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-navy-700">Why this pathway may suit you</p>
+                        <p className="mt-1 text-navy-800">
+                          {p.summary}
+                          {fitsGoal ? " It matches the goal you chose." : ""}
+                          {met.length ? ` You appear to meet: ${met.map((c) => c.factor.toLowerCase()).join(", ")}.` : ""}
+                        </p>
+                      </div>
+
+                      <ResultList title="Appears to be met" tone="met" items={met.map((c) => <><OutcomeIcon outcome={c.outcome} /><span><span className="font-medium text-navy-900">{c.factor}:</span> <span className="text-muted">{c.detail}</span></span></>)} />
+                      <ResultList title="Not yet confirmed" tone="unknown" items={unconfirmed.map((c) => <><OutcomeIcon outcome={c.outcome} /><span><span className="font-medium text-navy-900">{c.factor}:</span> <span className="text-muted">{c.detail}</span></span></>)} />
+                      <ResultList title="Gaps to close" tone="gap" items={gaps.map((c) => <><OutcomeIcon outcome={c.outcome} /><span><span className="font-medium text-navy-900">{c.factor}:</span> <span className="text-muted">{c.detail}</span></span></>)} />
+
+                      <div>
+                        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-navy-700"><FileText className="size-3.5" /> Documents you will likely need</p>
+                        <ul className="mt-1.5 list-inside list-disc space-y-0.5 text-sm text-navy-800">
+                          {p.documents.slice(0, 5).map((d) => <li key={d}>{d}</li>)}
+                        </ul>
+                        {p.documents.length > 5 && <p className="mt-1 text-xs text-muted">+ {p.documents.length - 5} more on the requirements page.</p>}
+                      </div>
+
+                      {actions.length > 0 && (
+                        <div>
+                          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-navy-700"><ListChecks className="size-3.5" /> Your next steps</p>
+                          <ol className="mt-1.5 list-inside list-decimal space-y-1 text-sm text-navy-800">
+                            {actions.map((a) => <li key={a}>{a}</li>)}
+                          </ol>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant={isSelected ? "outline" : "default"}
+                          onClick={() => {
+                            update((s) => ({ ...s, selectedPathway: p.slug, profile: { ...s.profile, preferredCountry: p.country } }));
+                            router.push("/plan");
+                          }}
+                        >
+                          {isSelected ? "Selected — view plan" : "Choose this pathway"}
+                        </Button>
+                        <Button asChild size="sm" variant="ghost">
+                          <Link href={`/countries/${p.country}/${p.slug}`}>Full requirements</Link>
+                        </Button>
+                      </div>
                     </div>
-                    <ul className="mt-3 space-y-2">
-                      {r.checks.map((c) => (
-                        <li key={c.factor} className="flex gap-2.5 text-sm">
-                          <OutcomeIcon outcome={c.outcome} />
-                          <span>
-                            <span className="font-medium text-navy-900">{c.factor}:</span> <span className="text-muted">{c.detail}</span>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        variant={isSelected ? "outline" : "default"}
-                        onClick={() => {
-                          update((s) => ({ ...s, selectedPathway: p.slug, profile: { ...s.profile, preferredCountry: p.country } }));
-                          router.push("/plan");
-                        }}
-                      >
-                        {isSelected ? "Selected — view plan" : "Choose this pathway"}
-                      </Button>
-                      <Button asChild size="sm" variant="ghost">
-                        <Link href={`/countries/${p.country}/${p.slug}`}>Requirements</Link>
-                      </Button>
-                    </div>
-                  </div>
+                  </details>
                 );
               })}
             </CardContent>
