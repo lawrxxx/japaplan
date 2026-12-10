@@ -9,8 +9,13 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   let body = "";
   for await (const c of req) body += c;
+  // A key containing "rejected" behaves like a revoked/wrong key, as Paystack does (401).
+  if ((req.headers.authorization || "").includes("rejected")) return send(res, 401, { status: false, message: "Invalid key", type: "validation_error", code: "invalid_Key" });
   if (req.method === "POST" && url.pathname === "/transaction/initialize") {
     const b = JSON.parse(body);
+    const forced = nextOutcome;
+    if (forced === "outage") { nextOutcome = "success"; return send(res, 503, { status: false, message: "Service unavailable" }); }
+    if (forced === "bademail") { nextOutcome = "success"; return send(res, 400, { status: false, message: "Invalid Email Address Passed" }); }
     if (!customers.has(b.email)) customers.set(b.email, nextId++);
     txs.set(b.reference, { id: nextId++, status: "abandoned", reference: b.reference, amount: b.amount, currency: b.currency, paid_at: null, customer: { email: b.email, id: customers.get(b.email) }, metadata: b.metadata, callback: b.callback_url, channels: b.channels });
     return send(res, 200, { status: true, message: "ok", data: { authorization_url: `http://localhost:${process.env.MOCK_PORT}/checkout/${b.reference}`, access_code: "x", reference: b.reference } });

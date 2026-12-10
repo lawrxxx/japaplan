@@ -45,7 +45,7 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
   if (!isProductId(input.productId)) return { ok: false, status: 400, body: { error: "Unknown product." } };
   const productId = input.productId as ProductId;
   const method = enabledMethod(input.method);
-  if (!method) return { ok: false, status: 400, body: { error: "That payment method isn't available right now. Please choose another one." } };
+  if (!method) return { ok: false, status: 400, body: { error: "That payment method isn't available right now. Please choose another one.", code: "unsupported_method", retryable: true } };
   const { email, clientId, ownedReferences, acceptFullPrice, snapshot } = input;
 
   // 1. Purchases this browser can PROVE (it holds the references) — verified with Paystack.

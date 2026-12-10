@@ -189,7 +189,7 @@ MOCK_PORT=4555 npm run e2e:mock
 In a second terminal:
 
 ```bash
-JAPAPLAN_E2E=1 PAYSTACK_API_BASE=http://localhost:4555 PAYSTACK_SECRET_KEY=sk_test_mock PAYSTACK_USSD_BANKS=GTBank:737 npx next start -p 3123
+JAPAPLAN_E2E=1 PAYSTACK_API_BASE=http://localhost:4555 PAYSTACK_SECRET_KEY=sk_test_e2emock000000000000 PAYSTACK_USSD_BANKS=GTBank:737 npx next start -p 3123
 ```
 
 In a third terminal:
@@ -211,6 +211,18 @@ node tests/e2e/rcip.cjs
 ```
 
 `checkout.cjs` runs on mobile and desktop. It checks the method order (Bank Transfer, Card, USSD, Bank) with bank transfer selected by default, and that removed or unconfigured methods aren't listed. It covers an in-app bank transfer (account details shown, not unlocked while pending, unlocks automatically once settled), an expired transfer, resuming an unfinished transfer instead of creating a duplicate, in-app USSD with a failed verification, declined / cancelled / successful card, direct bank, and the owned-product guard. Server checks: disabled or removed methods, unlisted USSD banks and browser-supplied amounts are refused, an unpaid transfer doesn't verify, missing account details fall back to hosted checkout, and the webhook rejects bad signatures and re-verifies idempotently. It waits a minute between runs because checkout starts are rate-limited.
+
+`payment-errors.cjs` checks the failure paths. It needs four more servers alongside the one on 3123, all pointed at the mock with `JAPAPLAN_E2E=1 PAYSTACK_API_BASE=http://localhost:4555`:
+- 3124 with no `PAYSTACK_SECRET_KEY`
+- 3125 with a `pk_test_…` key
+- 3126 with `sk_test_rejected000000000000` (the mock answers 401)
+- 3127 with a valid-looking key but `PAYSTACK_API_BASE=http://localhost:4999`, where nothing is listening
+
+It checks that each problem is reported by reason (missing / public_key / rejected / unreachable) and never echoes the key. It also covers a Paystack outage and a Paystack email rejection returning retryable errors, invalid email and unsupported method being refused, the "Check again" and "Try again" buttons, three rapid clicks starting only one initialization, and a retry after an outage going through to a verified payment.
+
+```bash
+node tests/e2e/payment-errors.cjs
+```
 
 `rcip.cjs` walks the Rural Community Immigration Program on mobile and desktop: discovery from the home and Canada pages, the landing page and community directory filters, the eligibility checker's RCIP questions and result, the 11-stage roadmap, the calculator's unverified amounts and separate settlement funds, the compare row, and (on mobile) a bundle purchase with the RCIP report and PDF.
 

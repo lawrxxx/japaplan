@@ -233,7 +233,16 @@ function PaymentInProgress({ pending, onRestart }: { pending: PendingPayment; on
   );
 }
 
-type Msg = { kind: "danger" | "warn" | "success"; text: string; needsReference?: boolean; creditAvailable?: boolean };
+type Msg = { kind: "danger" | "warn" | "success"; text: string; needsReference?: boolean; creditAvailable?: boolean; retry?: boolean };
+
+/** What the buyer sees when checkout is off. Honest, no jargon, and never a dead end. */
+const UNAVAILABLE_TEXT: Record<string, string> = {
+  missing: "Online payment is switched off because of a setup problem on our side — not anything you did.",
+  public_key: "Online payment is switched off because of a setup problem on our side — not anything you did.",
+  invalid_format: "Online payment is switched off because of a setup problem on our side — not anything you did.",
+  rejected: "Our payment provider didn't accept our account details just now, so online payment is paused. This is on our side, not yours.",
+  no_methods: "No payment methods are switched on for this site right now.",
+};
 
 export function CheckoutView() {
   const hydrated = useHydrated();
@@ -250,6 +259,8 @@ export function CheckoutView() {
   const [ussdType, setUssdType] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const [emailTouched, setEmailTouched] = useState(false);
   const [msg, setMsg] = useState<Msg | null>(null);
   const [active, setActive] = useState<PendingPayment | null>(null);
 
@@ -301,7 +312,8 @@ export function CheckoutView() {
   const chosen = methods?.find((m) => m.id === selected);
   const ussdInApp = selected === "ussd" && (info?.inApp.ussdBanks.length ?? 0) > 0;
   const transferInApp = selected === "bank_transfer" && !!info?.inApp.transfer;
-  const canPay = !!chosen && (!ussdInApp || !!ussdType) && hydrated && !busy;
+  const emailValid = EMAIL_RE.test(email.trim());
+  const canPay = !!chosen && (!ussdInApp || !!ussdType) && emailValid && hydrated && !busy;
 
   const back = () => (window.history.length > 1 ? router.back() : router.push("/pricing"));
 
@@ -312,12 +324,14 @@ export function CheckoutView() {
   };
 
   const pay = async (acceptFullPrice = false) => {
-    if (!chosen) return;
+    if (!chosen || inFlight.current) return; // one initialization at a time, however fast the taps
     const e = email.trim().toLowerCase();
     if (!EMAIL_RE.test(e)) {
+      setEmailTouched(true);
       setMsg({ kind: "danger", text: "Enter a valid email address for your receipt." });
       return;
     }
+    inFlight.current = true;
     setBusy(true);
     setMsg(null);
     const r = await startCheckout(product.id, e, {
@@ -327,6 +341,7 @@ export function CheckoutView() {
       ussdType: ussdInApp ? ussdType : undefined,
     });
     if (r.kind === "redirect") return; // keep the processing state while the browser goes to Paystack
+    inFlight.current = false;
     setBusy(false);
     if (r.kind === "transfer" || r.kind === "ussd") {
       setActive(r.pending);
@@ -334,7 +349,11 @@ export function CheckoutView() {
     }
     else if (r.kind === "already-owned") setMsg({ kind: "success", text: r.message });
     else if (r.kind === "needs-reference") setMsg({ kind: "warn", text: r.message, needsReference: true, creditAvailable: r.creditAvailable });
-    else setMsg({ kind: "danger", text: r.message });
+    else {
+      setMsg({ kind: "danger", text: r.message, retry: r.retryable !== false });
+      // The server may have found a configuration problem: refresh the methods so the page reflects it.
+      if (r.code === "not_configured") void load();
+    }
   };
 
   return (
@@ -402,8 +421,16 @@ export function CheckoutView() {
             </div>
           ) : !info?.configured || methods.length === 0 ? (
             <div className="px-4 py-5 sm:px-6">
-              <Alert variant="warn">
-                <p>Online payment isn&apos;t available right now. Please try again later. All free planning tools still work.</p>
+              <Alert variant="warn" role="status" data-unavailable-reason={info?.reason ?? "unknown"}>
+                <div>
+                  <p className="font-medium">Online payment is temporarily unavailable</p>
+                  <p className="mt-1">
+                    {UNAVAILABLE_TEXT[info?.reason ?? ""] ?? "Online payment isn't available right now."} Nothing has been charged. All free planning tools still work, and you can check again at any time.
+                  </p>
+                  <Button size="sm" variant="outline" className="mt-3" onClick={load}>
+                    Check again
+                  </Button>
+                </div>
               </Alert>
             </div>
           ) : (
@@ -466,8 +493,24 @@ export function CheckoutView() {
 
             <div className="space-y-1.5">
               <Label htmlFor="pay-email">Email for your receipt</Label>
-              <Input id="pay-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-              <p className="text-xs text-muted">Paystack sends your receipt here. Keep it: the payment reference on it restores your purchase on another device.</p>
+              <Input
+                id="pay-email"
+                type="email"
+                autoComplete="email"
+                inputMode="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onBlur={() => setEmailTouched(true)}
+                aria-invalid={emailTouched && !emailValid}
+                aria-describedby="pay-email-help"
+                placeholder="you@example.com"
+              />
+              {emailTouched && !emailValid && (
+                <p className="text-xs text-danger-600" role="alert">
+                  {email.trim() ? "That email address doesn't look right. Check it for typos." : "Enter your email address so Paystack can send your receipt."}
+                </p>
+              )}
+              <p id="pay-email-help" className="text-xs text-muted">Paystack sends your receipt here. Keep it: the payment reference on it restores your purchase on another device.</p>
             </div>
 
             {selected === "bank_transfer" && (
@@ -506,6 +549,11 @@ export function CheckoutView() {
                       )}
                     </div>
                   )}
+                  {msg.retry && (
+                    <Button size="sm" variant="outline" onClick={() => pay(false)} disabled={!canPay}>
+                      Try again
+                    </Button>
+                  )}
                   {msg.kind === "success" && (
                     <Button asChild size="sm">
                       <Link href="/reports">Go to my reports</Link>
@@ -528,6 +576,10 @@ export function CheckoutView() {
             </Button>
             {!chosen && methods && methods.length > 0 && <p className="text-center text-xs text-muted">Choose a payment method to continue.</p>}
             {ussdInApp && !ussdType && <p className="text-center text-xs text-muted">Choose your bank to continue.</p>}
+            {chosen && (!ussdInApp || ussdType) && !emailValid && <p className="text-center text-xs text-muted">Enter your email address to continue.</p>}
+            {info?.mode === "test" && methods && methods.length > 0 && (
+              <p className="rounded-xl bg-warn-50 px-3 py-2 text-center text-xs text-warn-700">Test mode: this site is using Paystack test keys, so no real money will move.</p>
+            )}
 
             <p className="flex items-start justify-center gap-1.5 text-center text-xs text-muted">
               <ShieldCheck className="mt-px size-3.5 shrink-0" /> Payments are processed by Paystack. We confirm every payment with Paystack before anything unlocks, and we never see your card or bank login.

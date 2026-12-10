@@ -29,7 +29,7 @@ const tx = (reference: string, over: Partial<Tx> = {}, meta: Record<string, unkn
 describe("server-side payment verification", () => {
   beforeEach(() => {
     vi.resetModules();
-    process.env.PAYSTACK_SECRET_KEY = "sk_test_dummy";
+    process.env.PAYSTACK_SECRET_KEY = "sk_test_dummy0000000000";
     vi.stubGlobal("fetch", mockFetch());
     txs = {};
   });

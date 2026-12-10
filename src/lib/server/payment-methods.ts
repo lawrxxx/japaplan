@@ -52,3 +52,14 @@ export function ussdBanks(env: Record<string, string | undefined> = process.env)
 export function inAppTransfer(env: Record<string, string | undefined> = process.env): boolean {
   return env.PAYSTACK_INAPP_TRANSFER !== "0";
 }
+
+/** Ids in PAYSTACK_PAYMENT_METHODS that JapaPlan doesn't recognise (logged to help fix typos). */
+export function unknownListedMethods(env: Record<string, string | undefined> = process.env): string[] {
+  const known = new Set(PAYMENT_METHODS.map((m) => m.id as string));
+  return (env.PAYSTACK_PAYMENT_METHODS ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s && !known.has(s))
+    .slice(0, 10)
+    .map((s) => s.slice(0, 30));
+}

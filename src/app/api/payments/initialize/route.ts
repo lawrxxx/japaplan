@@ -1,7 +1,7 @@
-import { initializeTransaction } from "@/lib/server/paystack";
+import { initFailure, initializeTransaction } from "@/lib/server/paystack";
 import { checkoutBody, preparePurchase } from "@/lib/server/checkout";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
-import { handleError, json, readJson } from "@/lib/server/http";
+import { badRequest, handleError, json, readJson } from "@/lib/server/http";
 
 export const runtime = "nodejs";
 
@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   if (!rateLimit(clientKey(req, "init"), 10)) return json({ error: "Too many attempts. Please wait a minute and try again." }, 429);
   const parsed = checkoutBody.safeParse(await readJson(req));
-  if (!parsed.success) return json({ error: "Something was wrong with this request. Please refresh the page and try again." }, 400);
+  if (!parsed.success) return json(badRequest(parsed.error.issues), 400);
   try {
     const p = await preparePurchase(parsed.data);
     if (!p.ok) return json(p.body, p.status);
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
       channels: [p.method.channel],
       metadata: p.metadata,
     });
-    if (!res.ok || !res.body.data) return json({ error: res.body.message || "We couldn't start the payment. Please try again." }, 502);
+    if (!res.ok || !res.body.data) return json(initFailure(res.status, res.body.message), 502);
     return json({ reference: res.body.data.reference, authorizationUrl: res.body.data.authorization_url, amountNgn: p.finalNgn, receipts: p.provenReceipts });
   } catch (err) {
     return handleError(err);

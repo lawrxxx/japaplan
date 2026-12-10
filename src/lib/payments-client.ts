@@ -107,7 +107,7 @@ export type CheckoutResult =
   | { kind: "already-owned"; message: string }
   /** This email has purchases this browser hasn't restored. creditAvailable: they could get bundle credit. */
   | { kind: "needs-reference"; message: string; creditAvailable: boolean }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; code?: string; retryable?: boolean };
 
 export interface AvailableMethod {
   id: PaymentMethodId;
@@ -116,8 +116,13 @@ export interface AvailableMethod {
   mayBePending: boolean;
 }
 
+export type MethodsReason = "missing" | "public_key" | "invalid_format" | "rejected" | "no_methods" | null;
+
 export interface MethodsInfo {
   configured: boolean;
+  /** Why checkout is off, when it is. Never contains a secret. */
+  reason?: MethodsReason;
+  mode?: "test" | "live" | null;
   methods: AvailableMethod[];
   inApp: { transfer: boolean; ussdBanks: { name: string; type: string }[] };
 }
@@ -126,9 +131,21 @@ export interface MethodsInfo {
 export async function fetchPaymentMethods(): Promise<({ ok: true } & MethodsInfo) | { ok: false; message: string }> {
   try {
     const res = await fetch("/api/payments/methods", { cache: "no-store" });
-    if (!res.ok) return { ok: false, message: "We couldn't load payment options. Check your connection and try again." };
+    if (!res.ok) {
+      return {
+        ok: false,
+        message: res.status >= 500 ? "Our payment service had a temporary problem. Please try again in a moment." : "We couldn't load payment options. Please try again.",
+      };
+    }
     const data = (await res.json()) as MethodsInfo;
-    return { ok: true, configured: data.configured, methods: data.methods, inApp: data.inApp ?? { transfer: false, ussdBanks: [] } };
+    return {
+      ok: true,
+      configured: data.configured,
+      reason: data.reason ?? null,
+      mode: data.mode ?? null,
+      methods: data.methods ?? [],
+      inApp: data.inApp ?? { transfer: false, ussdBanks: [] },
+    };
   } catch {
     return { ok: false, message: "We couldn't load payment options. Check your connection and try again." };
   }
@@ -151,6 +168,8 @@ interface CheckoutResponse {
   creditAvailable?: boolean;
   message?: string;
   error?: string;
+  code?: string;
+  retryable?: boolean;
 }
 
 /**
@@ -195,7 +214,12 @@ export async function startCheckout(
     return { kind: "already-owned", message: data.message ?? "You already own this." };
   }
   if (status >= 400 || !data.reference) {
-    return { kind: "error", message: data.error ?? "We couldn't start the payment. Please try again." };
+    return {
+      kind: "error",
+      message: data.error ?? (status >= 500 ? "Our payment service had a temporary problem. Nothing was charged. Please try again." : "We couldn't start the payment. Please try again."),
+      code: data.code,
+      retryable: data.retryable ?? true,
+    };
   }
   mergeReceipts(data.receipts ?? []);
   const pending: PendingPayment = {

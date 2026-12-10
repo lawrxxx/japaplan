@@ -1,8 +1,8 @@
-import { chargeTransaction, initializeTransaction } from "@/lib/server/paystack";
+import { chargeTransaction, initFailure, initializeTransaction } from "@/lib/server/paystack";
 import { checkoutBody, preparePurchase } from "@/lib/server/checkout";
 import { inAppTransfer, ussdBanks } from "@/lib/server/payment-methods";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
-import { handleError, json, readJson } from "@/lib/server/http";
+import { badRequest, handleError, json, readJson } from "@/lib/server/http";
 
 export const runtime = "nodejs";
 
@@ -16,7 +16,7 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(
 export async function POST(req: Request) {
   if (!rateLimit(clientKey(req, "init"), 10)) return json({ error: "Too many attempts. Please wait a minute and try again." }, 429);
   const parsed = checkoutBody.safeParse(await readJson(req));
-  if (!parsed.success) return json({ error: "Something was wrong with this request. Please refresh the page and try again." }, 400);
+  if (!parsed.success) return json(badRequest(parsed.error.issues), 400);
   const { method: methodId, ussdType } = parsed.data;
   if (methodId !== "bank_transfer" && methodId !== "ussd") return json({ error: "Use the standard checkout for this method." }, 400);
   if (methodId === "ussd" && (!ussdType || !ussdBanks().some((b) => b.type === ussdType))) {
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
       channels: [p.method.channel],
       metadata: p.metadata,
     });
-    if (!init.ok || !init.body.data) return json({ error: init.body.message || "We couldn't start the payment. Please try again." }, 502);
+    if (!init.ok || !init.body.data) return json(initFailure(init.status, init.body.message), 502);
     return json({ mode: "redirect", reference: init.body.data.reference, authorizationUrl: init.body.data.authorization_url, amountNgn: p.finalNgn, receipts: p.provenReceipts });
   } catch (err) {
     return handleError(err);

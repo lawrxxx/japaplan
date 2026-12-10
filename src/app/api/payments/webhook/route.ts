@@ -1,6 +1,7 @@
 import { validSignature } from "@/lib/server/webhook";
 import { verifyReference } from "@/lib/server/entitlements";
 import { json } from "@/lib/server/http";
+import { normaliseSecret } from "@/lib/server/paystack";
 
 export const runtime = "nodejs";
 
@@ -14,7 +15,7 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const raw = await req.text();
   if (raw.length > 100_000) return json({ error: "Too large" }, 413);
-  if (!validSignature(raw, req.headers.get("x-paystack-signature"), process.env.PAYSTACK_SECRET_KEY)) {
+  if (!validSignature(raw, req.headers.get("x-paystack-signature"), normaliseSecret(process.env.PAYSTACK_SECRET_KEY) || undefined)) {
     return json({ error: "Invalid signature" }, 401);
   }
   let event: { event?: string; data?: { reference?: string } };
