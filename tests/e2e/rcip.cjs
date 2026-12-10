@@ -133,9 +133,11 @@ const assert = (ok, msg) => { if (!ok) { console.error('FAIL:', msg); process.ex
       await page.goto(B + '/plan');
       await page.getByRole('button', { name: /Unlock complete plan/ }).first().click();
       await page.getByRole('link', { name: /Choose how to pay · ₦3,000/ }).click();
-      await page.getByRole('radio', { name: /^Card/ }).click();
+      await page.getByRole('radio', { name: /Debit or credit card/ }).click();
       await page.fill('#pay-email', `rcip${Date.now()}@example.com`);
-      await page.getByRole('button', { name: /Make Payment · ₦3,000/ }).click();
+      await page.getByRole('button', { name: /Make Payment/ }).click();
+      await page.waitForURL(/\/c\/chk_/, { timeout: 15000 }); // local Bachs mock
+      await page.getByRole('button', { name: 'Simulate successful payment' }).click();
       await page.waitForURL('**/payment/callback**');
       await page.getByText('Payment confirmed').waitFor({ timeout: 15000 });
       await page.getByRole('button', { name: 'Open my report' }).click();

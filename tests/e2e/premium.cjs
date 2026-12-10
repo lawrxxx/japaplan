@@ -1,4 +1,10 @@
 const { chromium, devices } = require('playwright');
+// Runs against the local Bachs mock; see the header of checkout.cjs for the server commands.
+async function payOnMock(page) {
+  await page.waitForURL(/\/c\/chk_/, { timeout: 15000 });
+  await page.getByRole('button', { name: 'Simulate successful payment' }).click();
+  await page.waitForURL('**/payment/callback**');
+}
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1, acceptDownloads: true });
@@ -17,10 +23,10 @@ const { chromium, devices } = require('playwright');
   await eligCard.getByRole('button', { name: /Unlock for ₦1,000/ }).click();
   await page.getByRole('link', { name: /Choose how to pay · ₦1,000/ }).click();
   await page.waitForURL('**/checkout?product=eligibility_report');
-  await page.getByRole('radio', { name: /^Card/ }).click();
+  await page.getByRole('radio', { name: /Debit or credit card/ }).click();
   await page.fill('#pay-email', EMAIL);
-  await page.getByRole('button', { name: /Make Payment · ₦1,000/ }).click();
-  await page.waitForURL('**/payment/callback**');
+  await page.getByRole('button', { name: /Make Payment/ }).click();
+  await payOnMock(page);
   await page.getByText('Payment confirmed').waitFor({ timeout: 15000 });
   console.log('1:', (await page.locator('main').innerText()).slice(0, 90).replace(/\n/g, ' | '));
   await Promise.resolve();
@@ -32,9 +38,9 @@ const { chromium, devices } = require('playwright');
   console.log('2: discounted bundle button visible:', await bundleBtn.count());
   await bundleBtn.first().click();
   await page.getByRole('link', { name: /Choose how to pay · ₦2,000/ }).click();
-  await page.getByRole('radio', { name: /^Card/ }).click();
-  await page.getByRole('button', { name: /Make Payment · ₦2,000/ }).click();
-  await page.waitForURL('**/payment/callback**');
+  await page.getByRole('radio', { name: /Debit or credit card/ }).click();
+  await page.getByRole('button', { name: /Make Payment/ }).click();
+  await payOnMock(page);
   await page.getByText('Payment confirmed').waitFor({ timeout: 15000 });
   const callbackUrl = page.url();
   console.log('2b:', (await page.locator('main').innerText()).slice(0, 90).replace(/\n/g, ' | '));
@@ -68,30 +74,17 @@ const { chromium, devices } = require('playwright');
   await p2.getByText('Not verified').waitFor({ timeout: 10000 });
   console.log('6: forged receipt shows Not verified; generate button count:', await p2.getByRole('button', { name: /Generate a new report/ }).count());
 
-  // 7) a fresh device: email lookup gives only masked hints; the reference restores purchases + answers
-  const ref = new URL(callbackUrl).searchParams.get('reference') || new URL(callbackUrl).searchParams.get('trxref');
+  // 7) a fresh device: the payment ID restores purchases + answers (there is no lookup by email)
+  const ref = new URL(callbackUrl).searchParams.get('checkout_id');
   const ctx3 = await browser.newContext();
   const p3 = await ctx3.newPage();
   await p3.goto(B + '/settings');
-  await p3.getByText(/Can.t find your reference/).click();
-  await p3.fill('#r-email', EMAIL);
-  await p3.getByRole('button', { name: /Look up/ }).click();
-  await p3.getByText(/ending/).first().waitFor({ timeout: 10000 });
-  const unlockedByEmail = await p3.evaluate(() => (JSON.parse(localStorage.getItem('japaplan:state') || '{}').receipts || []).length);
-  console.log('7a: hints shown, receipts stored from email alone:', unlockedByEmail);
   await p3.fill('#r-ref', ref);
   await p3.getByRole('button', { name: /Restore purchase/ }).click();
   await p3.getByText(/Purchase restored/).waitFor({ timeout: 10000 });
   console.log('7b:', await p3.getByText(/Purchase restored/).innerText());
   const st = await p3.evaluate(() => JSON.parse(localStorage.getItem('japaplan:state') || '{}'));
   console.log('7c: answers restored:', st.selectedPathway, st.profile && st.profile.occupation);
-
-  // 7d) checkout on the fresh device with the same email (no reference) must not unlock or double-charge silently
-  const ctx4 = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 });
-  const p4 = await ctx4.newPage();
-  const r4 = await p4.goto(B + '/');
-  const res = await p4.evaluate(async (email) => (await fetch('/api/payments/initialize', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ productId: 'roadmap', method: 'card', email, clientId: 'jp_cccccccccccccccccccccccc', ownedReferences: [] }) })).json().then(b => b), EMAIL);
-  console.log('7d: re-buy with known email ->', JSON.stringify(res).slice(0, 160), 'status ok page', !!r4);
 
   // 8) abandoned payment: initialise, then come back without paying
   await page.goto(B + '/pricing');

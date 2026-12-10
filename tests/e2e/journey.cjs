@@ -93,7 +93,7 @@ const { chromium, devices } = require('playwright');
 
   await page.goto(B + '/countries/united-kingdom/uk-health-care-worker'); await shot('09-pathway');
   await page.goto(B + '/pricing'); await shot('10-pricing');
-  await page.goto(B + '/payment/callback?reference=jp_test_123456789'); await page.waitForTimeout(1500); await shot('11-callback');
+  await page.goto(B + '/payment/callback?checkout_id=chk_test123456'); await page.waitForTimeout(1500); await shot('11-callback');
   console.log('callback:', (await page.locator('main').innerText()).slice(0, 120).replace(/\n/g, ' | '));
   await page.goto(B + '/settings'); await shot('12-settings');
   await page.goto(B + '/compare'); await shot('13-compare');

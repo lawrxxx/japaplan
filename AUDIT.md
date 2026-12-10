@@ -1,5 +1,7 @@
 # JapaPlan product and usability audit — December 2026
 
+> **December 2026:** payments moved from Paystack to Bachs. The payment rows below describe the Paystack version and are kept for history; see the README's payment sections for the current design. The email lookup described below was removed.
+
 This audit covers the deployed app (japaplan.vercel.app). The live site and the official government sites (gov.uk, canada.ca, homeaffairs.gov.au) were **not reachable from the audit environment**. So every check below was run against a local production build (`next build && next start`) of the same code, with payments going to a Paystack mock (`tests/e2e/mock-paystack.mjs`).
 
 ## 1. Problems found in the existing app
