@@ -1,3 +1,4 @@
+import { verifyResendWebhookSignature } from "@/lib/server/email-webhook";
 import { updateDeliveryStatusByProviderId, type DeliveryStatus } from "@/lib/server/store";
 import { json } from "@/lib/server/http";
 
@@ -21,11 +22,31 @@ const EVENT_STATUS: Record<string, DeliveryStatus> = {
 
 /**
  * Receives Resend delivery status webhooks so JapaPlan distinguishes accepted vs delivered vs bounced.
+ * When RESEND_WEBHOOK_SECRET is configured, validates Svix HMAC-SHA256 headers over the raw body.
  */
 export async function POST(req: Request) {
+  const raw = await req.text();
+  if (raw.length > 100_000) return json({ error: "Too large" }, 413);
+
+  const secret = process.env.RESEND_WEBHOOK_SECRET?.trim();
+  if (secret) {
+    const valid = verifyResendWebhookSignature(
+      raw,
+      {
+        svixId: req.headers.get("svix-id"),
+        svixTimestamp: req.headers.get("svix-timestamp"),
+        svixSignature: req.headers.get("svix-signature"),
+      },
+      secret,
+    );
+    if (!valid) {
+      return json({ error: "Invalid signature" }, 400);
+    }
+  }
+
   let payload: ResendWebhookPayload;
   try {
-    payload = (await req.json()) as ResendWebhookPayload;
+    payload = JSON.parse(raw) as ResendWebhookPayload;
   } catch {
     return json({ error: "Invalid JSON" }, 400);
   }

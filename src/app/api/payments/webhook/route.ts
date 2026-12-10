@@ -2,7 +2,7 @@ import { validBachsSignature } from "@/lib/server/webhook";
 import { isValidBachsCheckoutId, verifyReference } from "@/lib/server/entitlements";
 import { BachsConfigError, BachsUnavailableError, normaliseSecret } from "@/lib/server/bachs";
 import { json } from "@/lib/server/http";
-import { recordVerifiedPurchase } from "@/lib/server/store";
+import { recordVerifiedPurchase, updatePurchaseStatus } from "@/lib/server/store";
 import { sendFullReportDeliveryEmail } from "@/lib/server/followups";
 
 export const runtime = "nodejs";
@@ -75,6 +75,12 @@ export async function POST(req: Request) {
   const type = event.type;
   const checkoutId = event.data?.checkout_id;
 
+  if (type === "checkout.expired" && isValidBachsCheckoutId(checkoutId)) {
+    await updatePurchaseStatus(checkoutId, "expired").catch(() => {});
+    markSeen(eventId);
+    return json({ received: true, verified: false });
+  }
+
   if ((type === "checkout.completed" || type === "collection.succeeded") && isValidBachsCheckoutId(checkoutId)) {
     // Free checkouts do not exist in JapaPlan; acknowledge without unlocking anything.
     if (type === "checkout.completed" && event.data?.payment_status === "no_payment_required") {
@@ -103,6 +109,10 @@ export async function POST(req: Request) {
           reference: result.receipt.reference,
           origin,
         }).catch((err) => console.error("[webhook] Full report email error", err));
+      } else if (result.state === "failed" || result.state === "expired" || result.state === "underpaid") {
+        await updatePurchaseStatus(checkoutId, result.state).catch(() => {});
+      } else if (result.state === "abandoned") {
+        await updatePurchaseStatus(checkoutId, "cancelled").catch(() => {});
       }
       markSeen(eventId);
       return json({ received: true, verified: result.ok });

@@ -1,15 +1,15 @@
 import { isAdminRequest } from "@/lib/server/admin-auth";
 import { isEmailConfigured } from "@/lib/server/email";
 import { isWhatsappConfigured } from "@/lib/server/whatsapp";
-import { getAnalyticsSummary, getDeliveries, listLeads, storeDriver } from "@/lib/server/store";
+import { getAnalyticsSummary, getDeliveries, listLeads, listPurchases, storeDriver } from "@/lib/server/store";
 import { handleError, json } from "@/lib/server/http";
 import type { CountrySlug } from "@/lib/types";
 
 export const runtime = "nodejs";
 
 /**
- * Protected admin endpoint returning filtered leads, conversion analytics, recent message deliveries
- * and integration status. Customer contact details are never publicly accessible.
+ * Protected admin endpoint returning filtered leads, conversion analytics, purchase history,
+ * recent message deliveries and integration status. Customer contact details are never publicly accessible.
  */
 export async function GET(req: Request) {
   if (!(await isAdminRequest())) {
@@ -44,11 +44,16 @@ export async function GET(req: Request) {
       leads = leads.filter((l) => !l.purchased);
     }
 
-    const [analytics, deliveries] = await Promise.all([getAnalyticsSummary(), getDeliveries(40)]);
+    const [analytics, deliveries, purchases] = await Promise.all([
+      getAnalyticsSummary(),
+      getDeliveries(40),
+      listPurchases(50),
+    ]);
     return json({
       leads,
       analytics,
       deliveries,
+      purchases,
       status: {
         storeDriver: storeDriver(),
         emailConfigured: isEmailConfigured(),

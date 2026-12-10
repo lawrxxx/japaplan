@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Lock, LogOut, Mail, RefreshCw, Send, ShieldCheck } from "lucide-react";
+import { CreditCard, Loader2, Lock, LogOut, Mail, RefreshCw, Send, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, NativeSelect } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import { formatDate, formatNaira } from "@/lib/utils";
 import type { CountrySlug } from "@/lib/types";
 
 type DeliveryStatus = "queued" | "accepted" | "delivered" | "bounced" | "failed" | "simulated" | "unconfigured" | "sent";
+type PurchaseStatus = "pending" | "verified" | "failed" | "expired" | "cancelled" | "underpaid";
 
 interface LeadRow {
   id: string;
@@ -48,11 +49,11 @@ interface AnalyticsSummary {
   emailOptInRate: number;
   whatsappOptInCount: number;
   whatsappOptInRate: number;
-  checkoutsInitiated: number;
+  checkoutInitiated: number;
   verifiedPurchases: number;
-  freeToPaidConversionRate: number;
+  freeToPaidRate: number;
   emailToPurchaseCount: number;
-  emailToPurchaseConversionRate: number;
+  emailToPurchaseRate: number;
   followupEmailsSent: number;
   followupWhatsappSent: number;
   fullReportsAccessed: number;
@@ -67,7 +68,24 @@ interface DeliveryRow {
   subject?: string;
   preview: string;
   status: DeliveryStatus;
+  providerId?: string;
   error?: string;
+  attemptCount?: number;
+  sentAt?: string;
+  deliveredAt?: string;
+  createdAt: string;
+}
+
+interface PurchaseRow {
+  id: string;
+  provider: string;
+  reference: string;
+  productId: string;
+  email?: string;
+  amountNgn: number;
+  currency: string;
+  status: PurchaseStatus;
+  verifiedAt: string | null;
   createdAt: string;
 }
 
@@ -75,8 +93,9 @@ interface AdminPayload {
   leads: LeadRow[];
   analytics: AnalyticsSummary;
   deliveries: DeliveryRow[];
+  purchases?: PurchaseRow[];
   status: {
-    storeDriver: "redis" | "local-file" | "memory";
+    storeDriver: "neon" | "redis" | "local-file" | "memory";
     emailConfigured: boolean;
     whatsappConfigured: boolean;
   };
@@ -87,6 +106,12 @@ function deliveryBadgeVariant(status?: DeliveryStatus | null): "brand" | "danger
   if (status === "bounced" || status === "failed" || status === "unconfigured") return "danger";
   if (status === "queued") return "warn";
   return "outline";
+}
+
+function purchaseBadgeVariant(status: PurchaseStatus): "brand" | "danger" | "warn" | "outline" {
+  if (status === "verified") return "brand";
+  if (status === "pending") return "warn";
+  return "danger";
 }
 
 function followupSummary(l: LeadRow): string {
@@ -236,13 +261,15 @@ export function AdminView() {
       {/* Top toolbar & integration health */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-surface p-4">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <Badge variant={data?.status.storeDriver === "redis" ? "brand" : "outline"}>
+          <Badge variant={data?.status.storeDriver === "neon" || data?.status.storeDriver === "redis" ? "brand" : "outline"}>
             Storage:{" "}
-            {data?.status.storeDriver === "redis"
-              ? "Upstash Redis"
-              : data?.status.storeDriver === "memory"
-                ? "Memory (ephemeral)"
-                : "Local file"}
+            {data?.status.storeDriver === "neon"
+              ? "Neon PostgreSQL"
+              : data?.status.storeDriver === "redis"
+                ? "Upstash Redis"
+                : data?.status.storeDriver === "memory"
+                  ? "Memory (ephemeral)"
+                  : "Local file"}
           </Badge>
           <Badge variant={data?.status.emailConfigured ? "brand" : "danger"}>
             Email: {data?.status.emailConfigured ? "Resend live" : "Not configured"}
@@ -295,8 +322,8 @@ export function AdminView() {
               ["Contact capture rate", `${a.contactCaptureRate}%`],
               ["Email marketing opt-in", `${a.emailOptInRate}% (${a.emailOptInCount})`],
               ["WhatsApp opt-in", `${a.whatsappOptInRate}% (${a.whatsappOptInCount})`],
-              ["Free to paid conversion", `${a.freeToPaidConversionRate}%`],
-              ["Email to purchase rate", `${a.emailToPurchaseConversionRate}%`],
+              ["Free to paid conversion", `${a.freeToPaidRate}%`],
+              ["Email to purchase rate", `${a.emailToPurchaseRate}%`],
             ].map(([label, value]) => (
               <Card key={label}>
                 <CardHeader className="pb-2">
@@ -311,7 +338,7 @@ export function AdminView() {
             <CardContent className="flex flex-col gap-3 pt-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex flex-wrap gap-6 text-xs text-muted">
                 <span>Free reports viewed: <strong className="text-navy-950">{a.freeReportsViewed}</strong></span>
-                <span>Checkouts started: <strong className="text-navy-950">{a.checkoutsInitiated}</strong></span>
+                <span>Checkouts started: <strong className="text-navy-950">{a.checkoutInitiated}</strong></span>
                 <span>Full reports accessed: <strong className="text-navy-950">{a.fullReportsAccessed}</strong></span>
                 <span>Follow-up emails sent: <strong className="text-navy-950">{a.followupEmailsSent}</strong></span>
                 <span>WhatsApp follow-ups sent: <strong className="text-navy-950">{a.followupWhatsappSent}</strong></span>
@@ -467,6 +494,52 @@ export function AdminView() {
         </CardContent>
       </Card>
 
+      {/* Recent Bachs purchases */}
+      {data && (data.purchases?.length ?? 0) > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CreditCard className="size-4" /> Recent purchases ({data.purchases?.length ?? 0})
+            </CardTitle>
+            <CardDescription>Server-verified Bachs checkout sessions and payment statuses.</CardDescription>
+          </CardHeader>
+          <CardContent className="p-0 sm:p-0">
+            <div className="overflow-x-auto border-t">
+              <table className="w-full min-w-[780px] text-left text-xs">
+                <thead className="bg-surface uppercase tracking-wide text-muted">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Reference</th>
+                    <th className="px-4 py-3 font-medium">Buyer email</th>
+                    <th className="px-4 py-3 font-medium">Product</th>
+                    <th className="px-4 py-3 font-medium">Amount</th>
+                    <th className="px-4 py-3 font-medium">Provider</th>
+                    <th className="px-4 py-3 font-medium">Status</th>
+                    <th className="px-4 py-3 font-medium">Timestamp</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {(data.purchases ?? []).slice(0, 20).map((p) => (
+                    <tr key={p.id}>
+                      <td className="px-4 py-3 font-mono text-[11px] text-navy-950">{p.reference}</td>
+                      <td className="px-4 py-3 text-navy-800">{p.email || "Not provided"}</td>
+                      <td className="px-4 py-3 text-muted">{p.productId}</td>
+                      <td className="px-4 py-3 font-medium tabular-nums text-navy-950">{formatNaira(p.amountNgn)}</td>
+                      <td className="px-4 py-3 uppercase text-muted">{p.provider}</td>
+                      <td className="px-4 py-3">
+                        <Badge variant={purchaseBadgeVariant(p.status)}>{p.status}</Badge>
+                      </td>
+                      <td className="px-4 py-3 text-muted">
+                        {p.verifiedAt ? `Verified ${formatDate(p.verifiedAt)}` : formatDate(p.createdAt)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Recent message deliveries */}
       {data && data.deliveries.length > 0 && (
         <Card>
@@ -481,12 +554,17 @@ export function AdminView() {
                 <div>
                   <span className="font-medium uppercase text-navy-950">{d.channel}</span> · <span className="text-navy-800">{d.step}</span> ·{" "}
                   <span className="text-muted">{d.to}</span>
+                  {typeof d.attemptCount === "number" && d.attemptCount > 1 && (
+                    <span className="ml-2 text-[11px] text-muted">(attempt {d.attemptCount})</span>
+                  )}
                   {d.subject && <p className="text-muted">{d.subject}</p>}
                   {d.error && <p className="text-[11px] text-danger-600">{d.error}</p>}
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant={deliveryBadgeVariant(d.status)}>{d.status}</Badge>
-                  <span className="text-muted">{formatDate(d.createdAt)}</span>
+                  <span className="text-muted">
+                    {d.deliveredAt ? `Delivered ${formatDate(d.deliveredAt)}` : formatDate(d.createdAt)}
+                  </span>
                 </div>
               </div>
             ))}

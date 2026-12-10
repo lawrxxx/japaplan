@@ -215,7 +215,9 @@ async function checkAllImagesLoaded(page) {
   await adminPage.selectOption('#f-country', 'germany');
   await adminPage.selectOption('#f-purchase', 'yes');
   await adminPage.waitForTimeout(400);
-  ok('Admin filters work for country + purchase status', (await adminPage.locator('table').innerText()).includes(EMAIL));
+  ok('Admin filters work for country + purchase status', (await adminPage.locator('table').first().innerText()).includes(EMAIL));
+  const purchasesTableText = await adminPage.locator('table').nth(1).innerText();
+  ok('Admin Recent purchases table shows verified Bachs purchase', purchasesTableText.includes(EMAIL) && /verified/i.test(purchasesTableText));
 
   await adminPage.getByRole('button', { name: /Run due follow-ups/ }).click();
   await adminPage.getByText(/Checked \d+ lead/).waitFor({ timeout: 10000 });

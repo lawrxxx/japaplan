@@ -3,6 +3,27 @@ import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { isNeonConfigured } from "./db";
+import {
+  neonAttachFullReportToToken,
+  neonGetAnalyticsSummary,
+  neonGetDeliveries,
+  neonGetLeadByEmail,
+  neonGetStoredReport,
+  neonIncrementReportResendCount,
+  neonListLeads,
+  neonListPurchases,
+  neonMarkFollowupSent,
+  neonMarkFreeReportViewed,
+  neonRecordAnalyticsEvent,
+  neonRecordInitiatedPurchase,
+  neonRecordVerifiedPurchase,
+  neonSaveStoredReport,
+  neonUnsubscribeLead,
+  neonUpdateDeliveryStatusByProviderId,
+  neonUpdatePurchaseStatus,
+  neonUpsertLead,
+} from "./neon-store";
 import { isValidReportToken } from "./report-token";
 import type { CalculatorState, CountrySlug, MigrationProfile, ProductId } from "@/lib/types";
 import type { FreeReport, PremiumReport } from "@/lib/report-types";
@@ -16,6 +37,30 @@ export type DeliveryStatus =
   | "failed"
   | "simulated"
   | "unconfigured";
+
+export type PurchaseStatus =
+  | "pending"
+  | "verified"
+  | "failed"
+  | "expired"
+  | "cancelled"
+  | "underpaid";
+
+export interface PurchaseRecord {
+  id: string;
+  contactId?: string;
+  reportId?: string;
+  reportToken?: string;
+  provider: string;
+  reference: string;
+  productId: ProductId;
+  email?: string;
+  amountNgn: number;
+  currency: string;
+  status: PurchaseStatus;
+  verifiedAt: string | null;
+  createdAt: string;
+}
 
 export interface FollowupLog {
   immediate?: string;
@@ -116,6 +161,9 @@ export interface DeliveryRecord {
   status: DeliveryStatus;
   providerId?: string;
   error?: string;
+  attemptCount?: number;
+  sentAt?: string;
+  deliveredAt?: string;
   createdAt: string;
 }
 
@@ -123,6 +171,7 @@ interface StoreSnapshot {
   leads: Record<string, LeadRecord>;
   emailIndex: Record<string, string>;
   reports: Record<string, StoredReport>;
+  purchases: Record<string, PurchaseRecord>;
   events: AnalyticsEvent[];
   verifiedPurchaseRefs: string[];
   deliveries: DeliveryRecord[];
@@ -132,6 +181,7 @@ const EMPTY_STORE: StoreSnapshot = {
   leads: {},
   emailIndex: {},
   reports: {},
+  purchases: {},
   events: [],
   verifiedPurchaseRefs: [],
   deliveries: [],
@@ -149,7 +199,7 @@ function localFilePath(): string {
   return process.env.JAPAPLAN_DATA_FILE || path.join(process.cwd(), ".japaplan-data", "store.json");
 }
 
-// In-memory fallback for read-only serverless environments when Redis is not yet configured.
+// In-memory fallback for read-only serverless environments when Neon or Redis is not yet configured.
 let memoryStore: StoreSnapshot | null = null;
 
 async function readStore(): Promise<StoreSnapshot> {
@@ -207,11 +257,12 @@ async function writeStore(data: StoreSnapshot): Promise<void> {
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, JSON.stringify(data, null, 2), { encoding: "utf8", mode: 0o600 });
   } catch {
-    // On read-only filesystems without Redis configured yet, keep in-memory state.
+    // On read-only filesystems without Neon or Redis configured yet, keep in-memory state.
   }
 }
 
-export function storeDriver(): "redis" | "local-file" {
+export function storeDriver(): "neon" | "redis" | "local-file" {
+  if (isNeonConfigured()) return "neon";
   return redisCredentials() ? "redis" : "local-file";
 }
 
@@ -232,6 +283,7 @@ export async function upsertLead(input: {
   emailMarketingConsent: boolean;
   whatsappConsent: boolean;
 }): Promise<LeadRecord> {
+  if (isNeonConfigured()) return neonUpsertLead(input);
   const store = await readStore();
   const email = input.email.trim().toLowerCase();
   const now = new Date().toISOString();
@@ -284,6 +336,7 @@ export async function saveStoredReport(input: {
   freeReport: FreeReport;
   existingToken?: string | null;
 }): Promise<StoredReport> {
+  if (isNeonConfigured()) return neonSaveStoredReport(input);
   const store = await readStore();
   const now = new Date().toISOString();
   const isStateless = Boolean(input.existingToken?.startsWith("rpt_s_") && isValidReportToken(input.existingToken));
@@ -322,11 +375,13 @@ export async function saveStoredReport(input: {
 
 export async function getStoredReport(token: string): Promise<StoredReport | null> {
   if (!isValidReportToken(token)) return null;
+  if (isNeonConfigured()) return neonGetStoredReport(token);
   const store = await readStore();
   return store.reports[token] ?? null;
 }
 
 export async function markFreeReportViewed(token: string): Promise<void> {
+  if (isNeonConfigured()) return neonMarkFreeReportViewed(token);
   const store = await readStore();
   const report = store.reports[token];
   if (!report) return;
@@ -348,6 +403,7 @@ export async function markFreeReportViewed(token: string): Promise<void> {
 }
 
 export async function attachFullReportToToken(token: string, reference: string, fullReport: PremiumReport): Promise<StoredReport | null> {
+  if (isNeonConfigured()) return neonAttachFullReportToToken(token, reference, fullReport);
   const store = await readStore();
   const report = store.reports[token];
   if (!report) return null;
@@ -369,6 +425,7 @@ export async function recordAnalyticsEvent(input: {
   amountNgn?: number;
   meta?: Record<string, string | number | boolean>;
 }): Promise<void> {
+  if (isNeonConfigured()) return neonRecordAnalyticsEvent(input);
   const store = await readStore();
   store.events.push({
     id: newSecureToken("evt"),
@@ -385,6 +442,52 @@ export async function recordAnalyticsEvent(input: {
 }
 
 /**
+ * Records a pending purchase when Bachs checkout is started. Never unlocks any report.
+ */
+export async function recordInitiatedPurchase(input: {
+  reference: string;
+  email: string;
+  productId: ProductId;
+  amountNgn: number;
+  reportToken?: string;
+}): Promise<void> {
+  if (isNeonConfigured()) return neonRecordInitiatedPurchase(input);
+  const store = await readStore();
+  if (store.purchases[input.reference]) return;
+  const now = new Date().toISOString();
+  const email = input.email.trim().toLowerCase();
+  const leadId = store.emailIndex[email] ?? (input.reportToken ? store.reports[input.reportToken]?.leadId : undefined);
+  store.purchases[input.reference] = {
+    id: newSecureToken("pur"),
+    contactId: leadId,
+    reportToken: input.reportToken,
+    provider: "bachs",
+    reference: input.reference,
+    productId: input.productId,
+    email,
+    amountNgn: input.amountNgn,
+    currency: "NGN",
+    status: "pending",
+    verifiedAt: null,
+    createdAt: now,
+  };
+  await writeStore(store);
+}
+
+/**
+ * Updates a non-verified purchase to failed, expired, cancelled or underpaid.
+ * Never overwrites an already verified purchase and never unlocks any report.
+ */
+export async function updatePurchaseStatus(reference: string, status: Exclude<PurchaseStatus, "verified">): Promise<void> {
+  if (isNeonConfigured()) return neonUpdatePurchaseStatus(reference, status);
+  const store = await readStore();
+  const existing = store.purchases[reference];
+  if (!existing || existing.status === "verified") return;
+  existing.status = status;
+  await writeStore(store);
+}
+
+/**
  * Record a verified Bachs purchase idempotently (deduplicated by checkout reference).
  * Stops all promotional follow-up emails and WhatsApp messages for that buyer immediately.
  */
@@ -396,11 +499,14 @@ export async function recordVerifiedPurchase(input: {
   paidAt: string;
   reportToken?: string;
 }): Promise<{ duplicate: boolean; leadId?: string; reportToken?: string }> {
+  if (isNeonConfigured()) return neonRecordVerifiedPurchase(input);
   const store = await readStore();
   const now = new Date().toISOString();
   const email = input.email?.trim().toLowerCase();
   const leadIdByEmail = email ? store.emailIndex[email] : undefined;
-  const directReport = input.reportToken ? store.reports[input.reportToken] : undefined;
+  const existingPurchase = store.purchases[input.reference];
+  const resolvedTokenInput = input.reportToken ?? existingPurchase?.reportToken;
+  const directReport = resolvedTokenInput ? store.reports[resolvedTokenInput] : undefined;
   const lead = (leadIdByEmail ? store.leads[leadIdByEmail] : undefined) ?? (directReport ? store.leads[directReport.leadId] : undefined);
 
   if (lead) {
@@ -422,6 +528,22 @@ export async function recordVerifiedPurchase(input: {
     directReport.updatedAt = now;
   }
 
+  const resolvedReportToken = directReport?.token ?? lead?.freeReportToken ?? existingPurchase?.reportToken;
+  store.purchases[input.reference] = {
+    id: existingPurchase?.id ?? newSecureToken("pur"),
+    contactId: lead?.id ?? existingPurchase?.contactId,
+    reportToken: resolvedReportToken ?? undefined,
+    provider: "bachs",
+    reference: input.reference,
+    productId: input.productId,
+    email: email ?? existingPurchase?.email,
+    amountNgn: input.amountNgn,
+    currency: "NGN",
+    status: "verified",
+    verifiedAt: existingPurchase?.verifiedAt ?? input.paidAt ?? now,
+    createdAt: existingPurchase?.createdAt ?? now,
+  };
+
   const duplicate = store.verifiedPurchaseRefs.includes(input.reference);
   if (!duplicate) {
     store.verifiedPurchaseRefs.push(input.reference);
@@ -442,10 +564,11 @@ export async function recordVerifiedPurchase(input: {
   }
 
   await writeStore(store);
-  return { duplicate, leadId: lead?.id, reportToken: directReport?.token ?? lead?.freeReportToken ?? undefined };
+  return { duplicate, leadId: lead?.id, reportToken: resolvedReportToken ?? undefined };
 }
 
 export async function unsubscribeLead(input: { email?: string; whatsappNumber?: string; channel: "email" | "whatsapp" | "all" }): Promise<boolean> {
+  if (isNeonConfigured()) return neonUnsubscribeLead(input);
   const store = await readStore();
   const now = new Date().toISOString();
   let matched = false;
@@ -479,6 +602,7 @@ export async function markFollowupSent(
   step: keyof FollowupLog,
   delivery: Omit<DeliveryRecord, "id" | "createdAt">,
 ): Promise<void> {
+  if (isNeonConfigured()) return neonMarkFollowupSent(leadId, step, delivery);
   const store = await readStore();
   const now = new Date().toISOString();
   const lead = store.leads[leadId];
@@ -504,9 +628,13 @@ export async function markFollowupSent(
     lead.updatedAt = now;
   }
 
+  const prevAttempts = store.deliveries.filter((d) => d.leadId === leadId && d.channel === delivery.channel && d.step === step).length;
   store.deliveries.push({
     ...delivery,
     id: newSecureToken("dlv"),
+    attemptCount: delivery.attemptCount ?? prevAttempts + 1,
+    sentAt: delivery.sentAt ?? (succeeded ? now : undefined),
+    deliveredAt: delivery.deliveredAt ?? (delivery.status === "delivered" ? now : undefined),
     createdAt: now,
   });
 
@@ -524,6 +652,7 @@ export async function markFollowupSent(
 }
 
 export async function incrementReportResendCount(token: string): Promise<number> {
+  if (isNeonConfigured()) return neonIncrementReportResendCount(token);
   const store = await readStore();
   const rpt = store.reports[token];
   if (!rpt) return 0;
@@ -539,6 +668,7 @@ export async function updateDeliveryStatusByProviderId(
   status: DeliveryStatus,
   error?: string,
 ): Promise<boolean> {
+  if (isNeonConfigured()) return neonUpdateDeliveryStatusByProviderId(providerId, status, error);
   const store = await readStore();
   const now = new Date().toISOString();
   let updated = false;
@@ -547,6 +677,7 @@ export async function updateDeliveryStatusByProviderId(
     if (dlv.providerId === providerId) {
       dlv.status = status;
       if (error) dlv.error = error;
+      if (status === "delivered" && !dlv.deliveredAt) dlv.deliveredAt = now;
       updated = true;
     }
   }
@@ -572,19 +703,30 @@ export async function updateDeliveryStatusByProviderId(
 }
 
 export async function listLeads(): Promise<LeadRecord[]> {
+  if (isNeonConfigured()) return neonListLeads();
   const store = await readStore();
   return Object.values(store.leads).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function getLeadByEmail(email: string): Promise<LeadRecord | null> {
+  if (isNeonConfigured()) return neonGetLeadByEmail(email);
   const store = await readStore();
   const id = store.emailIndex[email.trim().toLowerCase()];
   return id ? store.leads[id] ?? null : null;
 }
 
 export async function getDeliveries(limit = 50): Promise<DeliveryRecord[]> {
+  if (isNeonConfigured()) return neonGetDeliveries(limit);
   const store = await readStore();
   return store.deliveries.slice(-limit).reverse();
+}
+
+export async function listPurchases(limit = 50): Promise<PurchaseRecord[]> {
+  if (isNeonConfigured()) return neonListPurchases(limit);
+  const store = await readStore();
+  return Object.values(store.purchases)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, limit);
 }
 
 export interface AnalyticsSummary {
@@ -610,6 +752,7 @@ export interface AnalyticsSummary {
 }
 
 export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
+  if (isNeonConfigured()) return neonGetAnalyticsSummary();
   const store = await readStore();
   const leads = Object.values(store.leads);
   const countEvent = (name: AnalyticsEventName) => store.events.filter((e) => e.name === name).length;

@@ -2,19 +2,26 @@ import { z } from "zod";
 import { verifyReference } from "@/lib/server/entitlements";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { handleError, json, readJson } from "@/lib/server/http";
-import { recordVerifiedPurchase } from "@/lib/server/store";
+import { recordVerifiedPurchase, updatePurchaseStatus, type PurchaseStatus } from "@/lib/server/store";
 import { sendFullReportDeliveryEmail } from "@/lib/server/followups";
 
 export const runtime = "nodejs";
 
 const body = z.object({ reference: z.string().max(100) });
 
+function mapFailureStatus(state: string): Exclude<PurchaseStatus, "verified"> | null {
+  if (state === "failed" || state === "expired" || state === "underpaid") return state;
+  if (state === "abandoned") return "cancelled";
+  return null;
+}
+
 export async function POST(req: Request) {
   if (!rateLimit(clientKey(req, "verify"), 30)) return json({ error: "Too many attempts. Please wait a minute." }, 429);
   const parsed = body.safeParse(await readJson(req));
   if (!parsed.success) return json({ error: "Invalid request." }, 400);
   try {
-    const result = await verifyReference(parsed.data.reference.trim());
+    const ref = parsed.data.reference.trim();
+    const result = await verifyReference(ref);
     if (result.ok) {
       const recorded = await recordVerifiedPurchase({
         reference: result.receipt.reference,
@@ -33,6 +40,10 @@ export async function POST(req: Request) {
         origin,
       }).catch((err) => console.error("[verify] Full report email error", err));
       return json({ status: "success", receipt: result.receipt, reportToken: reportToken ?? null });
+    }
+    const mappedStatus = mapFailureStatus(result.state);
+    if (mappedStatus) {
+      await updatePurchaseStatus(ref, mappedStatus).catch(() => {});
     }
     return json({ status: result.state, message: result.message }, result.state === "invalid" ? 400 : 200);
   } catch (err) {
