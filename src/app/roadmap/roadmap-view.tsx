@@ -201,7 +201,7 @@ export function RoadmapView() {
                           <CardDescription>{stage.description}</CardDescription>
                           {dates && (
                             <p className="mt-1 inline-flex items-center gap-1 text-xs text-brand-700">
-                              <CalendarDays className="size-3.5" /> {formatDate(dates.start)} – {formatDate(dates.end)}
+                              <CalendarDays className="size-3.5" /> {formatDate(dates.start)} to {formatDate(dates.end)}
                             </p>
                           )}
                         </div>

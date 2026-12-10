@@ -28,8 +28,8 @@ export const SCORE_OPTIONS: Record<LanguageTest, ScoreOption[]> = {
   ielts: [
     { band: 4.5, label: "Below 5.5" },
     { band: 5.5, label: "5.5" },
-    { band: 6, label: "6.0 – 6.5" },
-    { band: 7, label: "7.0 – 7.5" },
+    { band: 6, label: "6.0 to 6.5" },
+    { band: 7, label: "7.0 to 7.5" },
     { band: 8, label: "8.0 or higher" },
   ],
   celpip: [
@@ -41,16 +41,16 @@ export const SCORE_OPTIONS: Record<LanguageTest, ScoreOption[]> = {
   ],
   pte: [
     { band: 4.5, label: "Below 43" },
-    { band: 5.5, label: "43 – 49" },
-    { band: 6, label: "50 – 64" },
-    { band: 7, label: "65 – 78" },
+    { band: 5.5, label: "43 to 49" },
+    { band: 6, label: "50 to 64" },
+    { band: 7, label: "65 to 78" },
     { band: 8, label: "79 or higher" },
   ],
   toefl: [
     { band: 4.5, label: "Below 46" },
-    { band: 5.5, label: "46 – 59" },
-    { band: 6, label: "60 – 93" },
-    { band: 7, label: "94 – 109" },
+    { band: 5.5, label: "46 to 59" },
+    { band: 6, label: "60 to 93" },
+    { band: 7, label: "94 to 109" },
     { band: 8, label: "110 or higher" },
   ],
   oet: [
@@ -63,8 +63,8 @@ export const SCORE_OPTIONS: Record<LanguageTest, ScoreOption[]> = {
   other: [
     { band: 4.5, label: "Below IELTS 5.5 equivalent" },
     { band: 5.5, label: "About IELTS 5.5" },
-    { band: 6, label: "About IELTS 6.0 – 6.5" },
-    { band: 7, label: "About IELTS 7.0 – 7.5" },
+    { band: 6, label: "About IELTS 6.0 to 6.5" },
+    { band: 7, label: "About IELTS 7.0 to 7.5" },
     { band: 8, label: "About IELTS 8.0+" },
   ],
 };

@@ -27,7 +27,7 @@ const { chromium, devices } = require('playwright');
   await page.getByText('Why we ask').first().click();
   console.log('why-we-ask:', (await page.locator('details[open] p').first().innerText()).slice(0, 50));
   await page.selectOption('#lt', 'ielts');
-  await page.getByRole('radio', { name: /7\.0 – 7\.5/ }).click();
+  await page.getByRole('radio', { name: /7\.0 to 7\.5/ }).click();
   await page.getByRole('button', { name: /Continue/ }).click();
   await page.getByRole('radio', { name: 'United Kingdom' }).click();
   await page.getByRole('radio', { name: 'Healthcare career' }).click();

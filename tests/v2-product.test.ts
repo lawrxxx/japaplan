@@ -38,11 +38,11 @@ function walkSourceFiles(dir: string): string[] {
 describe("Language, em-dash, AI-cliche and verification-label rules", () => {
   const files = walkSourceFiles(path.join(process.cwd(), "src"));
 
-  it("contains zero em dashes across src/", () => {
+  it("contains zero em dashes or en dashes across src/", () => {
     const hits: string[] = [];
     for (const file of files) {
       const content = fs.readFileSync(file, "utf8");
-      if (content.includes("—")) hits.push(path.relative(process.cwd(), file));
+      if (content.includes("—") || content.includes("–")) hits.push(path.relative(process.cwd(), file));
     }
     expect(hits).toEqual([]);
   });

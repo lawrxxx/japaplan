@@ -306,9 +306,9 @@ export const pathways: Pathway[] = [
     objectives: ["work", "permanent-residence", "family"],
     summary: "Work in the UK for an approved employer in an eligible job.",
     description:
-      "The Skilled Worker visa lets you come to the UK to do an eligible job with a Home Office–approved employer. You need a certificate of sponsorship from your employer, the job must be on the list of eligible occupations, and it must meet salary requirements. It can lead to settlement after a qualifying period.",
+      "The Skilled Worker visa lets you come to the UK to do an eligible job with an employer approved by the Home Office. You need a certificate of sponsorship from your employer, the job must be on the list of eligible occupations, and it must meet salary requirements. It can lead to settlement after a qualifying period.",
     eligibility: [
-      "A confirmed job offer from a Home Office–licensed sponsor",
+      "A confirmed job offer from a sponsor licensed by the Home Office",
       "A certificate of sponsorship (CoS) for the role",
       "The job must be an eligible occupation at the required skill level",
       "The salary must meet the general threshold or the going rate for the job, whichever is higher (lower thresholds apply in some cases)",
