@@ -76,7 +76,9 @@ export async function POST(req: Request) {
   const checkoutId = event.data?.checkout_id;
 
   if (type === "checkout.expired" && isValidBachsCheckoutId(checkoutId)) {
-    await updatePurchaseStatus(checkoutId, "expired").catch(() => {});
+    await updatePurchaseStatus(checkoutId, "expired").catch((err) =>
+      console.error("[webhook] Failed to mark checkout expired", err),
+    );
     markSeen(eventId);
     return json({ received: true, verified: false });
   }
@@ -101,7 +103,10 @@ export async function POST(req: Request) {
           amountNgn: Math.round(result.receipt.amountKobo / 100),
           paidAt: result.receipt.paidAt,
           reportToken: result.reportToken,
-        }).catch(() => ({ duplicate: false, reportToken: result.reportToken }));
+        }).catch((err) => {
+          console.error("[webhook] Failed to persist verified purchase", err);
+          return { duplicate: false, reportToken: result.reportToken };
+        });
         const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || new URL(req.url).origin;
         await sendFullReportDeliveryEmail({
           email: result.receipt.email,
@@ -110,9 +115,13 @@ export async function POST(req: Request) {
           origin,
         }).catch((err) => console.error("[webhook] Full report email error", err));
       } else if (result.state === "failed" || result.state === "expired" || result.state === "underpaid") {
-        await updatePurchaseStatus(checkoutId, result.state).catch(() => {});
+        await updatePurchaseStatus(checkoutId, result.state).catch((err) =>
+          console.error("[webhook] Failed to persist failure status", err),
+        );
       } else if (result.state === "abandoned") {
-        await updatePurchaseStatus(checkoutId, "cancelled").catch(() => {});
+        await updatePurchaseStatus(checkoutId, "cancelled").catch((err) =>
+          console.error("[webhook] Failed to persist cancelled status", err),
+        );
       }
       markSeen(eventId);
       return json({ received: true, verified: result.ok });

@@ -290,13 +290,17 @@ export async function upsertLead(input: {
   const existingId = store.emailIndex[email];
   const existing = existingId ? store.leads[existingId] : undefined;
 
+  const sameClient = !existing?.clientId || !input.clientId || existing.clientId === input.clientId;
+  const emailUnsubscribed = Boolean(existing?.unsubscribedEmailAt);
+  const waUnsubscribed = Boolean(existing?.unsubscribedWhatsappAt);
+
   const id = existing?.id ?? newSecureToken("lead");
   const lead: LeadRecord = {
     id,
-    clientId: input.clientId ?? existing?.clientId,
-    firstName: input.firstName.trim(),
+    clientId: existing?.clientId ?? input.clientId,
+    firstName: sameClient ? input.firstName.trim() || existing?.firstName || "" : existing?.firstName || input.firstName.trim(),
     email,
-    whatsappNumber: (input.whatsappNumber ?? "").trim() || existing?.whatsappNumber || "",
+    whatsappNumber: sameClient ? (input.whatsappNumber ?? "").trim() || existing?.whatsappNumber || "" : existing?.whatsappNumber || "",
     interestedCountries: input.interestedCountries.length ? input.interestedCountries : existing?.interestedCountries ?? [],
     profile: input.profile,
     pathwaySlug: input.pathwaySlug || existing?.pathwaySlug || "",
@@ -305,12 +309,12 @@ export async function upsertLead(input: {
     freeReportToken: existing?.freeReportToken ?? null,
     freeReportGeneratedAt: existing?.freeReportGeneratedAt ?? null,
     freeReportViewedAt: existing?.freeReportViewedAt ?? null,
-    emailMarketingConsent: input.emailMarketingConsent,
-    whatsappConsent: input.whatsappConsent,
+    emailMarketingConsent: emailUnsubscribed ? false : input.emailMarketingConsent,
+    whatsappConsent: waUnsubscribed ? false : input.whatsappConsent,
     consentRecordedAt: now,
-    // Re-opt-in only if the user explicitly checks the box again.
-    unsubscribedEmailAt: input.emailMarketingConsent ? null : existing?.unsubscribedEmailAt ?? null,
-    unsubscribedWhatsappAt: input.whatsappConsent ? null : existing?.unsubscribedWhatsappAt ?? null,
+    // Never clear an existing opt-out from an unauthenticated public form.
+    unsubscribedEmailAt: existing?.unsubscribedEmailAt ?? null,
+    unsubscribedWhatsappAt: existing?.unsubscribedWhatsappAt ?? null,
     followupsSent: existing?.followupsSent ?? {},
     purchased: existing?.purchased ?? false,
     purchaseDate: existing?.purchaseDate ?? null,

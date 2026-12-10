@@ -63,9 +63,9 @@ export function SettingsView() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Your data</CardTitle>
+          <CardTitle>Your local browser data</CardTitle>
           <CardDescription>
-            Everything is stored in this browser only (localStorage and IndexedDB). Clearing your browser data removes it, so export a backup if your plan matters to you.
+            Draft edits, calculator tweaks and checklist progress are stored in this browser (localStorage and IndexedDB). Submitted reports and verified purchases remain saved securely on our server so you can restore them anytime.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

@@ -29,7 +29,11 @@ export async function POST(req: Request) {
   if (raw.length > 100_000) return json({ error: "Too large" }, 413);
 
   const secret = process.env.RESEND_WEBHOOK_SECRET?.trim();
-  if (secret) {
+  if (!secret) {
+    if (process.env.VERCEL_ENV === "production") {
+      return json({ error: "Email webhook secret is not configured." }, 503);
+    }
+  } else {
     const valid = verifyResendWebhookSignature(
       raw,
       {

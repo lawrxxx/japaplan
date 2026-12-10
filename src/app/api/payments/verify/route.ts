@@ -30,7 +30,10 @@ export async function POST(req: Request) {
         amountNgn: Math.round(result.receipt.amountKobo / 100),
         paidAt: result.receipt.paidAt,
         reportToken: result.reportToken,
-      }).catch(() => ({ duplicate: false, reportToken: result.reportToken }));
+      }).catch((err) => {
+        console.error("[verify] Failed to persist verified purchase", err);
+        return { duplicate: false, reportToken: result.reportToken };
+      });
       const reportToken = recorded.reportToken ?? result.reportToken ?? undefined;
       const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || new URL(req.url).origin;
       await sendFullReportDeliveryEmail({
@@ -43,7 +46,9 @@ export async function POST(req: Request) {
     }
     const mappedStatus = mapFailureStatus(result.state);
     if (mappedStatus) {
-      await updatePurchaseStatus(ref, mappedStatus).catch(() => {});
+      await updatePurchaseStatus(ref, mappedStatus).catch((err) =>
+        console.error("[verify] Failed to update purchase failure status", err),
+      );
     }
     return json({ status: result.state, message: result.message }, result.state === "invalid" ? 400 : 200);
   } catch (err) {

@@ -216,9 +216,17 @@ export async function neonUpsertLead(input: {
     INSERT INTO contacts (id, client_id, first_name, email, whatsapp_number, created_at, updated_at)
     VALUES (${newId("lead")}, ${input.clientId ?? null}, ${input.firstName.trim()}, ${email}, ${wa}, ${now}, ${now})
     ON CONFLICT (email) DO UPDATE SET
-      client_id = COALESCE(EXCLUDED.client_id, contacts.client_id),
-      first_name = COALESCE(NULLIF(EXCLUDED.first_name, ''), contacts.first_name),
-      whatsapp_number = CASE WHEN EXCLUDED.whatsapp_number <> '' THEN EXCLUDED.whatsapp_number ELSE contacts.whatsapp_number END,
+      client_id = COALESCE(contacts.client_id, EXCLUDED.client_id),
+      first_name = CASE
+        WHEN contacts.client_id IS NULL OR EXCLUDED.client_id = contacts.client_id
+        THEN COALESCE(NULLIF(EXCLUDED.first_name, ''), contacts.first_name)
+        ELSE contacts.first_name
+      END,
+      whatsapp_number = CASE
+        WHEN (contacts.client_id IS NULL OR EXCLUDED.client_id = contacts.client_id) AND EXCLUDED.whatsapp_number <> ''
+        THEN EXCLUDED.whatsapp_number
+        ELSE contacts.whatsapp_number
+      END,
       updated_at = EXCLUDED.updated_at
     RETURNING id
   `) as Array<{ id: string }>;
@@ -270,12 +278,16 @@ export async function neonUpsertLead(input: {
       ${now}, ${input.consentSource ?? "assessment_form"}, ${now}
     )
     ON CONFLICT (contact_id) DO UPDATE SET
-      email_marketing_consent = EXCLUDED.email_marketing_consent,
-      whatsapp_marketing_consent = EXCLUDED.whatsapp_marketing_consent,
+      email_marketing_consent = CASE
+        WHEN marketing_consents.unsubscribed_email_at IS NOT NULL THEN FALSE
+        ELSE EXCLUDED.email_marketing_consent
+      END,
+      whatsapp_marketing_consent = CASE
+        WHEN marketing_consents.unsubscribed_whatsapp_at IS NOT NULL THEN FALSE
+        ELSE EXCLUDED.whatsapp_marketing_consent
+      END,
       consent_timestamp = EXCLUDED.consent_timestamp,
       consent_source = EXCLUDED.consent_source,
-      unsubscribed_email_at = CASE WHEN EXCLUDED.email_marketing_consent THEN NULL ELSE marketing_consents.unsubscribed_email_at END,
-      unsubscribed_whatsapp_at = CASE WHEN EXCLUDED.whatsapp_marketing_consent THEN NULL ELSE marketing_consents.unsubscribed_whatsapp_at END,
       updated_at = EXCLUDED.updated_at
   `;
 

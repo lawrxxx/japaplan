@@ -12,9 +12,9 @@ export function StorageNotice() {
     <div className="no-print flex items-start gap-3 rounded-xl border bg-white p-3.5 text-sm text-navy-800">
       <HardDrive className="mt-0.5 size-4 shrink-0 text-muted" />
       <p className="flex-1">
-        Your plan is saved <strong>only in this browser</strong>. Clearing browser data will remove it.{" "}
+        Your checklist ticks and draft edits stay on this device (submitted reports and verified purchases are saved securely on our server).{" "}
         <Link href="/settings" className="font-medium text-brand-700 hover:underline">
-          Export a backup
+          Export a local backup
         </Link>
         .
       </p>

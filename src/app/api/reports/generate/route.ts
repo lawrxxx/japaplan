@@ -4,7 +4,7 @@ import { entitlementsFor } from "@/lib/server/entitlements";
 import { buildPremiumReport } from "@/lib/server/report-builder";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { handleError, json, readJson } from "@/lib/server/http";
-import { attachFullReportToToken, recordAnalyticsEvent } from "@/lib/server/store";
+import { attachFullReportToToken, getStoredReport, recordAnalyticsEvent } from "@/lib/server/store";
 import { REPORT_TOKEN_RE } from "@/lib/server/report-token";
 import type { CalculatorState, MigrationProfile } from "@/lib/types";
 
@@ -38,7 +38,14 @@ export async function POST(req: Request) {
       references: receipts.map((r) => r.reference),
     });
     if (parsed.data.reportToken && receipts[0]) {
-      await attachFullReportToToken(parsed.data.reportToken, receipts[0].reference, report).catch(() => {});
+      const targetReport = await getStoredReport(parsed.data.reportToken).catch(() => null);
+      const buyerEmail = receipts[0].email?.trim().toLowerCase();
+      const ownerMatches = !buyerEmail || !targetReport || targetReport.email.toLowerCase() === buyerEmail;
+      if (targetReport && ownerMatches) {
+        await attachFullReportToToken(parsed.data.reportToken, receipts[0].reference, report).catch((err) =>
+          console.error("[reports/generate] Failed to attach full report", err),
+        );
+      }
     }
     await recordAnalyticsEvent({
       name: "full_report_accessed",

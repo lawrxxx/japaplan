@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PathwayPicker } from "@/components/site/pathway-picker";
 import { StorageNotice } from "@/components/site/storage-notice";
+import { LockedFeatureCard } from "@/components/premium/locked-feature-card";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
 import { getPathway } from "@/data/pathways";
 import { stagesFor, standardTasks } from "@/lib/roadmap";
@@ -79,9 +80,10 @@ export function RoadmapView() {
   const selected = useAppState((s) => s.selectedPathway);
   const completed = useAppState((s) => s.completedTasks);
   const ent = useEntitlements();
+  const unlocked = ent.has("roadmap") || ent.has("bundle");
   const pathway = getPathway(selected);
   const report = useLatestRoadmapReport(pathway?.slug);
-  const premium = ent.has("roadmap") && report?.roadmap ? report.roadmap : null;
+  const premium = unlocked && report?.roadmap ? report.roadmap : null;
 
   const tasks: Task[] = useMemo(() => {
     if (!pathway) return [];
@@ -106,14 +108,16 @@ export function RoadmapView() {
   const stages = stagesFor(pathway);
   const stageOrder = new Map(stages.map((s) => [s.id, s.index]));
   const nextTask = [...tasks].sort((a, b) => (stageOrder.get(a.stage) ?? 0) - (stageOrder.get(b.stage) ?? 0)).find((t) => !completed[t.id]);
+  const firstStage = stages[0];
+  const firstStagePreview = firstStage ? tasks.filter((t) => t.stage === firstStage.id).slice(0, 2) : [];
 
   return (
     <div className="space-y-6">
-      <StorageNotice />
+      {unlocked && <StorageNotice />}
       <Card>
         <CardContent className="grid gap-5 pt-5 sm:grid-cols-[1fr_1fr] sm:items-end sm:pt-6">
           <PathwayPicker value={selected} />
-          {pathway && (
+          {pathway && unlocked && (
             <div>
               <div className="mb-2 flex justify-between text-sm">
                 <span className="font-medium">
@@ -124,22 +128,30 @@ export function RoadmapView() {
               <Progress value={pct} />
             </div>
           )}
+          {pathway && !unlocked && (
+            <div className="flex items-center justify-between rounded-xl border bg-surface/60 px-4 py-3 text-sm">
+              <span className="text-muted">Full roadmap length</span>
+              <Badge variant="outline">
+                {stages.length} stages · {tasks.length} steps
+              </Badge>
+            </div>
+          )}
         </CardContent>
       </Card>
 
       {!pathway ? (
         <Card>
           <CardHeader>
-            <CardTitle>Choose a pathway to see your roadmap</CardTitle>
-            <CardDescription>Not sure which one? The eligibility checker will rank them for you.</CardDescription>
+            <CardTitle>Choose a pathway to preview its roadmap</CardTitle>
+            <CardDescription>Not sure which one? The free assessment will rank the best options for you.</CardDescription>
           </CardHeader>
           <CardContent>
             <Button asChild>
-              <Link href="/eligibility">Check my eligibility</Link>
+              <Link href="/eligibility">Get my free report</Link>
             </Button>
           </CardContent>
         </Card>
-      ) : (
+      ) : unlocked ? (
         <>
           {!premium && (
             <Card className="border-dashed">
@@ -147,16 +159,12 @@ export function RoadmapView() {
                 <div className="flex gap-3">
                   <Lock className="mt-0.5 size-4 shrink-0 text-muted" />
                   <div>
-                    <p className="text-sm font-medium">This is the standard roadmap for {pathway.shortName}.</p>
-                    <p className="text-sm text-muted">
-                      {ent.has("roadmap")
-                        ? "Generate your report to add target dates and personal tasks here."
-                        : "The personalised roadmap adds target dates for each stage and extra tasks based on your gaps."}
-                    </p>
+                    <p className="text-sm font-medium">Generate your latest report to add target dates and personal gap tasks here.</p>
+                    <p className="text-sm text-muted">Your Full Migration Report access is active.</p>
                   </div>
                 </div>
                 <Button asChild variant="outline" size="sm">
-                  <Link href="/plan">{ent.has("roadmap") ? "Generate report" : "See personalised roadmap"}</Link>
+                  <Link href="/plan">Refresh full report</Link>
                 </Button>
               </CardContent>
             </Card>
@@ -254,6 +262,54 @@ export function RoadmapView() {
             })}
           </ol>
         </>
+      ) : (
+        <div className="space-y-5">
+          {firstStage && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-3">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-sm font-semibold text-white">1</span>
+                  <div>
+                    <CardTitle>Stage 1 preview: {firstStage.title}</CardTitle>
+                    <CardDescription>{firstStage.description}</CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-2">
+                  {firstStagePreview.map((t) => (
+                    <li key={t.id} className="rounded-xl border bg-surface/40 px-4 py-3 text-sm font-medium text-navy-900">
+                      {t.title}
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {stages.slice(1).map((stage) => (
+              <div key={stage.id} className="flex items-start gap-3 rounded-xl border border-dashed bg-surface/50 p-4">
+                <Lock className="mt-0.5 size-4 shrink-0 text-muted" />
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">Stage {stage.index}</p>
+                  <p className="text-sm font-medium text-navy-950">{stage.title}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <LockedFeatureCard
+            title={`Unlock all ${stages.length} stages and ${tasks.length} step-by-step actions for ${pathway.shortName}`}
+            description="Your free view previews Stage 1. Unlock your Full Migration Report to get the complete stage-by-stage checklist, What/Why/How action guides, personal gap tasks and target dates."
+            highlights={[
+              `All ${stages.length} stages (${tasks.length} ordered steps) with progress tracking`,
+              "Detailed What, why and how guides with official links",
+              "Personal gap tasks and estimated target dates from your profile",
+              "Includes 5-country comparison, itemised budget and PDF report",
+            ]}
+          />
+        </div>
       )}
     </div>
   );

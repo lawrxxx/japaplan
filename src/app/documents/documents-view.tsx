@@ -1,19 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { ShieldAlert } from "lucide-react";
+import { FileText, ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { LockedFeatureCard } from "@/components/premium/locked-feature-card";
 import { PathwayPicker } from "@/components/site/pathway-picker";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
+import { useEntitlements } from "@/lib/payments-client";
 import { getPathway } from "@/data/pathways";
 import type { DocumentStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { docKey } from "@/lib/documents";
-
 
 const STATUS_STYLE: Record<DocumentStatus, string> = {
   "not-started": "border-l-navy-500/30",
@@ -21,10 +23,14 @@ const STATUS_STYLE: Record<DocumentStatus, string> = {
   ready: "border-l-brand-600",
 };
 
+const FREE_PREVIEW_COUNT = 3;
+
 export function DocumentsView() {
   const hydrated = useHydrated();
   const selected = useAppState((s) => s.selectedPathway);
   const docs = useAppState((s) => s.documents);
+  const ent = useEntitlements();
+  const unlocked = ent.has("bundle") || ent.has("roadmap");
   const pathway = getPathway(selected);
   if (!hydrated) return <div className="h-96 animate-pulse rounded-2xl bg-surface" />;
 
@@ -36,6 +42,8 @@ export function DocumentsView() {
 
   const items = pathway ? pathway.documents.map((d) => ({ d, key: docKey(pathway.slug, d) })) : [];
   const ready = items.filter((i) => docs[i.key]?.status === "ready").length;
+  const previewItems = items.slice(0, FREE_PREVIEW_COUNT);
+  const lockedCount = Math.max(0, items.length - FREE_PREVIEW_COUNT);
 
   return (
     <div className="space-y-6">
@@ -48,7 +56,7 @@ export function DocumentsView() {
       <Card>
         <CardContent className="grid gap-5 pt-5 sm:grid-cols-2 sm:items-end sm:pt-6">
           <PathwayPicker value={selected} />
-          {pathway && (
+          {pathway && unlocked && (
             <div>
               <div className="mb-2 flex justify-between text-sm">
                 <span className="font-medium">
@@ -58,12 +66,18 @@ export function DocumentsView() {
               <Progress value={items.length ? (ready / items.length) * 100 : 0} />
             </div>
           )}
+          {pathway && !unlocked && (
+            <div className="flex items-center justify-between rounded-xl border bg-surface/60 px-4 py-3 text-sm">
+              <span className="text-muted">Total pathway documents</span>
+              <Badge variant="outline">{items.length} items</Badge>
+            </div>
+          )}
         </CardContent>
       </Card>
       {!pathway ? (
         <Card>
           <CardHeader>
-            <CardTitle>Choose a visa option to see its document checklist</CardTitle>
+            <CardTitle>Choose a visa option to preview its documents</CardTitle>
           </CardHeader>
           <CardContent>
             <Button asChild variant="outline">
@@ -71,7 +85,7 @@ export function DocumentsView() {
             </Button>
           </CardContent>
         </Card>
-      ) : (
+      ) : unlocked ? (
         <Card>
           <CardHeader>
             <CardTitle>Document checklist: {pathway.shortName}</CardTitle>
@@ -110,6 +124,40 @@ export function DocumentsView() {
             })}
           </CardContent>
         </Card>
+      ) : (
+        <div className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle>Starter documents for {pathway.shortName}</CardTitle>
+              <CardDescription>
+                Showing the first {previewItems.length} of {items.length} documents as a quick preview.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {previewItems.map(({ d, key }) => (
+                <div key={key} className="flex items-start gap-3 rounded-xl border bg-surface/40 p-3.5">
+                  <FileText className="mt-0.5 size-4 shrink-0 text-brand-700" />
+                  <p className="text-sm font-medium text-navy-900">{d}</p>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <LockedFeatureCard
+            title={
+              lockedCount > 0
+                ? `Unlock ${lockedCount} more pathway documents and your personal tracker`
+                : `Unlock your personal document tracker for ${pathway.shortName}`
+            }
+            description="Your Full Migration Report gives you the complete pathway document checklist, interactive status tracking, notes, and a printable PDF across your chosen destinations."
+            highlights={[
+              `Complete ${items.length}-item checklist for ${pathway.shortName}`,
+              "Interactive Ready / In progress tracker and personal notes",
+              "Personalised 5-country eligibility and cost breakdown",
+              "Step-by-step migration roadmap with target dates",
+            ]}
+          />
+        </div>
       )}
     </div>
   );

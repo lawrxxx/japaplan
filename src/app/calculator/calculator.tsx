@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ExternalLink, Info, RotateCcw, Save, Trash2 } from "lucide-react";
+import { ExternalLink, Info, Lock, RotateCcw, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, NativeSelect } from "@/components/ui/input";
@@ -11,7 +11,9 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Alert } from "@/components/ui/alert";
+import { LockedFeatureCard } from "@/components/premium/locked-feature-card";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
+import { useEntitlements } from "@/lib/payments-client";
 import { pathways, getPathway } from "@/data/pathways";
 import { countryName } from "@/data/countries";
 import { buildCostLines, COST_GROUPS, defaultCalculatorState, KIND_LABEL, totals } from "@/lib/costs";
@@ -42,6 +44,10 @@ function NairaInput({ value, onCommit, id }: { value: number; onCommit: (n: numb
   );
 }
 
+function roundTo50k(n: number): number {
+  return Math.max(0, Math.round(n / 50_000) * 50_000);
+}
+
 export function Calculator() {
   const hydrated = useHydrated();
   const params = useSearchParams();
@@ -49,6 +55,8 @@ export function Calculator() {
   const selected = useAppState((s) => s.selectedPathway);
   const profile = useAppState((s) => s.profile);
   const saved = useAppState((s) => s.savedCalculations);
+  const ent = useEntitlements();
+  const unlocked = ent.has("bundle") || ent.has("budget_report");
   const [savedMsg, setSavedMsg] = useState("");
 
   const initialSlug =
@@ -95,6 +103,8 @@ export function Calculator() {
   const ratesAreDefault = RATE_KEYS.every((c) => (state.rates[c] ?? DEFAULT_RATES[c]) === DEFAULT_RATES[c]);
   const budget = profile.budgetNgn;
   const blankOfficialLeft = lines.filter((l) => l.unverified && !l.edited).length;
+  const rangeLow = roundTo50k(t.grand * 0.9);
+  const rangeHigh = roundTo50k(t.grand * 1.15);
 
   const saveCalc = () => {
     update((s) => ({
@@ -116,14 +126,14 @@ export function Calculator() {
           <div>
             <p className="font-medium">This is a planning estimate, not a final bill.</p>
             <p className="mt-0.5">
-              Government fees and exchange rates change regularly. Replace any rough figure below with real quotes as you get them.
+              Government fees and exchange rates change regularly. Adjust your currency rates below to see a broad planning range.
             </p>
           </div>
         </Alert>
         <Card>
           <CardHeader>
             <CardTitle>Your assumptions</CardTitle>
-            <CardDescription>Change any figure below and the totals update straight away. Everything saves automatically on this device.</CardDescription>
+            <CardDescription>Choose a country option, family size and exchange rates to preview your planning range.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="space-y-1.5">
@@ -208,107 +218,121 @@ export function Calculator() {
           </CardContent>
         </Card>
 
-        {groupTotals.map((g) => (
-          <Card key={g.id}>
-            <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle>{g.title}</CardTitle>
-                <span className="text-sm font-semibold tabular-nums">{formatNaira(g.total)}</span>
-              </div>
-              <CardDescription>{g.desc}</CardDescription>
-            </CardHeader>
-            <CardContent className="divide-y p-0 sm:p-0">
-              {g.items.map((l) => (
-                <div key={l.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-navy-900">{l.label}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                      <Badge variant={KIND_BADGE[l.kind]}>{l.edited ? "Updated by you" : KIND_LABEL[l.kind]}</Badge>
-                      {l.unverified && !l.edited && (
-                        <span className="font-medium text-muted">Enter the current fee from the official page</span>
-                      )}
-                      {l.original && !l.edited && <span className="text-navy-700">{formatMoney(l.original.amount, l.original.currency)}</span>}
-                      {l.sourceUrl && (
-                        <a href={l.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-700 hover:underline">
-                          <ExternalLink className="size-3" /> Official source
-                        </a>
+        {unlocked ? (
+          groupTotals.map((g) => (
+            <Card key={g.id}>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle>{g.title}</CardTitle>
+                  <span className="text-sm font-semibold tabular-nums">{formatNaira(g.total)}</span>
+                </div>
+                <CardDescription>{g.desc}</CardDescription>
+              </CardHeader>
+              <CardContent className="divide-y p-0 sm:p-0">
+                {g.items.map((l) => (
+                  <div key={l.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-navy-900">{l.label}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                        <Badge variant={KIND_BADGE[l.kind]}>{l.edited ? "Updated by you" : KIND_LABEL[l.kind]}</Badge>
+                        {l.unverified && !l.edited && (
+                          <span className="font-medium text-muted">Enter the current fee from the official page</span>
+                        )}
+                        {l.original && !l.edited && <span className="text-navy-700">{formatMoney(l.original.amount, l.original.currency)}</span>}
+                        {l.sourceUrl && (
+                          <a href={l.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-700 hover:underline">
+                            <ExternalLink className="size-3" /> Official source
+                          </a>
+                        )}
+                      </div>
+                      {l.note && <p className="mt-1 text-xs leading-relaxed text-muted">{l.note}</p>}
+                    </div>
+                    <div className="sm:w-40">
+                      <Label htmlFor={`o-${l.id}`} className="sr-only">
+                        {l.label} amount in naira
+                      </Label>
+                      <NairaInput id={`o-${l.id}`} value={l.amountNgn} onCommit={(n) => patch({ overrides: { ...state.overrides, [l.id]: n } })} />
+                      {l.edited && (
+                        <button
+                          type="button"
+                          className="mt-1 w-full text-right text-xs text-brand-700 hover:underline"
+                          onClick={() => {
+                            const next = { ...state.overrides };
+                            delete next[l.id];
+                            patch({ overrides: next });
+                          }}
+                        >
+                          {l.unverified ? "Clear my figure" : "Use default figure"}
+                        </button>
                       )}
                     </div>
-                    {l.note && <p className="mt-1 text-xs leading-relaxed text-muted">{l.note}</p>}
                   </div>
-                  <div className="sm:w-40">
-                    <Label htmlFor={`o-${l.id}`} className="sr-only">
-                      {l.label} amount in naira
-                    </Label>
-                    <NairaInput id={`o-${l.id}`} value={l.amountNgn} onCommit={(n) => patch({ overrides: { ...state.overrides, [l.id]: n } })} />
-                    {l.edited && (
-                      <button
-                        type="button"
-                        className="mt-1 w-full text-right text-xs text-brand-700 hover:underline"
-                        onClick={() => {
-                          const next = { ...state.overrides };
-                          delete next[l.id];
-                          patch({ overrides: next });
-                        }}
-                      >
-                        {l.unverified ? "Clear my figure" : "Use default figure"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        ))}
+                ))}
+              </CardContent>
+            </Card>
+          ))
+        ) : (
+          <LockedFeatureCard
+            title={`Unlock all ${lines.length} itemised cost lines for ${pathway.shortName}`}
+            description="Your free view shows the overall planning range. Unlock your Full Migration Report to see every official visa fee, test cost, living funds figure, custom naira override and monthly savings plan."
+            highlights={[
+              `${lines.length} line-by-line fees in foreign currency and naira`,
+              "Editable naira overrides and saved budget comparisons",
+              "Direct official government fee page links",
+              "Full 5-country report, document checklist, roadmap and PDF",
+            ]}
+          />
+        )}
 
-        {lines.filter((l) => l.isHeldFunds).map((l) => (
-          <Card key={l.id}>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <CardTitle>Money you need to show</CardTitle>
-                <Badge variant="info">Kept in your account</Badge>
-              </div>
-              <CardDescription>
-                {l.note}. You show this in your bank account as <Term id="proof-of-funds">proof of funds</Term>, and it stays yours to live on after arrival.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-1 text-xs text-muted">
-                {l.unverified && !l.edited && (
-                  <p className="font-medium text-muted">Enter the figure for your family size from the official page.</p>
-                )}
-                <p>
-                  {l.original && !l.edited && <span className="mr-2 text-navy-700">{formatMoney(l.original.amount, l.original.currency)}</span>}
-                  {l.edited && <span className="mr-2 text-navy-700">Entered by you</span>}
-                  {l.sourceUrl && (
-                    <a href={l.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">
-                      Official source
-                    </a>
+        {unlocked &&
+          lines.filter((l) => l.isHeldFunds).map((l) => (
+            <Card key={l.id}>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <CardTitle>Money you need to show</CardTitle>
+                  <Badge variant="info">Kept in your account</Badge>
+                </div>
+                <CardDescription>
+                  {l.note}. You show this in your bank account as <Term id="proof-of-funds">proof of funds</Term>, and it stays yours to live on after arrival.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-1 text-xs text-muted">
+                  {l.unverified && !l.edited && (
+                    <p className="font-medium text-muted">Enter the figure for your family size from the official page.</p>
                   )}
-                </p>
-              </div>
-              <div className="sm:w-40">
-                <Label htmlFor={`o-${l.id}`} className="sr-only">
-                  {l.label} amount in naira
-                </Label>
-                <NairaInput id={`o-${l.id}`} value={l.amountNgn} onCommit={(n) => patch({ overrides: { ...state.overrides, [l.id]: n } })} />
-                {l.edited && (
-                  <button
-                    type="button"
-                    className="mt-1 w-full text-right text-xs text-brand-700 hover:underline"
-                    onClick={() => {
-                      const next = { ...state.overrides };
-                      delete next[l.id];
-                      patch({ overrides: next });
-                    }}
-                  >
-                    {l.unverified ? "Clear my figure" : "Use default figure"}
-                  </button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+                  <p>
+                    {l.original && !l.edited && <span className="mr-2 text-navy-700">{formatMoney(l.original.amount, l.original.currency)}</span>}
+                    {l.edited && <span className="mr-2 text-navy-700">Entered by you</span>}
+                    {l.sourceUrl && (
+                      <a href={l.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">
+                        Official source
+                      </a>
+                    )}
+                  </p>
+                </div>
+                <div className="sm:w-40">
+                  <Label htmlFor={`o-${l.id}`} className="sr-only">
+                    {l.label} amount in naira
+                  </Label>
+                  <NairaInput id={`o-${l.id}`} value={l.amountNgn} onCommit={(n) => patch({ overrides: { ...state.overrides, [l.id]: n } })} />
+                  {l.edited && (
+                    <button
+                      type="button"
+                      className="mt-1 w-full text-right text-xs text-brand-700 hover:underline"
+                      onClick={() => {
+                        const next = { ...state.overrides };
+                        delete next[l.id];
+                        patch({ overrides: next });
+                      }}
+                    >
+                      {l.unverified ? "Clear my figure" : "Use default figure"}
+                    </button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
       </div>
 
       <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
@@ -318,57 +342,84 @@ export function Calculator() {
             <CardDescription>{pathway.name}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {groupTotals.map((g) => (
-              <div key={g.id} className="flex justify-between gap-3 text-sm">
-                <span className="text-muted">{g.title}</span>
-                <span className="tabular-nums">{formatNaira(g.total)}</span>
-              </div>
-            ))}
-            <p className="text-xs text-muted">
-              Official government fees make up {formatNaira(t.official)} of this. The rest are personal planning estimates.
-            </p>
-            {blankOfficialLeft > 0 && (
-              <p className="rounded-lg bg-info-50 px-3 py-2 text-xs text-info-700">
-                {blankOfficialLeft} official figure{blankOfficialLeft > 1 ? "s are" : " is"} set to ₦0 until you enter {blankOfficialLeft > 1 ? "them" : "it"} from the official link.
-              </p>
-            )}
-            <div className="flex justify-between border-t pt-3 font-medium">
-              <span>Money you spend</span>
-              <span className="tabular-nums">{formatNaira(t.spend)}</span>
-            </div>
-            {t.held > 0 && (
-              <div className="flex justify-between text-sm">
-                <span className="text-muted">+ Living funds to hold</span>
-                <span className="tabular-nums">{formatNaira(t.held)}</span>
-              </div>
-            )}
-            <div className="rounded-xl bg-navy-950 p-4 text-white">
-              <p className="text-xs text-white/70">Total you need access to</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{formatNaira(t.grand)}</p>
-              <p className="mt-1 text-xs text-white/70">
-                Estimate only (rates updated {formatDate(state.rates.updatedAt)})
-              </p>
-            </div>
-            {budget != null && budget > 0 && (
-              <Alert variant={budget >= t.grand ? "success" : "warn"}>
-                <p>
-                  Your budget of <strong>{formatNaira(budget)}</strong>{" "}
-                  {budget >= t.grand ? "covers this estimate." : `is ${formatNaira(t.grand - budget)} short of this estimate.`}
+            {unlocked ? (
+              <>
+                {groupTotals.map((g) => (
+                  <div key={g.id} className="flex justify-between gap-3 text-sm">
+                    <span className="text-muted">{g.title}</span>
+                    <span className="tabular-nums">{formatNaira(g.total)}</span>
+                  </div>
+                ))}
+                <p className="text-xs text-muted">
+                  Official government fees make up {formatNaira(t.official)} of this. The rest are personal planning estimates.
                 </p>
-              </Alert>
+                {blankOfficialLeft > 0 && (
+                  <p className="rounded-lg bg-info-50 px-3 py-2 text-xs text-info-700">
+                    {blankOfficialLeft} official figure{blankOfficialLeft > 1 ? "s are" : " is"} set to ₦0 until you enter {blankOfficialLeft > 1 ? "them" : "it"} from the official link.
+                  </p>
+                )}
+                <div className="flex justify-between border-t pt-3 font-medium">
+                  <span>Money you spend</span>
+                  <span className="tabular-nums">{formatNaira(t.spend)}</span>
+                </div>
+                {t.held > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted">+ Living funds to hold</span>
+                    <span className="tabular-nums">{formatNaira(t.held)}</span>
+                  </div>
+                )}
+                <div className="rounded-xl bg-navy-950 p-4 text-white">
+                  <p className="text-xs text-white/70">Total you need access to</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">{formatNaira(t.grand)}</p>
+                  <p className="mt-1 text-xs text-white/70">
+                    Estimate only (rates updated {formatDate(state.rates.updatedAt)})
+                  </p>
+                </div>
+                {budget != null && budget > 0 && (
+                  <Alert variant={budget >= t.grand ? "success" : "warn"}>
+                    <p>
+                      Your budget of <strong>{formatNaira(budget)}</strong>{" "}
+                      {budget >= t.grand ? "covers this estimate." : `is ${formatNaira(t.grand - budget)} short of this estimate.`}
+                    </p>
+                  </Alert>
+                )}
+                <div className="flex flex-col gap-2 pt-1">
+                  <Button onClick={saveCalc}>
+                    <Save /> Save this calculation
+                  </Button>
+                  {savedMsg && <p className="text-center text-xs text-brand-700" role="status">{savedMsg}</p>}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="rounded-xl bg-navy-950 p-4 text-white">
+                  <p className="text-xs text-white/70">Broad planning range</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">
+                    {formatNaira(rangeLow)} to {formatNaira(rangeHigh)}
+                  </p>
+                  <p className="mt-1 text-xs text-white/70">
+                    For {state.applicants} applicant{state.applicants > 1 ? "s" : ""} (rates updated {formatDate(state.rates.updatedAt)})
+                  </p>
+                </div>
+                <div className="flex items-start gap-2 rounded-xl border border-dashed bg-surface/60 p-3 text-xs text-muted">
+                  <Lock className="mt-0.5 size-3.5 shrink-0 text-navy-700" />
+                  <span>
+                    Exact breakdown of all {lines.length} official fees, living funds, budget gap and savings schedule is included in the Full Migration Report.
+                  </span>
+                </div>
+                <div className="flex flex-col gap-2 pt-1">
+                  <Button asChild variant="brand">
+                    <Link href="/checkout?product=bundle">Unlock full breakdown for ₦3,000</Link>
+                  </Button>
+                  <Button asChild variant="outline">
+                    <Link href="/eligibility">Get my free report first</Link>
+                  </Button>
+                </div>
+              </>
             )}
-            <div className="flex flex-col gap-2 pt-1">
-              <Button onClick={saveCalc}>
-                <Save /> Save this calculation
-              </Button>
-              {savedMsg && <p className="text-center text-xs text-brand-700" role="status">{savedMsg}</p>}
-              <Button asChild variant="outline">
-                <Link href="/checkout?product=bundle">Get my full report for ₦3,000</Link>
-              </Button>
-            </div>
           </CardContent>
         </Card>
-        {saved.length > 0 && (
+        {unlocked && saved.length > 0 && (
           <Card>
             <CardHeader>
               <CardTitle className="text-sm">Saved calculations</CardTitle>

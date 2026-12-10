@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import type { CountrySlug } from "@/lib/types";
 import { countryName } from "@/data/countries";
 import { createUnsubscribeToken, sendEmail, type EmailSendResult } from "./email";
@@ -15,7 +16,11 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function siteOrigin(fallbackOrigin?: string): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || fallbackOrigin || "https://japaplan.vercel.app").replace(/\/+$/, "");
+  return (process.env.NEXT_PUBLIC_SITE_URL || fallbackOrigin || "https://japaplan.xyz").replace(/\/+$/, "");
+}
+
+function tokenHash(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex").slice(0, 32);
 }
 
 function escapeHtml(s: string): string {
@@ -172,9 +177,10 @@ export async function sendFreeReportDeliveryEmail(
         "Saved securely so you can return on any device",
       ];
 
+  const keyHash = tokenHash(lead.freeReportToken);
   const idempotencyKey = opts?.resendAttempt
-    ? `free-report-${lead.freeReportToken.slice(0, 48)}-resend-${opts.resendAttempt}`
-    : `free-report-${lead.freeReportToken.slice(0, 48)}-initial`;
+    ? `free-report-${keyHash}-resend-${opts.resendAttempt}`
+    : `free-report-${keyHash}-initial`;
 
   const res = await sendEmail({
     to: lead.email,

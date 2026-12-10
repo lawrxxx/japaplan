@@ -12,17 +12,27 @@ export function isValidReportToken(token: unknown): token is string {
   return typeof token === "string" && REPORT_TOKEN_RE.test(token);
 }
 
-function signingSecret(): string {
+function primarySigningSecret(): string {
   return (
     process.env.APP_SECRET ||
     process.env.BACHS_WEBHOOK_SECRET ||
     process.env.BACHS_API_KEY ||
     "japaplan-local-dev-secret"
-  );
+  ).trim();
 }
 
-function sign(payload: string): string {
-  return crypto.createHmac("sha256", signingSecret()).update(`rpt_s:${payload}`).digest("base64url").slice(0, 32);
+function verifySecrets(): string[] {
+  const candidates = [
+    process.env.APP_SECRET?.trim(),
+    process.env.BACHS_WEBHOOK_SECRET?.trim(),
+    process.env.BACHS_API_KEY?.trim(),
+  ].filter((v): v is string => Boolean(v));
+  if (candidates.length === 0) candidates.push("japaplan-local-dev-secret");
+  return [...new Set(candidates)];
+}
+
+function signWith(payload: string, secret: string): string {
+  return crypto.createHmac("sha256", secret).update(`rpt_s:${payload}`).digest("base64url").slice(0, 32);
 }
 
 export interface StatelessReportPayload {
@@ -75,7 +85,7 @@ export function createStatelessReportToken(input: StatelessReportPayload): strin
     p: compactProfile(input.profile),
   };
   const compressed = zlib.deflateRawSync(Buffer.from(JSON.stringify(wire), "utf8")).toString("base64url");
-  const sig = sign(compressed);
+  const sig = signWith(compressed, primarySigningSecret());
   return `rpt_s_${compressed}.${sig}`;
 }
 
@@ -88,10 +98,12 @@ export function verifyStatelessReportToken(token: string): StatelessReportPayloa
   const sig = rest.slice(dot + 1);
   if (!body || !sig) return null;
 
-  const expected = sign(body);
   const a = Buffer.from(sig);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  const matches = verifySecrets().some((secret) => {
+    const b = Buffer.from(signWith(body, secret));
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  });
+  if (!matches) return null;
 
   try {
     const json = zlib.inflateRawSync(Buffer.from(body, "base64url")).toString("utf8");
