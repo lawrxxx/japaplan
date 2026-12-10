@@ -1,0 +1,202 @@
+# JapaPlan
+
+**Plan your move. Know your options. Take the next step.**
+
+JapaPlan is a mobile-first web app that helps people in Nigeria plan an international move to **Canada, the United Kingdom or Australia**. It offers free planning tools and affordable one-time premium reports, paid in naira through Paystack.
+
+> JapaPlan is an educational planning tool. It does not issue visas, guarantee approval, replace official guidance, or provide regulated immigration advice.
+
+---
+
+## Features
+
+| Free (₦0) | Premium (one-time) |
+| --- | --- |
+| Country and pathway explorer with official sources | Detailed eligibility report: **₦1,000** |
+| Multi-step eligibility checker with a preliminary assessment | Migration budget report: **₦500** |
+| Cost calculator in naira, with official fees, your estimates and variable costs kept separate | Personalised roadmap: **₦1,500** |
+| 7-stage roadmap with task tracking | **Complete migration bundle: ₦3,000** (all of the above plus a PDF) |
+| Document tracker, compare-two-destinations, dashboard | Individual purchases are credited towards the bundle |
+| Local save, export/import and reset | Regenerating a purchased report is always free |
+
+User journey: home → explore country → select pathway → profile (eligibility) → preview → cost estimate → personalised plan preview → paywall → Paystack → server verification → premium report (HTML + PDF) → dashboard.
+
+## Tech stack
+
+- **Next.js 15** (App Router) + **TypeScript**
+- **Tailwind CSS v4** + shadcn/ui-style components (Radix primitives, `class-variance-authority`) in `src/components/ui`
+- **lucide-react** icons, **Geist** font (bundled locally, no network fetch at build time)
+- **localStorage** for profile and progress, **IndexedDB** for generated reports
+- **Paystack** for payments; serverless **route handlers** for initialisation and verification
+- **jsPDF** for client-side PDF reports
+- **zod** for API input validation, **vitest** for tests
+- Deploys to **Vercel**. No database, no registration, no Supabase or Firebase.
+
+## Architecture
+
+```
+src/
+  app/                      pages (App Router) + API route handlers
+    api/payments/initialize   POST: price computed server-side → Paystack initialize
+    api/payments/verify       POST: verify a reference with Paystack
+    api/payments/entitlements POST: re-verify stored references → unlocked products
+    api/payments/recover      POST: restore purchases by email or reference
+    api/reports/generate      POST: verify, then build the premium report SERVER-SIDE
+  components/ui             shadcn-style primitives
+  components/site           layout and shared UI
+  components/premium        paywall + report renderer
+  data/                     countries, pathways, fees, estimates, products (prices)
+  lib/
+    eligibility.ts          rules engine + Canada FSW / Australia points estimates
+    costs.ts                cost lines and totals
+    roadmap.ts              7 stages and task generation
+    storage/schema.ts       versioned local schema + migrations
+    storage/local-store.ts  localStorage external store (useSyncExternalStore)
+    storage/idb.ts          IndexedDB wrapper (reports)
+    storage/repository.ts   DataRepository interface (swap for a cloud repo later)
+    payments-client.ts      checkout, verification, entitlements, recovery
+    server/                 server-only: Paystack client, entitlements, report builder
+    pdf.ts                  PDF export
+```
+
+### Payment security model
+
+- The **browser never sends an amount**. `initialize` looks up the price in `src/data/products.ts`, subtracts credit only for purchases **verified with Paystack** that used the same email, and refuses (HTTP 409) if you already own the product.
+- Transactions carry metadata `{ app: "japaplan", product_id, client_id, credited_references }`.
+- **Verification** (server, secret key) requires: `status === "success"`, `currency === "NGN"`, `metadata.app === "japaplan"`, a known product, and `amount === expected price × 100`. For a discounted bundle, the expected price is recalculated from the credited references, which are themselves re-verified and must belong to the same buyer email.
+- **Premium content is generated on the server** (`/api/reports/generate`) only after every reference is re-verified. The browser stores receipts only as references. They are re-checked with Paystack on every visit, and a forged local receipt unlocks nothing.
+- A Paystack redirect proves nothing by itself: the callback page always calls `/api/payments/verify`.
+- **Abandoned or failed** payments are shown as such and the pending reference can be dismissed. **Pending** payments (e.g. bank transfer) are retried automatically and can be re-checked from the dashboard.
+- **Recovery**: by email (Paystack customer → successful transactions filtered to `app=japaplan`) or by payment reference.
+- `PAYSTACK_SECRET_KEY` is only read in `server-only` modules and never sent to the browser.
+
+### Local-first data
+
+- `localStorage` key `japaplan:state` holds a versioned `LocalState` (`schemaVersion`). Migrations live in `MIGRATIONS` in `src/lib/storage/schema.ts`. Each entry upgrades one version, and unknown fields are merged with defaults.
+- IndexedDB database `japaplan`, store `reports`, holds generated reports.
+- Settings page: **export** (JSON backup with state and reports), **import**, **reset**, **restore purchases**.
+- No passport scans or ID documents are stored. The document tracker records status and notes only.
+
+### Adding accounts and a cloud database later
+
+All report and backup access goes through the `DataRepository` interface (`src/lib/storage/repository.ts`). To add accounts:
+
+1. Implement `CloudRepository` against your API and export it instead of `LocalRepository`.
+2. Persist `LocalState` (it is already JSON-serialisable) per user, and use `clientId` to merge anonymous local data on first sign-in.
+3. Optionally record verified receipts in your database. The Paystack verification logic in `src/lib/server/entitlements.ts` stays the same.
+
+## Immigration data: read before launch
+
+All fees and rules live in `src/data/pathways.ts` and `src/data/countries.ts`, with an official source URL for each item.
+
+**Status: every record is `needs-verification` with `verifiedOn: null`.** The data was compiled from last-known figures published on the official sites (IRCC, UK Visas and Immigration, Department of Home Affairs), but it could not be re-checked against the live pages while building. The UI shows a "Requires verification" badge and the official link next to every figure.
+
+Before launch, for each record:
+
+1. Open every `sourceUrl` and `sources` link.
+2. Confirm or correct each fee, funds amount and rule.
+3. Set `status: "verified"` and `verifiedOn: "YYYY-MM-DD"`, and update `DATASET_COMPILED_ON` in `src/data/meta.ts`.
+
+Other figures:
+
+- The non-government cost estimates (`src/data/estimates.ts`) are rough starting points. They are labelled "your estimate" or "variable", and users can edit them.
+- Exchange rates (`src/lib/rates.ts`) are editable assumptions, not live rates.
+- Points estimates follow the published Canada FSW six-factor grid and the Australian points test, simplified (adaptability, partner and bonus points are not fully modelled). The UI says so and links to the official calculators.
+- Planning months are JapaPlan's planning estimates, not official processing times.
+
+## Getting started
+
+Requirements: Node.js 20+ and npm.
+
+```bash
+npm install
+```
+
+```bash
+cp .env.example .env.local
+```
+
+Add your Paystack **test** secret key to `.env.local`, then:
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3000. The free tools work without a Paystack key. Without one, purchase buttons show "Payments are not configured on this server yet."
+
+### Environment variables
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `PAYSTACK_SECRET_KEY` | For payments | `sk_test_…` or `sk_live_…`. Server-side only. Never prefix with `NEXT_PUBLIC_`. |
+| `NEXT_PUBLIC_SITE_URL` | Recommended in production | Used for the Paystack callback URL, e.g. `https://japaplan.example`. |
+| `NEXT_PUBLIC_CONTACT_EMAIL` | Optional | Shown on `/contact`. |
+| `PAYSTACK_API_BASE` | Tests only | Points the server at the local Paystack mock. Ignored in production builds unless `JAPAPLAN_E2E=1`. |
+
+## Testing
+
+### Unit and integration tests
+
+```bash
+npm test
+```
+
+These cover pricing and upgrade credits, never charging twice, eligibility rules and points grids, cost calculations, local data migrations, and **server-side payment verification** against a mocked Paystack: underpayment, wrong currency, failed and abandoned payments, foreign transactions, forged upgrade credits and malformed references.
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm run lint
+```
+
+### End-to-end tests (browser + mock Paystack)
+
+The e2e scripts use Playwright (`npm i -D playwright && npx playwright install chromium` if you don't have it).
+
+```bash
+npm run build
+```
+
+```bash
+MOCK_PORT=4555 npm run e2e:mock
+```
+
+In a second terminal:
+
+```bash
+JAPAPLAN_E2E=1 PAYSTACK_API_BASE=http://localhost:4555 PAYSTACK_SECRET_KEY=sk_test_mock npx next start -p 3123
+```
+
+In a third terminal:
+
+```bash
+node tests/e2e/journey.cjs
+```
+
+```bash
+node tests/e2e/premium.cjs
+```
+
+`journey.cjs` walks the free flow on an iPhone viewport: eligibility in 4 steps, result, choose pathway, plan, paywall, calculator, roadmap, documents, dashboard, and reload persistence. `premium.cjs` buys a ₦1,000 report, checks the bundle is discounted to ₦2,000, buys it, generates the report, downloads the PDF, checks duplicate prevention, rejects a forged local receipt, and restores purchases by email on a fresh browser.
+
+### Manual test with Paystack test mode
+
+1. Set `PAYSTACK_SECRET_KEY=sk_test_…` and run `npm run dev`.
+2. Complete the eligibility checker, open **Your plan** and click **Unlock complete plan**.
+3. Pay with a Paystack test card. You return to `/payment/callback`, which verifies the payment before unlocking.
+4. Try cancelling a checkout to see the abandoned state, then use **Data & purchases → Restore purchases** in a private window.
+
+## Deployment (Vercel)
+
+1. Push the repository to GitHub and import it in Vercel (framework: Next.js; defaults are fine).
+2. Add `PAYSTACK_SECRET_KEY` (live key for production, test key for preview deployments) and `NEXT_PUBLIC_SITE_URL`.
+3. Deploy. API routes run as Node.js serverless functions.
+4. In the Paystack dashboard you don't need a webhook for this flow, because verification happens on callback and on every visit. You can add one later if you introduce a database.
+
+## Known limitations
+
+- Receipts are tied to Paystack references. Anyone holding a valid reference can unlock its report, so treat references like a receipt code.
+- The in-memory rate limiter and verification cache are per serverless instance (best effort).
+- Express Entry CRS scores are not calculated, only the FSW 67-point eligibility grid.
