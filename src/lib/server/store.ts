@@ -286,7 +286,13 @@ export async function saveStoredReport(input: {
 }): Promise<StoredReport> {
   const store = await readStore();
   const now = new Date().toISOString();
-  const token = input.existingToken && store.reports[input.existingToken] ? input.existingToken : newSecureToken("rpt");
+  const isStateless = Boolean(input.existingToken?.startsWith("rpt_s_") && isValidReportToken(input.existingToken));
+  const token =
+    isStateless && input.existingToken
+      ? input.existingToken
+      : input.existingToken && store.reports[input.existingToken]
+        ? input.existingToken
+        : newSecureToken("rpt");
   const prev = store.reports[token];
   const record: StoredReport = {
     token,

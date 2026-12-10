@@ -417,5 +417,18 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
     // Tampered token must be rejected
     expect(verifyStatelessReportToken(`${token}x`)).toBeNull();
     expect(verifyStatelessReportToken(token.replace("rpt_s_", "rpt_s_A"))).toBeNull();
+
+    // saveStoredReport must preserve rpt_s_ tokens rather than replacing with random hex
+    const saved = await saveStoredReport({
+      leadId: "lead_stateless_test",
+      email: "adaeze@example.com",
+      firstName: "Adaeze",
+      profile: decoded!.profile,
+      pathwaySlug: "de-opportunity-card",
+      calculator: null,
+      freeReport: buildFreeReport({ firstName: "Adaeze", profile: decoded!.profile }),
+      existingToken: token,
+    });
+    expect(saved.token).toBe(token);
   });
 });
