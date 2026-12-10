@@ -112,6 +112,17 @@ Other figures:
 - Points estimates follow the published Canada FSW six-factor grid and the Australian points test, simplified (adaptability, partner and bonus points are not fully modelled). The UI says so and links to the official calculators.
 - Planning months are JapaPlan's planning estimates, not official processing times.
 
+### Canada: Rural Community Immigration Program (RCIP)
+
+Program data lives in `src/data/rcip.ts` (requirements, the pilot-to-program transition notice, the community directory and the 11-stage roadmap); the pathway record is `canada-rcip` in `src/data/pathways.ts`. The assessment is in `src/lib/rcip-assessment.ts` and never says "eligible": it returns *potentially suitable*, *requirements still outstanding*, *currently missing key requirements* or *insufficient information to assess*, with reasons.
+
+It was written from a brief summarising IRCC's November 2026 announcement. canada.ca could not be reached while building, so:
+
+- No minimum language scores, education levels, exemptions, wage rules or occupation lists are stored.
+- Government fees and settlement funds for this program are flagged `amountUnverified` and count as ₦0 until the user enters them in the calculator; the UI and reports say so.
+- The 14 communities are `expected` participants with no website, sectors, occupations, employers or vacancies. Fill those fields only from official community or IRCC pages, then set `verifiedOn`. A designated employer needs a source link and a verified date, or it won't be listed.
+- The official links in `RCIP_SOURCES` have not been confirmed to open. Check each one and set `RCIP_VERIFICATION.linksChecked`.
+
 ## Getting started
 
 Requirements: Node.js 20+ and npm.
@@ -195,7 +206,13 @@ node tests/e2e/premium.cjs
 node tests/e2e/checkout.cjs
 ```
 
+```bash
+node tests/e2e/rcip.cjs
+```
+
 `checkout.cjs` runs on mobile and desktop. It checks the method order (Bank Transfer, Card, USSD, Bank) with bank transfer selected by default, and that removed or unconfigured methods aren't listed. It covers an in-app bank transfer (account details shown, not unlocked while pending, unlocks automatically once settled), an expired transfer, resuming an unfinished transfer instead of creating a duplicate, in-app USSD with a failed verification, declined / cancelled / successful card, direct bank, and the owned-product guard. Server checks: disabled or removed methods, unlisted USSD banks and browser-supplied amounts are refused, an unpaid transfer doesn't verify, missing account details fall back to hosted checkout, and the webhook rejects bad signatures and re-verifies idempotently. It waits a minute between runs because checkout starts are rate-limited.
+
+`rcip.cjs` walks the Rural Community Immigration Program on mobile and desktop: discovery from the home and Canada pages, the landing page and community directory filters, the eligibility checker's RCIP questions and result, the 11-stage roadmap, the calculator's unverified amounts and separate settlement funds, the compare row, and (on mobile) a bundle purchase with the RCIP report and PDF.
 
 `journey.cjs` walks the free flow on an iPhone viewport: eligibility in 4 steps, result, choose pathway, plan, paywall, calculator, roadmap, documents, dashboard, and reload persistence. `premium.cjs` buys a ₦1,000 report, checks the bundle is discounted to ₦2,000, buys it, generates the report, downloads the PDF, checks duplicate prevention, rejects a forged local receipt, checks that an email lookup only shows masked hints, restores purchases and plan answers on a fresh browser with the payment reference, and checks that re-buying with a known email is refused without leaking receipts.
 

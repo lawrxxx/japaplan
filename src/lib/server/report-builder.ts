@@ -6,7 +6,10 @@ import { countryName } from "@/data/countries";
 import { DATASET_BASIS, DATASET_COMPILED_ON } from "@/data/meta";
 import { assessAll, assessPathway, pointsFor, LEVEL_LABEL } from "@/lib/eligibility";
 import { buildCostLines, defaultCalculatorState, totals } from "@/lib/costs";
-import { STAGES, standardTasks } from "@/lib/roadmap";
+import { mapStage, stagesFor, standardTasks } from "@/lib/roadmap";
+import { COMMUNITY_STATUS_LABEL, RCIP_COMMUNITIES, RCIP_LINKS, RCIP_REQUIREMENTS, RCIP_TRANSITION, RCIP_VERIFICATION, getCommunity } from "@/data/rcip";
+import { RCIP_FACTORS, emptyRcipAnswers } from "@/lib/rcip-assessment";
+import type { CheckOutcome, RoadmapStageId } from "@/lib/types";
 import { DEFAULT_RATES } from "@/lib/rates";
 import { randomId } from "@/lib/utils";
 import { actionsFor } from "@/lib/next-actions";
@@ -15,6 +18,7 @@ import {
   type BudgetSection,
   type EligibilitySection,
   type PremiumReport,
+  type RcipSection,
   type ReportAssessment,
   type RoadmapSection,
 } from "@/lib/report-types";
@@ -55,6 +59,9 @@ function buildBudget(profile: MigrationProfile, pathway: Pathway, calc: Calculat
     "Proof of funds is money you must hold in your account — you usually keep it, but you cannot spend it before applying.",
     "Your estimates and variable expenses are planning figures; replace them with real quotes.",
   ];
+  if (pathway.fees.some((f) => f.amountUnverified) || pathway.proofOfFunds?.amountUnverified) {
+    notes.unshift("Some official amounts for this pathway are not yet verified and count as ₦0 until you enter them in the calculator from the official page. Your real total will be higher.");
+  }
   if (pathway.country === "canada" && pathway.category === "skilled-pr" && (profile.dependants ?? 0) > 0) {
     notes.push("Family members add IRCC fees and increase the settlement funds required — check the official tables.");
   }
@@ -85,9 +92,15 @@ function buildRoadmap(profile: MigrationProfile, pathway: Pathway): RoadmapSecti
   const [minM, maxM] = pathway.planningMonths;
   const months = Math.min(Math.max(profile.targetMonths || maxM, minM), 36);
   const assessment = assessPathway(profile, pathway);
-  const personal: { stage: (typeof STAGES)[number]["id"]; title: string }[] = [];
+  const personal: { stage: RoadmapStageId; title: string; links?: SourceLink[] }[] = [];
+  const isRcip = pathway.rules.assessment === "rcip";
   for (const c of assessment.checks) {
     if (c.outcome === "met") continue;
+    if (isRcip) {
+      const t = rcipPersonalTask(c.factor, c.outcome);
+      if (t) personal.push(t);
+      continue;
+    }
     if (c.factor === "Language") personal.push({ stage: "exams", title: `Prepare for and book your English test — target ${pathway.rules.languageNote}` });
     if (c.factor === "Job offer") personal.push({ stage: "application-prep", title: "Apply to at least 10 roles with approved sponsors each month until you secure an offer" });
     if (c.factor === "School admission") personal.push({ stage: "application-prep", title: "Apply to 3–5 licensed institutions to improve your chances of an offer" });
@@ -96,12 +109,12 @@ function buildRoadmap(profile: MigrationProfile, pathway: Pathway): RoadmapSecti
     if (c.factor === "Points test") personal.push({ stage: "research", title: "Re-check your points with the official calculator after each test result" });
   }
   const tasks = [
-    ...personal.map((t, i) => ({ id: `${pathway.slug}:personal-${i}`, stage: t.stage, title: t.title, personal: true })),
-    ...standardTasks(pathway).map((t) => ({ id: t.id, stage: t.stage, title: t.title, personal: false })),
+    ...personal.map((t, i) => ({ id: `${pathway.slug}:personal-${i}`, stage: mapStage(pathway, t.stage), title: t.title, personal: true, links: t.links })),
+    ...standardTasks(pathway).map((t) => ({ id: t.id, stage: t.stage, title: t.title, personal: false, links: t.links })),
   ];
 
   let cursor = start;
-  const stages = STAGES.map((s) => {
+  const stages = stagesFor(pathway).map((s) => {
     const span = Math.max(0.5, months * s.weight);
     const begin = cursor;
     const end = addMonths(begin, Math.round(span) || 1);
@@ -111,7 +124,7 @@ function buildRoadmap(profile: MigrationProfile, pathway: Pathway): RoadmapSecti
       title: s.title,
       start: begin.toISOString(),
       end: end.toISOString(),
-      tasks: tasks.filter((t) => t.stage === s.id).map(({ id, title, personal }) => ({ id, title, personal })),
+      tasks: tasks.filter((t) => t.stage === s.id).map(({ id, title, personal, links }) => ({ id, title, personal, ...(links?.length ? { links } : {}) })),
     };
   });
   return {
@@ -122,6 +135,87 @@ function buildRoadmap(profile: MigrationProfile, pathway: Pathway): RoadmapSecti
     planningMonths: pathway.planningMonths,
     stages,
     documents: pathway.documents,
+  };
+}
+
+function rcipPersonalTask(factor: string, outcome: CheckOutcome): { stage: RoadmapStageId; title: string; links?: SourceLink[] } | null {
+  switch (factor) {
+    case RCIP_FACTORS.community:
+      return { stage: "rcip-communities", title: "Pick one or two participating communities from the directory to focus your job search", links: [RCIP_LINKS.announcement] };
+    case RCIP_FACTORS.jobOffer:
+      return { stage: "rcip-job-offer", title: "Apply to designated employers in your chosen communities every month until you secure an offer", links: [RCIP_LINKS.eligibility] };
+    case RCIP_FACTORS.designated:
+      return { stage: "rcip-employers", title: "Get written confirmation from the community that your employer is designated", links: [RCIP_LINKS.eligibility] };
+    case RCIP_FACTORS.recommendation:
+      return outcome === "partial"
+        ? { stage: "rcip-recommendation", title: "Follow up with the community on your recommendation and keep documents ready", links: [RCIP_LINKS.eligibility] }
+        : { stage: "rcip-recommendation", title: "Prepare your community recommendation application as soon as you have a qualifying offer", links: [RCIP_LINKS.eligibility] };
+    case RCIP_FACTORS.experience:
+      return { stage: "rcip-experience", title: "Work out your related hours for the last 3 years and check IRCC's exemptions", links: [RCIP_LINKS.workExperience] };
+    case RCIP_FACTORS.language:
+      return { stage: "rcip-language", title: "Confirm your test is approved for the RCIP and your result meets IRCC's minimum", links: [RCIP_LINKS.language] };
+    case RCIP_FACTORS.education:
+      return { stage: "rcip-education", title: "Start your Educational Credential Assessment now if IRCC requires one for you", links: [RCIP_LINKS.education] };
+    case RCIP_FACTORS.funds:
+      return { stage: "rcip-funds", title: "Look up the settlement-funds amount for your family size and set a monthly savings target", links: [RCIP_LINKS.funds] };
+    default:
+      return null;
+  }
+}
+
+const RCIP_REQ_FACTORS: Record<string, string[]> = {
+  "job-offer": [RCIP_FACTORS.jobOffer, RCIP_FACTORS.designated],
+  recommendation: [RCIP_FACTORS.recommendation],
+  experience: [RCIP_FACTORS.experience],
+  language: [RCIP_FACTORS.language],
+  education: [RCIP_FACTORS.education],
+  funds: [RCIP_FACTORS.funds],
+};
+const OUTCOME_RANK: Record<CheckOutcome, number> = { "not-met": 0, unknown: 1, partial: 2, met: 3 };
+
+export function buildRcipSection(profile: MigrationProfile, pathway: Pathway): RcipSection {
+  const a = assessPathway(profile, pathway);
+  const gaps = RCIP_REQUIREMENTS.map((r) => {
+    const checks = a.checks.filter((c) => RCIP_REQ_FACTORS[r.id].includes(c.factor));
+    const worst = [...checks].sort((x, y) => OUTCOME_RANK[x.outcome] - OUTCOME_RANK[y.outcome])[0];
+    return {
+      id: r.id,
+      title: r.title,
+      rule: r.rule,
+      outcome: worst?.outcome ?? "unknown",
+      detail: checks.map((c) => c.detail).join(" "),
+      meaning: r.meaning,
+      prepare: r.prepare,
+      source: r.source,
+    };
+  });
+  const answers = { ...emptyRcipAnswers(), ...(profile.rcip ?? {}) };
+  const preferred = getCommunity(answers.community);
+  const communities = RCIP_COMMUNITIES.map((c) => ({
+    id: c.id,
+    name: c.name,
+    province: c.province,
+    statusLabel: COMMUNITY_STATUS_LABEL[c.status],
+    preferred: c.id === preferred?.id,
+    sameProvince: !!preferred && c.province === preferred.province && c.id !== preferred.id,
+    website: c.website,
+    prioritySectors: c.prioritySectors,
+    eligibleOccupations: c.eligibleOccupations,
+    designatedEmployers: c.designatedEmployers.length,
+    toCheck: [
+      ...(c.status === "expected" ? ["Whether it is confirmed as a participant in the permanent program"] : []),
+      ...(c.website ? [] : ["Its official program website and application instructions"]),
+      ...(c.prioritySectors.length ? [] : ["Its priority sectors"]),
+      ...(c.eligibleOccupations.length ? [] : [`Whether it accepts your occupation${profile.occupationTitle ? ` (${profile.occupationTitle})` : ""}`]),
+      ...(c.designatedEmployers.length ? [] : ["Its current list of designated employers and vacancies"]),
+    ],
+  })).sort((x, y) => Number(y.preferred) - Number(x.preferred) || Number(y.sameProvince) - Number(x.sameProvince));
+  return {
+    verdict: a.verdict!,
+    gaps,
+    communities,
+    transition: { announcedOn: RCIP_TRANSITION.announcedOn, pilotClosesOn: RCIP_TRANSITION.pilotClosesOn, body: RCIP_TRANSITION.body, source: RCIP_TRANSITION.source },
+    verificationNote: RCIP_VERIFICATION.note,
   };
 }
 
@@ -154,6 +248,9 @@ export function buildPremiumReport(input: {
   if (grants.includes("eligibility_report")) report.eligibility = buildEligibility(profile);
   if (grants.includes("budget_report")) report.budget = buildBudget(profile, pathway, input.calculator);
   if (grants.includes("roadmap")) report.roadmap = buildRoadmap(profile, pathway);
+  if (pathway.rules.assessment === "rcip" && grants.includes("eligibility_report")) {
+    report.rcip = buildRcipSection(profile, pathway);
+  }
 
   const sources = new Map<string, SourceLink>();
   for (const s of pathway.sources) sources.set(s.url, s);

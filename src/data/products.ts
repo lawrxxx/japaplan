@@ -24,7 +24,8 @@ export const products: Record<ProductId, Product> = {
     priceNgn: 1000,
     description: "A factor-by-factor assessment across every supported pathway, with indicative points scores and what to improve.",
     includes: [
-      "Assessment against all 8 pathways in Canada, the UK and Australia",
+      "Assessment against every pathway in Canada, the UK and Australia",
+      "Rural Community Immigration Program: requirement gap analysis and community selection report",
       "Factor-by-factor breakdown with your gaps",
       "Indicative Canada FSW and Australia points estimates",
       "Ranked pathway recommendations for your profile",
@@ -52,7 +53,7 @@ export const products: Record<ProductId, Product> = {
     priceNgn: 1500,
     description: "A dated, step-by-step plan for your chosen pathway with personal tasks based on your gaps.",
     includes: [
-      "Target dates for each of the 7 stages",
+      "Target dates for each stage of your pathway (11 stages for the Rural Community Immigration Program)",
       "Extra tasks generated from your eligibility gaps",
       "Document preparation checklist",
       "Estimated application timeline",

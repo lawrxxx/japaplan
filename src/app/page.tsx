@@ -9,12 +9,13 @@ import { pathways, pathwaysFor } from "@/data/pathways";
 import { productList } from "@/data/products";
 import { formatNaira } from "@/lib/utils";
 import { CountryMark } from "@/components/site/country-mark";
+import { RCIP_PATHWAY_SLUG } from "@/data/rcip";
 
 const steps = [
   { icon: Compass, title: "Explore your options", body: "Compare Canada, the UK and Australia and the main routes people use to move." },
   { icon: ClipboardCheck, title: "Check your eligibility", body: "Answer a few questions and see which pathways fit your age, education, experience and budget." },
   { icon: Calculator, title: "Estimate your costs", body: "See official fees and your own estimates in naira, with proof of funds kept separate." },
-  { icon: Route, title: "Follow your roadmap", body: "Work through seven clear stages, tick off tasks and track your documents." },
+  { icon: Route, title: "Follow your roadmap", body: "Work through clear stages for your pathway, tick off tasks and track your documents." },
 ];
 
 const free = [
@@ -156,6 +157,29 @@ export default function HomePage() {
             </Link>
           </Button>
         </div>
+      </section>
+
+      {/* New pathway */}
+      <section aria-labelledby="rcip-new" className="mx-auto max-w-6xl px-4 pt-14 sm:px-6">
+        <Card className="border-brand-600 bg-brand-50/40">
+          <CardHeader>
+            <Badge variant="brand" className="w-fit">New · Canada</Badge>
+            <CardTitle id="rcip-new" className="mt-2 text-xl">Build your future in rural Canada</CardTitle>
+            <CardDescription className="max-w-2xl leading-relaxed">
+              Explore Canada&apos;s Rural Community Immigration Program: a route to permanent residence for skilled workers who take a job with an approved employer in a participating smaller community. See the communities, requirements, costs in naira and an 11-stage roadmap.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2 sm:flex-row">
+            <Button asChild>
+              <Link href={`/eligibility?country=canada&pathway=${RCIP_PATHWAY_SLUG}`}>
+                Check my eligibility <ArrowRight />
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href={`/countries/canada/${RCIP_PATHWAY_SLUG}`}>Explore the program</Link>
+            </Button>
+          </CardContent>
+        </Card>
       </section>
 
       {/* How it works */}

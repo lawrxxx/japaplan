@@ -32,6 +32,16 @@ export const profileSchema = z.object({
   hasAdmission: z.enum(["yes", "no", ""]),
   targetMonths: z.number().int().min(1).max(60),
   updatedAt: z.string().max(40),
+  rcip: z
+    .object({
+      employerDesignated: z.enum(["yes", "no", "unsure", ""]),
+      community: z.string().max(60),
+      recommendation: z.enum(["yes", "applied", "no", ""]),
+      recentExperience: z.enum(["yes", "no", "unsure", ""]),
+      educationAssessed: z.enum(["yes", "no", "unsure", ""]),
+      settlementFundsNgn: z.number().min(0).max(1e12).nullable(),
+    })
+    .optional(),
 });
 
 const rates = z.object({

@@ -1,13 +1,6 @@
-import type { Pathway, RoadmapStageId } from "./types";
+import type { Pathway, RoadmapStage, RoadmapStageId, SourceLink, StandardStageId } from "./types";
 
-export interface RoadmapStage {
-  id: RoadmapStageId;
-  index: number;
-  title: string;
-  description: string;
-  /** share of the total planning time this stage typically takes (sums to 1) */
-  weight: number;
-}
+export type { RoadmapStage };
 
 export const STAGES: RoadmapStage[] = [
   { id: "research", index: 1, title: "Research and eligibility", description: "Pick a pathway and confirm you meet the core requirements.", weight: 0.1 },
@@ -25,10 +18,25 @@ export interface RoadmapTask {
   title: string;
   detail?: string;
   personal?: boolean;
+  /** Official resources for this task, shown beside it. */
+  links?: SourceLink[];
+}
+
+/** The stages a pathway's roadmap uses: its own, or the standard seven. */
+export function stagesFor(pathway: Pathway | null | undefined): RoadmapStage[] {
+  return pathway?.roadmapStages?.length ? pathway.roadmapStages : STAGES;
+}
+
+/** Where a task written for a standard stage belongs in this pathway's stages. */
+export function mapStage(pathway: Pathway, stage: RoadmapStageId): RoadmapStageId {
+  const stages = stagesFor(pathway);
+  if (stages.some((s) => s.id === stage)) return stage;
+  const target = stages.find((s) => s.absorbs?.includes(stage as StandardStageId));
+  return target?.id ?? stages[0].id;
 }
 
 /** General tasks that apply to everyone, regardless of pathway. */
-const GENERAL: Omit<RoadmapTask, "id">[] = [
+const GENERAL: (Omit<RoadmapTask, "id" | "stage"> & { stage: StandardStageId })[] = [
   { stage: "research", title: "Read the official guidance page for your chosen pathway end to end" },
   { stage: "documents", title: "Renew your international passport if it expires within 18 months" },
   { stage: "documents", title: "Request official transcripts and certificates from your schools" },
@@ -44,13 +52,14 @@ function slugify(s: string): string {
 
 export function standardTasks(pathway: Pathway): RoadmapTask[] {
   const tasks: RoadmapTask[] = [
-    ...pathway.steps.map((s) => ({ stage: s.stage, title: s.title, detail: s.detail })),
-    ...GENERAL,
+    ...pathway.steps.map((s) => ({ stage: s.stage, title: s.title, detail: s.detail, links: s.links })),
+    ...GENERAL.map((g) => ({ ...g, stage: mapStage(pathway, g.stage) })),
   ].map((t) => ({ ...t, id: `${pathway.slug}:${slugify(t.title)}` }));
-  const order = new Map(STAGES.map((s) => [s.id, s.index]));
+  const order = new Map(stagesFor(pathway).map((s) => [s.id, s.index]));
+  // stable sort keeps pathway steps ahead of general tasks within a stage
   return tasks.sort((a, b) => (order.get(a.stage) ?? 0) - (order.get(b.stage) ?? 0));
 }
 
-export function groupByStage<T extends { stage: RoadmapStageId }>(tasks: T[]): { stage: RoadmapStage; tasks: T[] }[] {
-  return STAGES.map((stage) => ({ stage, tasks: tasks.filter((t) => t.stage === stage.id) }));
+export function groupByStage<T extends { stage: RoadmapStageId }>(tasks: T[], pathway?: Pathway | null): { stage: RoadmapStage; tasks: T[] }[] {
+  return stagesFor(pathway).map((stage) => ({ stage, tasks: tasks.filter((t) => t.stage === stage.id) }));
 }

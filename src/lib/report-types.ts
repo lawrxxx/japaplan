@@ -1,4 +1,6 @@
 import type {
+  AssessmentVerdict,
+  CheckOutcome,
   CostLine,
   CountrySlug,
   ExchangeRates,
@@ -50,9 +52,40 @@ export interface RoadmapSection {
     title: string;
     start: string;
     end: string;
-    tasks: { id: string; title: string; personal: boolean }[];
+    tasks: { id: string; title: string; personal: boolean; links?: SourceLink[] }[];
   }[];
   documents: string[];
+}
+
+export interface RcipSection {
+  verdict: AssessmentVerdict;
+  /** Requirement-by-requirement gap analysis, in the order the program works. */
+  gaps: {
+    id: string;
+    title: string;
+    rule: string;
+    outcome: CheckOutcome;
+    detail: string;
+    meaning: string;
+    prepare: string[];
+    source: SourceLink;
+  }[];
+  /** Community selection report: preferred community first, then the same province, then the rest. */
+  communities: {
+    id: string;
+    name: string;
+    province: string;
+    statusLabel: string;
+    preferred: boolean;
+    sameProvince: boolean;
+    website: SourceLink | null;
+    prioritySectors: string[];
+    eligibleOccupations: string[];
+    designatedEmployers: number;
+    toCheck: string[];
+  }[];
+  transition: { announcedOn: string; pilotClosesOn: string; body: string[]; source: SourceLink };
+  verificationNote: string;
 }
 
 export interface PremiumReport {
@@ -66,6 +99,8 @@ export interface PremiumReport {
   eligibility?: EligibilitySection;
   budget?: BudgetSection;
   roadmap?: RoadmapSection;
+  /** Present when the report's pathway is Canada's Rural Community Immigration Program. */
+  rcip?: RcipSection;
   sources: SourceLink[];
   dataset: { compiledOn: string; basis: string };
   disclaimer: string;

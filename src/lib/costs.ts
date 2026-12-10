@@ -43,12 +43,13 @@ export function buildCostLines(pathway: Pathway, state: CalculatorState): CostLi
       label: fee.label,
       category: fee.kind === "official" ? "application" : "assessment",
       kind: "official",
-      amountNgn: isEdited ? edited : toNaira(amt, fee.currency, rates),
+      amountNgn: isEdited ? edited : fee.amountUnverified ? 0 : toNaira(amt, fee.currency, rates),
       edited: isEdited || undefined,
-      original: { amount: amt, currency: fee.currency },
-      note: [multipliers.join(" "), fee.note].filter(Boolean).join(" · ") || undefined,
+      original: fee.amountUnverified ? undefined : { amount: amt, currency: fee.currency },
+      note: [fee.amountUnverified ? "" : multipliers.join(" "), fee.note].filter(Boolean).join(" · ") || undefined,
       status: fee.status,
       sourceUrl: fee.sourceUrl,
+      unverified: fee.amountUnverified || undefined,
     });
   }
 
@@ -73,17 +74,22 @@ export function buildCostLines(pathway: Pathway, state: CalculatorState): CostLi
 
   if (pathway.proofOfFunds && state.includeProofOfFunds) {
     const f = pathway.proofOfFunds;
+    const id = "official-proof-of-funds";
+    const userValue = overrides[id];
+    const isEdited = typeof userValue === "number" && Number.isFinite(userValue);
     lines.push({
-      id: "official-proof-of-funds",
+      id,
       label: "Proof of funds (money you must show, not spend)",
       category: "funds",
       kind: "official",
-      amountNgn: toNaira(f.amount, f.currency, rates),
-      original: { amount: f.amount, currency: f.currency },
+      amountNgn: isEdited ? userValue : f.amountUnverified ? 0 : toNaira(f.amount, f.currency, rates),
+      edited: isEdited || undefined,
+      original: f.amountUnverified ? undefined : { amount: f.amount, currency: f.currency },
       note: f.basis,
       status: f.status,
       sourceUrl: f.sourceUrl,
       isHeldFunds: true,
+      unverified: f.amountUnverified || undefined,
     });
   }
   return lines;
@@ -108,12 +114,12 @@ export function totals(lines: CostLine[]): CostTotals {
   return { official, estimates, variable, spend, held, grand: spend + held };
 }
 
-/** Official fees + proof of funds for a quick budget sanity check. */
+/** Official fees + proof of funds for a quick budget sanity check. Unconfirmed amounts count as 0. */
 export function minimumOfficialNgn(pathway: Pathway, rates: ExchangeRates = DEFAULT_RATES, applicants = 1): number {
   const years = pathway.defaultVisaYears || 1;
   let total = 0;
-  for (const fee of pathway.fees) total += toNaira(officialFeeAmount(fee, applicants, years), fee.currency, rates);
-  if (pathway.proofOfFunds) total += toNaira(pathway.proofOfFunds.amount, pathway.proofOfFunds.currency, rates);
+  for (const fee of pathway.fees) if (!fee.amountUnverified) total += toNaira(officialFeeAmount(fee, applicants, years), fee.currency, rates);
+  if (pathway.proofOfFunds && !pathway.proofOfFunds.amountUnverified) total += toNaira(pathway.proofOfFunds.amount, pathway.proofOfFunds.currency, rates);
   return total;
 }
 

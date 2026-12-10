@@ -2,7 +2,8 @@
 
 import type { PremiumReport } from "./report-types";
 import { countryName } from "@/data/countries";
-import { EDUCATION_LABEL, LEVEL_LABEL, occupationLabel } from "./eligibility";
+import { EDUCATION_LABEL, occupationLabel, resultLabel } from "./eligibility";
+import { getCommunity } from "@/data/rcip";
 import { languageLabel } from "./language";
 import { KIND_LABEL } from "./costs";
 import { formatDate } from "./utils";
@@ -94,6 +95,10 @@ export async function downloadReportPdf(report: PremiumReport) {
     ["Preferred destination", countryName(p.preferredCountry)],
     ["Target", `Within ${p.targetMonths} months`],
   ];
+  if (report.rcip && p.rcip) {
+    prof.push(["Preferred rural community", getCommunity(p.rcip.community)?.name ?? "Not chosen"]);
+    if (p.rcip.settlementFundsNgn != null) prof.push(["Settlement funds available", ngn(p.rcip.settlementFundsNgn)]);
+  }
   for (const [k, v] of prof) row(k, v);
 
   if (report.eligibility) {
@@ -103,16 +108,42 @@ export async function downloadReportPdf(report: PremiumReport) {
     for (const a of e.assessments) {
       ensure(60);
       y += 4;
-      text(`${a.name} (${countryName(a.country)}) — ${LEVEL_LABEL[a.level]}`, { bold: true, size: 11, color: e.recommended.includes(a.pathwaySlug) ? GREEN : NAVY });
+      text(`${a.name} (${countryName(a.country)}) — ${resultLabel(a)}`, { bold: true, size: 11, color: e.recommended.includes(a.pathwaySlug) ? GREEN : NAVY });
       for (const c of a.checks) bullet(`${c.factor}: ${c.outcome.replace("-", " ")} — ${c.detail}`, MUTED);
       if (a.points) {
         text(`Indicative points: ${a.points.total} (pass mark ${a.points.passMark})`, { bold: true, size: 9, indent: 6 });
         for (const l of a.points.lines) bullet(`${l.factor}: ${l.points}/${l.max}${l.note ? ` — ${l.note}` : ""}`, MUTED);
       }
+      if (a.verdict) for (const r of a.verdict.reasons) bullet(r);
       if (a.actions.length) {
         text("What to do next", { bold: true, size: 9, indent: 6 });
         for (const act of a.actions) bullet(act);
       }
+    }
+  }
+
+  if (report.rcip) {
+    const r = report.rcip;
+    heading("Rural Community Immigration Program");
+    text(`Preliminary result: ${r.verdict.label}`, { bold: true, size: 11, gap: 2 });
+    for (const x of r.verdict.reasons) bullet(x);
+    y += 4;
+    text("Transition from the pilot", { bold: true, size: 10 });
+    for (const x of r.transition.body) bullet(x, MUTED);
+    text(r.verificationNote, { size: 9, color: MUTED, gap: 6 });
+    text("Requirement gap analysis", { bold: true, size: 12, gap: 2 });
+    for (const g of r.gaps) {
+      ensure(50);
+      text(`${g.title} — ${g.outcome.replace("-", " ")}`, { bold: true, size: 10 });
+      text(g.detail, { size: 9, indent: 6 });
+      for (const x of g.prepare) bullet(x, MUTED);
+      text(`Official: ${g.source.url}`, { size: 8, color: MUTED, indent: 6, gap: 4 });
+    }
+    text("Community selection report", { bold: true, size: 12, gap: 2 });
+    for (const c of r.communities) {
+      ensure(30);
+      text(`${c.name}, ${c.province}${c.preferred ? " (your choice)" : c.sameProvince ? " (same province)" : ""} — ${c.statusLabel}`, { bold: true, size: 10 });
+      if (c.toCheck.length) text(`To check: ${c.toCheck.join("; ")}.`, { size: 9, color: MUTED, indent: 6 });
     }
   }
 
@@ -124,7 +155,7 @@ export async function downloadReportPdf(report: PremiumReport) {
       const items = b.lines.filter((l) => l.kind === kind && !l.isHeldFunds);
       if (!items.length) continue;
       text(KIND_LABEL[kind], { bold: true, size: 11, gap: 2 });
-      for (const l of items) row(`${l.label}${l.status === "needs-verification" ? " (requires verification)" : ""}`, ngn(l.amountNgn));
+      for (const l of items) row(`${l.label}${l.unverified && !l.edited ? " (amount not verified — counted as 0)" : l.status === "needs-verification" ? " (requires verification)" : ""}`, ngn(l.amountNgn));
       y += 4;
     }
     const held = b.lines.find((l) => l.isHeldFunds);
@@ -144,7 +175,10 @@ export async function downloadReportPdf(report: PremiumReport) {
     r.stages.forEach((s, i) => {
       ensure(40);
       text(`${i + 1}. ${s.title}  (${formatDate(s.start)} – ${formatDate(s.end)})`, { bold: true, size: 11 });
-      for (const t of s.tasks) bullet(`${t.personal ? "[For you] " : ""}${t.title}`);
+      for (const t of s.tasks) {
+        bullet(`${t.personal ? "[For you] " : ""}${t.title}`);
+        if (t.links?.length) text(t.links.map((l) => l.url).join("  "), { size: 7, color: MUTED, indent: 14 });
+      }
       y += 4;
     });
     heading("Document checklist");

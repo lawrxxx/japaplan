@@ -18,7 +18,14 @@ const ROWS: { label: string; get: (c: CountrySlug) => React.ReactNode }[] = [
   { label: "Study route", get: (c) => pathwaysFor(c).find((p) => p.category === "study")?.shortName ?? "—" },
   { label: "Study visa fee", get: (c) => { const f = pathwaysFor(c).find((p) => p.category === "study")?.fees[0]; return f ? formatMoney(f.amount, f.currency) : "—"; } },
   { label: "Study: fees + required funds", get: (c) => { const p = pathwaysFor(c).find((x) => x.category === "study"); return p ? formatNaira(minimumOfficialNgn(p)) : "—"; } },
-  { label: "Skilled route without a job offer", get: (c) => pathwaysFor(c).find((p) => p.category === "skilled-pr")?.shortName ?? "None in JapaPlan — work routes need a sponsor" },
+  { label: "Skilled route without a job offer", get: (c) => pathwaysFor(c).find((p) => p.category === "skilled-pr" && !p.rules.requiresJobOffer)?.shortName ?? "None in JapaPlan — work routes need a sponsor" },
+  {
+    label: "Rural / community-based PR route",
+    get: (c) => {
+      const p = pathwaysFor(c).find((x) => x.rules.assessment === "rcip");
+      return p ? <Link className="text-brand-700 hover:underline" href={`/countries/${c}/${p.slug}`}>{p.shortName} (job offer + community recommendation)</Link> : "None in JapaPlan";
+    },
+  },
   { label: "Points-tested", get: (c) => (pathwaysFor(c).some((p) => p.rules.pointsTest) ? "Yes" : "No") },
   { label: "Employer-sponsored work route", get: (c) => pathwaysFor(c).filter((p) => p.rules.requiresJobOffer).map((p) => p.shortName).join(", ") || "—" },
   { label: "Healthcare-specific route", get: (c) => pathwaysFor(c).find((p) => p.category === "healthcare")?.shortName ?? "Use general skilled/work routes" },

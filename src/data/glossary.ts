@@ -15,6 +15,27 @@ export interface GlossaryTerm {
 
 export const glossary: GlossaryTerm[] = [
   {
+    id: "rcip",
+    term: "Rural Community Immigration Program (RCIP)",
+    country: "canada",
+    short: "A Canadian route to permanent residence for skilled workers who take a job with an approved employer in a participating smaller community.",
+    long: "You need a job offer from a designated employer and a recommendation from the community before you apply to IRCC. It replaced the Rural Community Immigration Pilot, which is scheduled to close on January 1, 2027.",
+  },
+  {
+    id: "designated-employer",
+    term: "Designated employer",
+    country: "canada",
+    short: "An employer that a participating community has approved to hire people through the Rural Community Immigration Program.",
+    long: "A job offer only counts for the RCIP if it comes from a designated employer. Check the community's official list before you accept an offer.",
+  },
+  {
+    id: "community-recommendation",
+    term: "Community recommendation",
+    country: "canada",
+    short: "A certificate from a participating community saying it recommends you for permanent residence under the RCIP.",
+    long: "You usually apply for it after you have a qualifying job offer. You need a valid recommendation before you apply to IRCC.",
+  },
+  {
     id: "express-entry",
     term: "Express Entry",
     country: "canada",

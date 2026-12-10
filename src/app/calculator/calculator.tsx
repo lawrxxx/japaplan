@@ -88,6 +88,7 @@ export function Calculator() {
     .filter((g) => g.items.length > 0);
   const ratesAreDefault = (["CAD", "GBP", "AUD"] as const).every((c) => state.rates[c] === DEFAULT_RATES[c]);
   const budget = profile.budgetNgn;
+  const unverifiedLeft = lines.filter((l) => l.unverified && !l.edited).length;
 
   const saveCalc = () => {
     update((s) => ({
@@ -213,9 +214,14 @@ export function Calculator() {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-navy-900">{l.label}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                      <Badge variant={KIND_BADGE[l.kind]}>{l.edited ? "Official fee (edited by you)" : KIND_LABEL[l.kind]}</Badge>
+                      <Badge variant={KIND_BADGE[l.kind]}>{l.edited ? (l.unverified ? "Official fee (entered by you)" : "Official fee (edited by you)") : KIND_LABEL[l.kind]}</Badge>
+                      {l.unverified && !l.edited && (
+                        <span className="inline-flex items-center gap-1 font-medium text-warn-700">
+                          <AlertTriangle className="size-3" /> Amount not verified — enter it from the official page
+                        </span>
+                      )}
                       {l.original && !l.edited && <span className="text-navy-700">{formatMoney(l.original.amount, l.original.currency)}</span>}
-                      {l.status === "needs-verification" && (
+                      {l.status === "needs-verification" && !l.unverified && (
                         <span className="inline-flex items-center gap-1 text-warn-700">
                           <AlertTriangle className="size-3" /> Requires verification
                         </span>
@@ -243,7 +249,7 @@ export function Calculator() {
                           patch({ overrides: next });
                         }}
                       >
-                        Use the official figure
+                        {l.unverified ? "Clear my figure" : "Use the official figure"}
                       </button>
                     )}
                   </div>
@@ -264,16 +270,42 @@ export function Calculator() {
                 {l.note}. You show this in your bank account as <Term id="proof-of-funds">proof of funds</Term>; it usually stays yours.
               </CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs text-muted">
-                {l.original && <span className="mr-2 text-navy-700">{formatMoney(l.original.amount, l.original.currency)}</span>}
-                {l.sourceUrl && (
-                  <a href={l.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">
-                    Official source
-                  </a>
+            <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="space-y-1 text-xs text-muted">
+                {l.unverified && !l.edited && (
+                  <p className="inline-flex items-center gap-1 font-medium text-warn-700">
+                    <AlertTriangle className="size-3" /> Amount not verified — enter the figure for your family size from the official page
+                  </p>
+                )}
+                <p>
+                  {l.original && !l.edited && <span className="mr-2 text-navy-700">{formatMoney(l.original.amount, l.original.currency)}</span>}
+                  {l.edited && <span className="mr-2 text-navy-700">Entered by you</span>}
+                  {l.sourceUrl && (
+                    <a href={l.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">
+                      Official source
+                    </a>
+                  )}
+                </p>
+              </div>
+              <div className="sm:w-40">
+                <Label htmlFor={`o-${l.id}`} className="sr-only">
+                  {l.label} amount in naira
+                </Label>
+                <NairaInput id={`o-${l.id}`} value={l.amountNgn} onCommit={(n) => patch({ overrides: { ...state.overrides, [l.id]: n } })} />
+                {l.edited && (
+                  <button
+                    type="button"
+                    className="mt-1 w-full text-right text-xs text-brand-700 hover:underline"
+                    onClick={() => {
+                      const next = { ...state.overrides };
+                      delete next[l.id];
+                      patch({ overrides: next });
+                    }}
+                  >
+                    {l.unverified ? "Clear my figure" : "Use the official figure"}
+                  </button>
                 )}
               </div>
-              <p className="text-lg font-semibold tabular-nums">{formatNaira(l.amountNgn)}</p>
             </CardContent>
           </Card>
         ))}
@@ -295,6 +327,11 @@ export function Calculator() {
             <p className="text-xs text-muted">
               Of this, official fees are {formatNaira(t.official)}; the rest are estimates.
             </p>
+            {unverifiedLeft > 0 && (
+              <p className="rounded-lg bg-warn-50 px-3 py-2 text-xs text-warn-700">
+                {unverifiedLeft} official amount{unverifiedLeft > 1 ? "s are" : " is"} not verified and counted as ₦0 until you enter {unverifiedLeft > 1 ? "them" : "it"}. Your real total will be higher.
+              </p>
+            )}
             <div className="flex justify-between border-t pt-3 font-medium">
               <span>Money you&apos;ll spend</span>
               <span className="tabular-nums">{formatNaira(t.spend)}</span>

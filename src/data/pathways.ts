@@ -1,4 +1,5 @@
 import type { CountrySlug, Pathway } from "@/lib/types";
+import { RCIP_COPY, RCIP_LINKS, RCIP_PATHWAY_SLUG, RCIP_REQUIREMENTS, RCIP_SOURCES, RCIP_STAGES } from "./rcip";
 
 /**
  * Immigration pathways.
@@ -208,6 +209,93 @@ export const pathways: Pathway[] = [
     },
   },
 
+  {
+    slug: RCIP_PATHWAY_SLUG,
+    country: "canada",
+    name: "Rural Community Immigration Program (RCIP)",
+    shortName: "Rural Community Immigration Program",
+    category: "skilled-pr",
+    objectives: ["permanent-residence", "work", "family"],
+    summary: "Permanent residence for skilled workers who take a job with an approved employer in a participating smaller Canadian community.",
+    description: `${RCIP_COPY.simple} ${RCIP_COPY.needs} ${RCIP_COPY.notAutomatic}`,
+    eligibility: RCIP_REQUIREMENTS.map((r) => r.rule),
+    documents: [
+      "Valid international passport",
+      "Job offer from a designated employer in a participating community",
+      "Community recommendation certificate",
+      "Employer reference letters showing duties, hours, pay and dates for your recent related work",
+      "Approved English or French language test result",
+      "Canadian educational credential, or a foreign credential with an Educational Credential Assessment (ECA) where required",
+      "Proof of settlement funds, where required",
+      "Police certificates and medical exam, when IRCC asks for them",
+    ],
+    language:
+      "You need a result from an approved English or French test. JapaPlan has not yet verified the minimum score or the approved test list for this program: check IRCC's RCIP language page before you book.",
+    financial:
+      "You may need to show settlement funds, depending on your situation. JapaPlan has not yet verified when this applies or the amounts: check IRCC's RCIP settlement-funds page. Government fee amounts for this program have not been verified either — use IRCC's fee list.",
+    dependants:
+      "Check IRCC's RCIP pages for how family members are included in a permanent residence application and how they affect fees and settlement funds.",
+    steps: [
+      { stage: "rcip-understand", title: "Read the official RCIP overview and the November 2026 transition announcement", links: [RCIP_LINKS.overview, RCIP_LINKS.announcement] },
+      { stage: "rcip-understand", title: "Understand that the RCIP is not an automatic visa and does not guarantee a job or permanent residence", links: [RCIP_LINKS.overview] },
+      { stage: "rcip-communities", title: "Shortlist participating communities that match your occupation and family plans", links: [RCIP_LINKS.overview] },
+      { stage: "rcip-communities", title: "Check each shortlisted community's participation status and official instructions", links: [RCIP_LINKS.announcement] },
+      { stage: "rcip-employers", title: "Find each community's official list of designated employers", links: [RCIP_LINKS.eligibility] },
+      { stage: "rcip-employers", title: "Note which designated employers hire in your occupation", links: [RCIP_LINKS.eligibility] },
+      { stage: "rcip-job-offer", title: "Apply to designated employers through official job postings", links: [RCIP_LINKS.eligibility] },
+      { stage: "rcip-job-offer", title: "Confirm with the community that your employer is designated before you accept an offer", links: [RCIP_LINKS.eligibility] },
+      { stage: "rcip-experience", title: "Count your related work hours in the last three years (at least 1,560 hours)", links: [RCIP_LINKS.workExperience] },
+      { stage: "rcip-experience", title: "Collect reference letters showing duties, hours, pay and dates", links: [RCIP_LINKS.workExperience] },
+      { stage: "rcip-language", title: "Check the approved tests and minimum result, then take an approved English or French test", links: [RCIP_LINKS.language] },
+      { stage: "rcip-education", title: "Check the education requirement and get an Educational Credential Assessment (ECA) if required", links: [RCIP_LINKS.education] },
+      { stage: "rcip-funds", title: "Check whether you must show settlement funds and how much for your family size", links: [RCIP_LINKS.funds] },
+      { stage: "rcip-funds", title: "Build your settlement funds in an account with official statements", links: [RCIP_LINKS.funds] },
+      { stage: "rcip-recommendation", title: "Apply to the community for a recommendation, following its official instructions", links: [RCIP_LINKS.eligibility] },
+      { stage: "rcip-recommendation", title: "Receive your community recommendation certificate", links: [RCIP_LINKS.eligibility] },
+      { stage: "rcip-apply", title: "Prepare your permanent residence application using IRCC's current RCIP instructions", links: [RCIP_LINKS.overview] },
+      { stage: "rcip-apply", title: "Pay the fees on IRCC's fee list and submit your application", links: [RCIP_LINKS.fees] },
+      { stage: "rcip-apply", title: "Give biometrics and complete your medical exam and police certificates when asked", links: [RCIP_LINKS.biometrics, RCIP_LINKS.medical, RCIP_LINKS.police] },
+      { stage: "rcip-settle", title: "Plan travel and first housing in your community with your employer", links: [RCIP_LINKS.overview] },
+      { stage: "rcip-settle", title: "Find the community's settlement services for newcomers", links: [RCIP_LINKS.overview] },
+    ],
+    roadmapStages: RCIP_STAGES,
+    fees: [
+      { id: "ca-rcip-processing", label: "Permanent residence processing fee — principal applicant", amount: 0, amountUnverified: true, currency: "CAD", kind: "official", status: NV, sourceUrl: CA.fees, note: "Amount not yet verified for this program. Enter it from IRCC's fee list." },
+      { id: "ca-rcip-rprf", label: "Right of Permanent Residence Fee — principal applicant", amount: 0, amountUnverified: true, currency: "CAD", kind: "official", status: NV, sourceUrl: CA.fees, note: "Amount not yet verified for this program. Enter it from IRCC's fee list." },
+      { id: "ca-rcip-biometrics", label: "Biometrics fee", amount: 0, amountUnverified: true, currency: "CAD", kind: "official", status: NV, sourceUrl: CA.biometrics, note: "Amount not yet verified for this program. Enter it from IRCC's biometrics page." },
+    ],
+    proofOfFunds: {
+      amount: 0,
+      amountUnverified: true,
+      currency: "CAD",
+      basis: "Settlement funds, where required. Amount not yet verified — enter the figure for your family size from IRCC's RCIP settlement-funds page",
+      status: NV,
+      sourceUrl: RCIP_SOURCES.funds,
+    },
+    defaultVisaYears: 0,
+    planningMonths: [12, 24],
+    sources: [
+      RCIP_LINKS.overview,
+      RCIP_LINKS.eligibility,
+      RCIP_LINKS.workExperience,
+      RCIP_LINKS.language,
+      RCIP_LINKS.education,
+      RCIP_LINKS.funds,
+      RCIP_LINKS.announcement,
+      RCIP_LINKS.fees,
+      RCIP_LINKS.medical,
+      RCIP_LINKS.police,
+    ],
+    status: NV,
+    verifiedOn: null,
+    rules: {
+      minLanguageBand: 0,
+      languageNote: "Approved English or French test — minimum not yet verified",
+      requiresJobOffer: true,
+      minExperienceYears: 1,
+      assessment: "rcip",
+    },
+  },
   /* --------------------------- UNITED KINGDOM -------------------------- */
   {
     slug: "uk-skilled-worker",

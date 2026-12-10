@@ -50,6 +50,11 @@ export interface Fee {
   /** Multiply by number of people applying */
   perPerson?: boolean;
   note?: string;
+  /**
+   * true when the fee is known to apply but its current amount has not been confirmed on the
+   * official page. `amount` is then 0 and the UI asks the user to enter it from the fee list.
+   */
+  amountUnverified?: boolean;
   status: InfoStatus;
   sourceUrl: string;
 }
@@ -60,6 +65,8 @@ export interface FundsRequirement {
   basis: string;
   /** Additional amount per extra family member, if the official rule publishes one */
   perAdditionalPerson?: number;
+  /** true when funds may be required but the current amount has not been confirmed (amount is 0). */
+  amountUnverified?: boolean;
   status: InfoStatus;
   sourceUrl: string;
 }
@@ -78,6 +85,8 @@ export interface EligibilityRules {
   /** Occupations this pathway is built for. Empty/undefined = any eligible occupation. */
   occupations?: OccupationGroup[];
   pointsTest?: "canada-fsw" | "australia-skilled";
+  /** Use a pathway-specific assessment instead of the generic checks (see src/lib/rcip-assessment.ts). */
+  assessment?: "rcip";
 }
 
 export interface Pathway {
@@ -94,7 +103,9 @@ export interface Pathway {
   language: string;
   financial: string;
   dependants: string;
-  steps: { stage: RoadmapStageId; title: string; detail?: string }[];
+  steps: { stage: RoadmapStageId; title: string; detail?: string; links?: SourceLink[] }[];
+  /** Pathway-specific roadmap stages. Omit to use the standard seven stages. */
+  roadmapStages?: RoadmapStage[];
   fees: Fee[];
   proofOfFunds?: FundsRequirement;
   /** Typical visa length in years used for per-year charges (user can change it in the calculator). */
@@ -120,7 +131,7 @@ export interface Country {
   verifiedOn: string | null;
 }
 
-export type RoadmapStageId =
+export type StandardStageId =
   | "research"
   | "exams"
   | "documents"
@@ -128,6 +139,33 @@ export type RoadmapStageId =
   | "submission"
   | "pre-departure"
   | "settlement";
+
+/** Stages of the Rural Community Immigration Program roadmap (see src/data/rcip.ts). */
+export type RcipStageId =
+  | "rcip-understand"
+  | "rcip-communities"
+  | "rcip-employers"
+  | "rcip-job-offer"
+  | "rcip-experience"
+  | "rcip-language"
+  | "rcip-education"
+  | "rcip-funds"
+  | "rcip-recommendation"
+  | "rcip-apply"
+  | "rcip-settle";
+
+export type RoadmapStageId = StandardStageId | RcipStageId;
+
+export interface RoadmapStage {
+  id: RoadmapStageId;
+  index: number;
+  title: string;
+  description: string;
+  /** share of the total planning time this stage typically takes (sums to 1) */
+  weight: number;
+  /** For pathway-specific stages: which standard stages' general tasks belong here. */
+  absorbs?: StandardStageId[];
+}
 
 /* ---------------- user data (local-first) ---------------- */
 
@@ -150,7 +188,26 @@ export interface MigrationProfile {
   hasJobOffer: "yes" | "no" | "";
   hasAdmission: "yes" | "no" | "";
   targetMonths: number;
+  /** Answers only asked for Canada's Rural Community Immigration Program. */
+  rcip?: RcipAnswers;
   updatedAt: string;
+}
+
+export type YesNoUnsure = "yes" | "no" | "unsure" | "";
+
+export interface RcipAnswers {
+  /** Is the job offer from an employer designated by the participating community? */
+  employerDesignated: YesNoUnsure;
+  /** Community id from src/data/rcip.ts, or "" for not sure. */
+  community: string;
+  /** Community recommendation: yes / applied (waiting) / no. */
+  recommendation: "yes" | "applied" | "no" | "";
+  /** At least 1 year (1,560 hours) of related work in the previous 3 years? */
+  recentExperience: YesNoUnsure;
+  /** Has an Educational Credential Assessment (or Canadian credential)? */
+  educationAssessed: YesNoUnsure;
+  /** Savings the user could show as settlement funds, in naira. */
+  settlementFundsNgn: number | null;
 }
 
 export type MatchLevel = "strong" | "possible" | "needs-work" | "not-yet";
@@ -162,11 +219,20 @@ export interface EligibilityCheck {
   detail: string;
 }
 
+/** Pathway-specific result wording, used where the standard match levels would overstate certainty. */
+export interface AssessmentVerdict {
+  id: string;
+  label: string;
+  /** Plain-language explanation of why the user got this result. */
+  reasons: string[];
+}
+
 export interface PathwayAssessment {
   pathwaySlug: string;
   level: MatchLevel;
   score: number;
   checks: EligibilityCheck[];
+  verdict?: AssessmentVerdict;
 }
 
 export interface ExchangeRates {
@@ -200,6 +266,8 @@ export interface CostLine {
   sourceUrl?: string;
   /** proof of funds is money you must hold, not spend */
   isHeldFunds?: boolean;
+  /** the official amount is not confirmed yet; the user should enter it */
+  unverified?: boolean;
 }
 
 export interface CalculatorState {

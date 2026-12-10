@@ -20,7 +20,7 @@ import { buildCostLines, defaultCalculatorState, totals } from "@/lib/costs";
 import { pathways, getPathway } from "@/data/pathways";
 import { countryName } from "@/data/countries";
 import { products } from "@/data/products";
-import { STAGES } from "@/lib/roadmap";
+import { stagesFor } from "@/lib/roadmap";
 import type { ProductId } from "@/lib/types";
 import { cn, formatNaira } from "@/lib/utils";
 
@@ -243,7 +243,7 @@ export function PlanView() {
                 {
                   id: "roadmap" as ProductId,
                   icon: Route,
-                  teaser: [`Dated plan across all ${STAGES.length} stages`, `${preview.gaps} personal task(s) from your gaps`, `${pathway.documents.length}-item document checklist`],
+                  teaser: [`Dated plan across all ${stagesFor(pathway).length} stages`, `${preview.gaps} personal task(s) from your gaps`, `${pathway.documents.length}-item document checklist`],
                 },
               ] as const
             ).map((x) => {

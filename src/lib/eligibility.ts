@@ -10,6 +10,7 @@ import type {
 import { pathways } from "@/data/pathways";
 import { DEFAULT_RATES } from "./rates";
 import { minimumOfficialNgn } from "./costs";
+import { assessRcip } from "./rcip-assessment";
 
 export const EDUCATION_RANK: Record<EducationLevel, number> = {
   secondary: 1,
@@ -157,6 +158,7 @@ const WEIGHT: Record<CheckOutcome, number> = { met: 1, partial: 0.55, unknown: 0
 const HARD_FACTORS = new Set(["Age", "Occupation", "Points test", "Education"]);
 
 export function assessPathway(profile: MigrationProfile, pathway: Pathway): PathwayAssessment {
+  if (pathway.rules.assessment === "rcip") return assessRcip(profile, pathway);
   const r = pathway.rules;
   const checks: EligibilityCheck[] = [];
 
@@ -298,6 +300,11 @@ export const LEVEL_LABEL: Record<MatchLevel, string> = {
   "needs-work": "Needs work",
   "not-yet": "Not eligible yet",
 };
+
+/** The label to show for an assessment: a pathway-specific verdict wins over the standard level. */
+export function resultLabel(a: Pick<PathwayAssessment, "level" | "verdict">): string {
+  return a.verdict?.label ?? LEVEL_LABEL[a.level];
+}
 
 export function profileCompleteness(p: MigrationProfile): number {
   const fields = [

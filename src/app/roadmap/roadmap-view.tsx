@@ -12,15 +12,15 @@ import { PathwayPicker } from "@/components/site/pathway-picker";
 import { StorageNotice } from "@/components/site/storage-notice";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
 import { getPathway } from "@/data/pathways";
-import { STAGES, standardTasks } from "@/lib/roadmap";
+import { stagesFor, standardTasks } from "@/lib/roadmap";
 import { useEntitlements } from "@/lib/payments-client";
 import { useLatestRoadmapReport } from "@/lib/hooks";
 import { cn, formatDate } from "@/lib/utils";
-import type { Pathway, RoadmapStageId } from "@/lib/types";
+import type { Pathway, RoadmapStageId, SourceLink } from "@/lib/types";
 import { guideFor } from "@/lib/task-guide";
 import { Term } from "@/components/site/term";
 
-function TaskDetails({ task, pathway, open }: { task: { stage: RoadmapStageId; title: string; personal?: boolean }; pathway: Pathway; open?: boolean }) {
+function TaskDetails({ task, pathway, open }: { task: { stage: RoadmapStageId; title: string; personal?: boolean; links?: SourceLink[] }; pathway: Pathway; open?: boolean }) {
   const g = guideFor(task, pathway);
   return (
     <details open={open} className="mt-1.5 text-sm">
@@ -71,6 +71,7 @@ interface Task {
   stage: RoadmapStageId;
   title: string;
   personal?: boolean;
+  links?: SourceLink[];
 }
 
 export function RoadmapView() {
@@ -86,7 +87,7 @@ export function RoadmapView() {
     if (!pathway) return [];
     const base: Task[] = standardTasks(pathway);
     if (!premium) return base;
-    const personal = premium.stages.flatMap((s) => s.tasks.filter((t) => t.personal).map((t) => ({ id: t.id, stage: s.id, title: t.title, personal: true })));
+    const personal = premium.stages.flatMap((s) => s.tasks.filter((t) => t.personal).map((t) => ({ id: t.id, stage: s.id, title: t.title, personal: true, links: t.links })));
     return [...personal, ...base];
   }, [pathway, premium]);
 
@@ -102,7 +103,8 @@ export function RoadmapView() {
 
   const doneCount = tasks.filter((t) => completed[t.id]).length;
   const pct = tasks.length ? Math.round((doneCount / tasks.length) * 100) : 0;
-  const stageOrder = new Map(STAGES.map((s) => [s.id, s.index]));
+  const stages = stagesFor(pathway);
+  const stageOrder = new Map(stages.map((s) => [s.id, s.index]));
   const nextTask = [...tasks].sort((a, b) => (stageOrder.get(a.stage) ?? 0) - (stageOrder.get(b.stage) ?? 0)).find((t) => !completed[t.id]);
 
   return (
@@ -165,7 +167,7 @@ export function RoadmapView() {
                 <Badge variant="brand" className="w-fit">Your next step</Badge>
                 <CardTitle className="mt-1 text-lg">{nextTask.title}</CardTitle>
                 <CardDescription>
-                  Stage {stageOrder.get(nextTask.stage)} of 7: {STAGES.find((s) => s.id === nextTask.stage)?.title}
+                  Stage {stageOrder.get(nextTask.stage)} of {stages.length}: {stages.find((s) => s.id === nextTask.stage)?.title}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -183,7 +185,7 @@ export function RoadmapView() {
             )
           )}
           <ol className="space-y-4">
-            {STAGES.map((stage) => {
+            {stages.map((stage) => {
               const items = tasks.filter((t) => t.stage === stage.id);
               const done = items.filter((t) => completed[t.id]).length;
               const dates = premium?.stages.find((s) => s.id === stage.id);
@@ -230,6 +232,15 @@ export function RoadmapView() {
                                   {nextTask?.id === t.id && <Badge variant="outline">Next</Badge>}
                                   {completed[t.id] && <span className="text-xs text-brand-700">Done {formatDate(completed[t.id])}</span>}
                                 </span>
+                                {t.links && t.links.length > 0 && (
+                                  <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                                    {t.links.map((l) => (
+                                      <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-brand-700 hover:underline">
+                                        <ExternalLink className="size-3" /> {l.label}
+                                      </a>
+                                    ))}
+                                  </span>
+                                )}
                                 <TaskDetails task={t} pathway={pathway} />
                               </div>
                             </li>

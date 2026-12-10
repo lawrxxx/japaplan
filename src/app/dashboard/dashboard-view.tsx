@@ -16,7 +16,7 @@ import { getPathway } from "@/data/pathways";
 import { countryName } from "@/data/countries";
 import { products } from "@/data/products";
 import { assessPathway, EDUCATION_LABEL, LEVEL_LABEL, profileCompleteness } from "@/lib/eligibility";
-import { STAGES, standardTasks } from "@/lib/roadmap";
+import { stagesFor, standardTasks } from "@/lib/roadmap";
 import { docKey } from "@/lib/documents";
 import { cn, formatDate, formatNaira } from "@/lib/utils";
 
@@ -54,7 +54,7 @@ export function DashboardView() {
   const docs = pathway ? pathway.documents.map((d) => s.documents[docKey(pathway.slug, d)]?.status ?? "not-started") : [];
   const docsReady = docs.filter((d) => d === "ready").length;
   const assessment = pathway && s.profile.updatedAt ? assessPathway(s.profile, pathway) : null;
-  const currentStage = outstanding[0] ? STAGES.find((st) => st.id === outstanding[0].stage) : null;
+  const currentStage = outstanding[0] ? stagesFor(pathway).find((st) => st.id === outstanding[0].stage) : null;
 
   const confirmedNote = confirmed ? (
     <Card className="border-brand-200 bg-brand-50">

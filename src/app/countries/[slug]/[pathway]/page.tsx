@@ -14,7 +14,8 @@ import { pathwayGuides } from "@/data/pathway-guides";
 import { Term } from "@/components/site/term";
 import { DEFAULT_RATES, toNaira } from "@/lib/rates";
 import { officialFeeAmount } from "@/lib/costs";
-import { STAGES } from "@/lib/roadmap";
+import { stagesFor } from "@/lib/roadmap";
+import { RcipLanding } from "@/components/rcip/rcip-landing";
 
 export function generateStaticParams() {
   return pathways.map((p) => ({ slug: p.country, pathway: p.slug }));
@@ -22,7 +23,9 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ pathway: string }> }): Promise<Metadata> {
   const { pathway } = await params;
-  return { title: getPathway(pathway)?.name ?? "Pathway" };
+  const p = getPathway(pathway);
+  if (p?.rules.assessment === "rcip") return { title: "Rural Community Immigration Program (Canada)", description: "Build your future in rural Canada: requirements, participating communities, costs in naira and a step-by-step roadmap." };
+  return { title: p?.name ?? "Pathway" };
 }
 
 function List({ items }: { items: string[] }) {
@@ -75,6 +78,7 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
   const country = getCountry(slug);
   const p = getPathway(pslug);
   if (!country || !p || p.country !== country.slug) notFound();
+  if (p.rules.assessment === "rcip") return <RcipLanding pathway={p} />;
   const g = pathwayGuides[p.slug];
   const v = { status: p.status, verifiedOn: p.verifiedOn };
   const minFees = p.fees.reduce((sum, f) => sum + toNaira(officialFeeAmount(f, 1, p.defaultVisaYears || 1), f.currency, DEFAULT_RATES), 0);
@@ -220,7 +224,7 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
                   <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-medium">{i + 1}</span>
                   <div>
                     <p className="text-[15px] text-navy-900">{s.title}</p>
-                    <p className="text-xs text-muted">{STAGES.find((x) => x.id === s.stage)?.title}</p>
+                    <p className="text-xs text-muted">{stagesFor(p).find((x) => x.id === s.stage)?.title}</p>
                   </div>
                 </li>
               ))}

@@ -275,7 +275,65 @@ const RULES: Rule[] = [
   },
 ];
 
-const STAGE_DEFAULT: Record<RoadmapStageId, { why: string; how: string[] }> = {
+/** Guidance for the Rural Community Immigration Program stages (see src/data/rcip.ts). */
+const RCIP_STAGE_GUIDE: Partial<Record<RoadmapStageId, { why: string; how: string[] }>> = {
+  "rcip-understand": {
+    why: "The RCIP works differently from points-based routes: everything starts with a job offer in a participating community. Knowing this first saves time and money.",
+    how: ["Read IRCC's RCIP overview and the November 2026 announcement.", "Note that the old pilot's rules don't automatically apply to the permanent program.", "Be wary of anyone selling a guaranteed job or recommendation."],
+  },
+  "rcip-communities": {
+    why: "Each participating community runs its own part of the program, so choosing where to focus shapes your whole job search.",
+    how: ["Use the JapaPlan community directory to shortlist one or two communities.", "Check each one's participation status and official instructions on IRCC's pages.", "Think about climate, family needs and whether your occupation is in demand there."],
+  },
+  "rcip-employers": {
+    why: "Only job offers from employers designated by the community qualify.",
+    how: ["Find each community's official list of designated employers.", "Note which ones hire in your occupation.", "Never pay an employer or agent for a job offer."],
+  },
+  "rcip-job-offer": {
+    why: "A valid job offer from a designated employer is the starting point of the program.",
+    how: ["Apply through official job postings and keep copies of every application.", "Before you accept, confirm with the community that the employer is designated.", "Keep your offer letter safe: you'll need it for the recommendation and your PR application."],
+  },
+  "rcip-experience": {
+    why: "You need at least 1 year (1,560 hours) of related work in the previous 3 years, subject to exemptions, and you must prove it.",
+    how: ["List each job with dates and weekly hours.", "Ask employers for letters showing duties, hours, pay and dates.", "Check IRCC's work-experience page for what counts and any exemptions."],
+  },
+  "rcip-language": {
+    why: "An approved English or French test result is required. Not every English test is accepted.",
+    how: ["Check IRCC's approved test list and the minimum result before booking.", "Book early and leave time for a retake.", "Keep your test report number."],
+  },
+  "rcip-education": {
+    why: "You need a Canadian credential or a foreign equivalent; foreign credentials are usually proved with an ECA where required.",
+    how: ["Check the education requirement on IRCC's page.", "Choose an organisation IRCC designates for ECAs.", "Ask your school early for transcripts."],
+  },
+  "rcip-funds": {
+    why: "You may need to show you can support yourself and your family when you arrive.",
+    how: ["Check IRCC's settlement-funds page for whether it applies to you and the amount.", "Keep the money in an account with official statements.", "Plan it separately from fees: it's money you show, not spend."],
+  },
+  "rcip-recommendation": {
+    why: "You need the community's recommendation certificate before you can apply to IRCC for permanent residence.",
+    how: ["Follow the community's own application instructions.", "Have your job offer, references, test result and education documents ready.", "Apply through the community directly, not through someone promising a recommendation."],
+  },
+  "rcip-apply": {
+    why: "This is your permanent residence application to IRCC, so accuracy and completeness matter.",
+    how: ["Use IRCC's current RCIP instructions and checklist.", "Pay fees from IRCC's fee list and save every receipt.", "Give biometrics and complete medicals and police certificates when asked."],
+  },
+  "rcip-settle": {
+    why: "Smaller communities often have local settlement services that can help you find housing and register for services.",
+    how: ["Plan travel and first housing with your employer.", "Look up the community's newcomer settlement services.", "Carry key documents in your hand luggage."],
+  },
+};
+
+const RCIP_STAGE_TERMS: Partial<Record<RoadmapStageId, string[]>> = {
+  "rcip-employers": ["designated-employer"],
+  "rcip-job-offer": ["designated-employer"],
+  "rcip-recommendation": ["community-recommendation"],
+  "rcip-language": ["clb"],
+  "rcip-education": ["eca"],
+  "rcip-funds": ["proof-of-funds"],
+  "rcip-apply": ["biometrics", "copr"],
+};
+
+const STAGE_DEFAULT: Partial<Record<RoadmapStageId, { why: string; how: string[] }>> = {
   research: { why: "Getting this right first avoids paying for tests or applications you don't need.", how: ["Read the official guidance for your pathway.", "Write down anything you're unsure about and check it on the official page."] },
   exams: { why: "Test and assessment results are evidence your application depends on.", how: ["Check which providers are accepted.", "Book early and keep all result reference numbers."] },
   documents: { why: "Complete, consistent documents make your application stronger.", how: ["Collect originals and make clear scans.", "Store scans somewhere secure, not in this app."] },
@@ -283,13 +341,17 @@ const STAGE_DEFAULT: Record<RoadmapStageId, { why: string; how: string[] }> = {
   submission: { why: "This is when you pay and submit, so accuracy matters.", how: ["Apply only on the official website.", "Save every receipt and reference number."] },
   "pre-departure": { why: "Good planning makes your first weeks easier and cheaper.", how: ["Book flexible travel and short-term accommodation.", "Carry key documents in your hand luggage."] },
   settlement: { why: "These first steps help you start work or study and access services.", how: ["Register with the official services in your first weeks.", "Keep copies of all documents."] },
+  ...RCIP_STAGE_GUIDE,
 };
 
-export function guideFor(task: { stage: RoadmapStageId; title: string }, pathway?: Pathway): TaskGuide {
-  const rule = RULES.find((r) => r.test.test(task.title));
-  const base = rule ?? { ...STAGE_DEFAULT[task.stage], terms: [] as string[] };
+export function guideFor(task: { stage: RoadmapStageId; title: string; links?: SourceLink[] }, pathway?: Pathway): TaskGuide {
+  // Pathway-specific stages carry their own guidance for the pathway's own steps.
+  const ownStep = !!pathway?.roadmapStages && pathway.steps.some((s) => s.title === task.title);
+  const stageGuide = STAGE_DEFAULT[task.stage] ?? STAGE_DEFAULT.research!;
+  const rule = ownStep ? undefined : RULES.find((r) => r.test.test(task.title));
+  const base = rule ?? { ...stageGuide, terms: RCIP_STAGE_TERMS[task.stage] ?? [] };
   const sources = pathway?.sources ?? [];
-  let links = rule?.source ? sources.filter((s) => rule.source!.test(s.label) || rule.source!.test(s.url)) : [];
+  let links = task.links?.length ? task.links : rule?.source ? sources.filter((s) => rule.source!.test(s.label) || rule.source!.test(s.url)) : [];
   if (!links.length && sources[0]) links = [sources[0]];
-  return { why: base.why, how: base.how, terms: rule?.terms ?? [], links: links.slice(0, 2) };
+  return { why: base.why, how: base.how, terms: rule?.terms ?? base.terms ?? [], links: links.slice(0, 3) };
 }

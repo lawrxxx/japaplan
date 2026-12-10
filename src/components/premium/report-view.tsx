@@ -2,7 +2,7 @@
 
 import type { PremiumReport } from "@/lib/report-types";
 import { countryName } from "@/data/countries";
-import { EDUCATION_LABEL, LEVEL_LABEL, occupationLabel } from "@/lib/eligibility";
+import { EDUCATION_LABEL, occupationLabel, resultLabel } from "@/lib/eligibility";
 import { languageLabel } from "@/lib/language";
 import { KIND_LABEL } from "@/lib/costs";
 import { LEVEL_STYLE, OutcomeIcon } from "@/components/site/assessment-ui";
@@ -10,7 +10,84 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { SourceList } from "@/components/site/info-status";
 import { cn, formatDate, formatNaira } from "@/lib/utils";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ExternalLink } from "lucide-react";
+import type { RcipSection } from "@/lib/report-types";
+import { getCommunity } from "@/data/rcip";
+
+const GAP_LABEL = { met: "Appears to be in place", partial: "In progress — check the official rule", unknown: "Not enough information", "not-met": "Still outstanding" } as const;
+
+function RcipReport({ section }: { section: RcipSection }) {
+  return (
+    <>
+      <Card className="border-navy-950">
+        <CardHeader>
+          <CardTitle>Rural Community Immigration Program: your assessment</CardTitle>
+          <CardDescription>Preliminary result: <strong className="text-navy-950">{section.verdict.label}</strong></CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <ul className="list-inside list-disc space-y-1 text-sm text-navy-800">
+            {section.verdict.reasons.map((r) => <li key={r}>{r}</li>)}
+          </ul>
+          <div className="rounded-xl bg-info-50 p-3 text-sm text-info-700">
+            <p className="font-medium">Transition from the pilot</p>
+            <p className="mt-1">{section.transition.body.slice(0, 3).join(" ")}</p>
+          </div>
+          <p className="text-xs text-muted">{section.verificationNote}</p>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Requirement gap analysis</CardTitle>
+          <CardDescription>Each requirement, where you stand based on your answers, and how to prepare.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {section.gaps.map((g) => (
+            <div key={g.id} className="rounded-xl border p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="flex items-center gap-2 font-medium"><OutcomeIcon outcome={g.outcome} /> {g.title}</p>
+                <span className="text-xs text-muted">{GAP_LABEL[g.outcome]}</span>
+              </div>
+              <p className="mt-1 text-xs text-muted">Rule: {g.rule}</p>
+              <p className="mt-2 text-sm text-navy-800">{g.detail}</p>
+              <p className="mt-2 text-sm text-navy-800">{g.meaning}</p>
+              <ul className="mt-2 list-inside list-disc space-y-0.5 text-sm text-navy-800">
+                {g.prepare.map((x) => <li key={x}>{x}</li>)}
+              </ul>
+              <a href={g.source.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs text-brand-700 hover:underline">
+                <ExternalLink className="size-3" /> {g.source.label}
+              </a>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Community selection report</CardTitle>
+          <CardDescription>Your preferred community first, then others in the same province, then the rest. What to check before you commit to each.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {section.communities.map((c) => (
+            <div key={c.id} className={cn("rounded-xl border p-3", c.preferred && "border-brand-600")}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-medium">{c.name}, {c.province}</p>
+                <div className="flex gap-1.5">
+                  {c.preferred && <Badge variant="brand">Your choice</Badge>}
+                  {c.sameProvince && <Badge variant="outline">Same province</Badge>}
+                  <Badge variant="warn">{c.statusLabel}</Badge>
+                </div>
+              </div>
+              {c.website && <a href={c.website.url} target="_blank" rel="noopener noreferrer" className="text-xs text-brand-700 hover:underline">{c.website.label}</a>}
+              {c.prioritySectors.length > 0 && <p className="mt-1 text-xs text-muted">Priority sectors: {c.prioritySectors.join(", ")}</p>}
+              {c.toCheck.length > 0 && (
+                <p className="mt-1 text-xs text-muted">To check: {c.toCheck.join("; ")}.</p>
+              )}
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </>
+  );
+}
 
 export function ReportContent({ report }: { report: PremiumReport }) {
   const p = report.profile;
@@ -32,6 +109,7 @@ export function ReportContent({ report }: { report: PremiumReport }) {
               ["Family moving with you", p.dependants],
               ["Budget", p.budgetNgn != null ? formatNaira(p.budgetNgn) : "—"],
               ["Destination", countryName(report.destination)],
+              ...(report.rcip && p.rcip ? [["Preferred rural community", getCommunity(p.rcip.community)?.name ?? "Not chosen"]] : []),
             ].map(([k, v]) => (
               <div key={k as string} className="flex justify-between gap-4 border-b pb-2">
                 <dt className="text-muted">{k}</dt>
@@ -58,7 +136,7 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                   </div>
                   <div className="flex gap-2">
                     {report.eligibility!.recommended.includes(a.pathwaySlug) && <Badge variant="brand">Recommended</Badge>}
-                    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", LEVEL_STYLE[a.level])}>{LEVEL_LABEL[a.level]}</span>
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", LEVEL_STYLE[a.level])}>{resultLabel(a)}</span>
                   </div>
                 </div>
                 <ul className="mt-3 space-y-1.5">
@@ -113,6 +191,8 @@ export function ReportContent({ report }: { report: PremiumReport }) {
         </Card>
       )}
 
+      {report.rcip && <RcipReport section={report.rcip} />}
+
       {report.budget && (
         <Card>
           <CardHeader>
@@ -133,7 +213,11 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                       <li key={l.id} className="flex justify-between gap-4 py-2 text-sm">
                         <span>
                           {l.label}
-                          {l.status === "needs-verification" && (
+                          {l.unverified && !l.edited ? (
+                            <span className="ml-1.5 inline-flex items-center gap-0.5 text-xs text-warn-700">
+                              <AlertTriangle className="size-3" /> amount not verified — counted as ₦0
+                            </span>
+                          ) : l.status === "needs-verification" && (
                             <span className="ml-1.5 inline-flex items-center gap-0.5 text-xs text-warn-700">
                               <AlertTriangle className="size-3" /> verify
                             </span>
@@ -195,6 +279,16 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                           <span className="mt-2 size-1.5 shrink-0 rounded-full bg-navy-500" />
                           <span>
                             {t.title} {t.personal && <Badge variant="brand" className="ml-1">For you</Badge>}
+                            {t.links && t.links.length > 0 && (
+                              <span className="block text-xs">
+                                {t.links.map((l, i) => (
+                                  <span key={l.url}>
+                                    {i > 0 && " · "}
+                                    <a href={l.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">{l.label}</a>
+                                  </span>
+                                ))}
+                              </span>
+                            )}
                           </span>
                         </li>
                       ))}

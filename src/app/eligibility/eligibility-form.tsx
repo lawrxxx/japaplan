@@ -12,11 +12,13 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Disclaimer } from "@/components/site/disclaimer";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
-import { assessAll, EDUCATION_LABEL, LEVEL_LABEL } from "@/lib/eligibility";
+import { assessAll, EDUCATION_LABEL, resultLabel } from "@/lib/eligibility";
+import { emptyRcipAnswers } from "@/lib/rcip-assessment";
+import { RCIP_COMMUNITIES, RCIP_PATHWAY_SLUG } from "@/data/rcip";
 import { SCORE_HINT, SCORE_OPTIONS, TEST_NAME } from "@/lib/language";
 import { countries, countryName } from "@/data/countries";
 import { getPathway } from "@/data/pathways";
-import type { CountrySlug, MigrationProfile } from "@/lib/types";
+import type { CountrySlug, MigrationProfile, RcipAnswers } from "@/lib/types";
 import { cn, formatDate, formatNaira } from "@/lib/utils";
 import { LEVEL_STYLE, OutcomeIcon } from "@/components/site/assessment-ui";
 import { Alert } from "@/components/ui/alert";
@@ -140,6 +142,11 @@ export function EligibilityForm() {
 
   const set = <K extends keyof MigrationProfile>(key: K, value: MigrationProfile[K]) =>
     update((s) => ({ ...s, profile: { ...s.profile, [key]: value, updatedAt: new Date().toISOString() } }));
+  const rcip: RcipAnswers = { ...emptyRcipAnswers(), ...(profile.rcip ?? {}) };
+  const setRcip = <K extends keyof RcipAnswers>(key: K, value: RcipAnswers[K]) =>
+    update((s) => ({ ...s, profile: { ...s.profile, rcip: { ...emptyRcipAnswers(), ...(s.profile.rcip ?? {}), [key]: value }, updatedAt: new Date().toISOString() } }));
+  const rcipFocus = params.get("pathway") === RCIP_PATHWAY_SLUG || selectedPathway === RCIP_PATHWAY_SLUG;
+  const showRcip = rcipFocus || profile.preferredCountry === "canada" || profile.preferredCountry === "";
 
   const validate = (i: number): string[] => {
     const e: string[] = [];
@@ -175,10 +182,12 @@ export function EligibilityForm() {
     setStep((s) => Math.max(0, s - 1));
   };
 
-  const results = useMemo(
-    () => (step === 4 ? assessAll(profile, { country: profile.preferredCountry || undefined, objective: profile.objective || undefined }) : []),
-    [profile, step],
-  );
+  const results = useMemo(() => {
+    if (step !== 4) return [];
+    const all = assessAll(profile, { country: profile.preferredCountry || undefined, objective: profile.objective || undefined });
+    // Someone who came to check the RCIP sees that result first.
+    return rcipFocus ? [...all.filter((r) => r.pathwaySlug === RCIP_PATHWAY_SLUG), ...all.filter((r) => r.pathwaySlug !== RCIP_PATHWAY_SLUG)] : all;
+  }, [profile, step, rcipFocus]);
 
   if (!hydrated) {
     return <div className="h-96 animate-pulse rounded-2xl bg-surface" aria-busy="true" />;
@@ -372,6 +381,63 @@ export function EligibilityForm() {
                     </NativeSelect>
                   </Field>
                 </div>
+                {showRcip && (
+                  <details open={rcipFocus} className="rounded-xl border p-4">
+                    <summary className="cursor-pointer text-sm font-medium text-navy-950">
+                      Canada&apos;s Rural Community Immigration Program {rcipFocus ? "" : "(optional)"}
+                      <span className="block text-xs font-normal text-muted">A few extra questions so we can check this pathway properly. Answer &ldquo;Not sure&rdquo; if you don&apos;t know.</span>
+                    </summary>
+                    <div className="mt-4 space-y-5">
+                      <div className="grid gap-5 sm:grid-cols-2">
+                        <Field label="Is the employer designated by a participating community?" htmlFor="rcip-des" why={<>Only offers from a <Term id="designated-employer">designated employer</Term> count for this program.</>}>
+                          <NativeSelect id="rcip-des" value={rcip.employerDesignated} onChange={(e) => setRcip("employerDesignated", e.target.value as RcipAnswers["employerDesignated"])}>
+                            <option value="">Not applicable / no offer yet</option>
+                            <option value="yes">Yes, the community confirmed it</option>
+                            <option value="unsure">Not sure</option>
+                            <option value="no">No</option>
+                          </NativeSelect>
+                        </Field>
+                        <Field label="Do you have a community recommendation?" htmlFor="rcip-rec" why={<>You need a <Term id="community-recommendation">community recommendation</Term> certificate before you apply for permanent residence.</>}>
+                          <NativeSelect id="rcip-rec" value={rcip.recommendation} onChange={(e) => setRcip("recommendation", e.target.value as RcipAnswers["recommendation"])}>
+                            <option value="">Not sure</option>
+                            <option value="yes">Yes, I have the certificate</option>
+                            <option value="applied">I&apos;ve applied and I&apos;m waiting</option>
+                            <option value="no">No</option>
+                          </NativeSelect>
+                        </Field>
+                      </div>
+                      <Field label="Preferred rural community" htmlFor="rcip-com" hint="Communities from the previous pilot that are expected, but not yet confirmed, to take part." why="We use it to tailor your community report and roadmap.">
+                        <NativeSelect id="rcip-com" value={rcip.community} onChange={(e) => setRcip("community", e.target.value)}>
+                          <option value="">Not sure yet</option>
+                          {RCIP_COMMUNITIES.map((c) => (
+                            <option key={c.id} value={c.id}>{c.name}, {c.province}</option>
+                          ))}
+                        </NativeSelect>
+                      </Field>
+                      <div className="grid gap-5 sm:grid-cols-2">
+                        <Field label="At least 1 year (1,560 hours) of related work in the last 3 years?" htmlFor="rcip-exp" why="The program counts recent work related to the job you're offered, subject to exemptions.">
+                          <NativeSelect id="rcip-exp" value={rcip.recentExperience} onChange={(e) => setRcip("recentExperience", e.target.value as RcipAnswers["recentExperience"])}>
+                            <option value="">Select…</option>
+                            <option value="yes">Yes</option>
+                            <option value="unsure">Not sure</option>
+                            <option value="no">No</option>
+                          </NativeSelect>
+                        </Field>
+                        <Field label="Canadian credential or education assessment (ECA)?" htmlFor="rcip-eca" why={<>Foreign qualifications usually need an <Term id="eca">ECA</Term>, where required.</>}>
+                          <NativeSelect id="rcip-eca" value={rcip.educationAssessed} onChange={(e) => setRcip("educationAssessed", e.target.value as RcipAnswers["educationAssessed"])}>
+                            <option value="">Select…</option>
+                            <option value="yes">Yes, I have one</option>
+                            <option value="no">Not yet</option>
+                            <option value="unsure">Not sure</option>
+                          </NativeSelect>
+                        </Field>
+                      </div>
+                      <Field label="Money you could show as settlement funds (₦)" htmlFor="rcip-funds" hint={rcip.settlementFundsNgn ? formatNaira(rcip.settlementFundsNgn) : "Savings you can keep in your account, separate from fees. An estimate is fine."} why="Settlement funds may be required. We haven't verified the amount yet, so we only record what you have.">
+                        <Input id="rcip-funds" inputMode="numeric" value={rcip.settlementFundsNgn ?? ""} onChange={(e) => setRcip("settlementFundsNgn", numOrNull(e.target.value))} placeholder="e.g. 8000000" />
+                      </Field>
+                    </div>
+                  </details>
+                )}
               </>
             )}
 
@@ -433,10 +499,18 @@ export function EligibilityForm() {
                           {gaps.length ? ` · ${gaps.length} gap${gaps.length > 1 ? "s" : ""}` : ""}
                         </p>
                       </div>
-                      <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", LEVEL_STYLE[r.level])}>{LEVEL_LABEL[r.level]}</span>
+                      <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", LEVEL_STYLE[r.level])}>{resultLabel(r)}</span>
                     </summary>
 
                     <div className="mt-4 space-y-4">
+                      {r.verdict && (
+                        <div className="rounded-lg bg-info-50 p-3 text-sm">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-info-700">Why you got this result</p>
+                          <ul className="mt-1 list-inside list-disc space-y-0.5 text-navy-800">
+                            {r.verdict.reasons.map((x) => <li key={x}>{x}</li>)}
+                          </ul>
+                        </div>
+                      )}
                       <div className="rounded-lg bg-surface p-3 text-sm">
                         <p className="text-xs font-semibold uppercase tracking-wide text-navy-700">Why this pathway may suit you</p>
                         <p className="mt-1 text-navy-800">
@@ -494,7 +568,7 @@ export function EligibilityForm() {
               <Badge variant="brand" className="w-fit">Premium</Badge>
               <CardTitle className="mt-2 text-lg">Get a clearer picture of your eligibility, costs and next steps.</CardTitle>
               <CardDescription>
-                The detailed eligibility report checks you against all 8 pathways in 3 countries, estimates your Canada and Australia points, and tells you exactly what to improve.
+                The detailed eligibility report checks you against every pathway in JapaPlan, estimates your Canada and Australia points, and tells you exactly what to improve.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-2 sm:flex-row">
