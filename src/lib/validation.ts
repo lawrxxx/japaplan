@@ -29,6 +29,7 @@ export const profileSchema = z.object({
       awardingInstitution: z.string().trim().max(160).optional().default(""),
       countryObtained: z.string().trim().max(80).optional().default(""),
       yearCompleted: z.number().int().min(1950).max(2035).nullable().optional().default(null),
+      credentialEvaluationStatus: z.enum(["completed", "in-progress", "not-started", "unsure", ""]).optional().default(""),
     })
     .optional(),
   professional: z
@@ -55,6 +56,7 @@ export const profileSchema = z.object({
       registrationCountry: z.string().trim().max(80).optional().default(""),
       registrationStatus: z.enum(["active", "inactive", "in-progress", "not-registered", ""]).optional().default(""),
       relevantExperienceYears: z.number().min(0).max(60).nullable().optional().default(null),
+      examHistory: z.string().trim().max(200).optional().default(""),
     })
     .optional(),
   occupation: z.enum([
@@ -72,17 +74,59 @@ export const profileSchema = z.object({
   ]),
   occupationTitle: z.string().max(80).optional().default(""),
   experienceYears: z.number().min(0).max(60).nullable(),
+  employmentDetails: z
+    .object({
+      employmentType: z.enum(["full-time", "part-time", "self-employed", ""]).optional().default(""),
+      paid: z.enum(["yes", "no", ""]).optional().default(""),
+      hasEvidence: z.enum(["yes", "partial", "no", ""]).optional().default(""),
+    })
+    .optional(),
   maritalStatus: z.enum(["single", "married", "partner", "divorced", "widowed", ""]),
   dependants: z.number().int().min(0).max(10),
+  familyInDestination: z.array(countrySlugSchema).max(5).optional().default([]),
   languageTest: z.enum(["ielts", "pte", "toefl", "celpip", "oet", "other", "none", ""]),
   languageBand: z.union([z.literal(0), z.literal(4.5), z.literal(5.5), z.literal(6), z.literal(7), z.literal(8)]),
+  languageSubScores: z
+    .object({
+      listening: z.number().min(0).max(120).nullable().optional().default(null),
+      reading: z.number().min(0).max(120).nullable().optional().default(null),
+      writing: z.number().min(0).max(120).nullable().optional().default(null),
+      speaking: z.number().min(0).max(120).nullable().optional().default(null),
+      testDate: z.string().trim().max(20).optional().default(""),
+      valid: z.enum(["yes", "no", "unsure", ""]).optional().default(""),
+    })
+    .optional(),
   germanLevel: z.enum(["none", "a1", "a2", "b1", "b2", ""]).optional().default(""),
   budgetNgn: z.number().min(0).max(1e12).nullable(),
+  financialDetails: z
+    .object({
+      currency: z.enum(["NGN", "USD", "GBP", "CAD", "EUR", "AUD", "NZD", ""]).optional().default(""),
+      sourceOfFunds: z
+        .enum(["personal-savings", "salary-and-savings", "family-sponsor", "loan-or-scholarship", "mixed", ""])
+        .optional()
+        .default(""),
+      canFundDependants: z.enum(["yes", "no", "unsure", ""]).optional().default(""),
+    })
+    .optional(),
   preferredCountry: z.enum(["canada", "united-kingdom", "australia", "new-zealand", "germany", ""]),
   interestedCountries: z.array(countrySlugSchema).max(5).optional().default([]),
   objective: z.enum(["study", "work", "permanent-residence", "healthcare-career", "family", ""]),
   hasJobOffer: z.enum(["yes", "no", ""]),
+  sponsorshipDetails: z
+    .object({
+      employerSponsored: z.enum(["yes", "no", "unsure", ""]).optional().default(""),
+      employerAccredited: z.enum(["yes", "no", "unsure", ""]).optional().default(""),
+      occupationCode: z.string().trim().max(40).optional().default(""),
+    })
+    .optional(),
   hasAdmission: z.enum(["yes", "no", ""]),
+  immigrationHistory: z
+    .object({
+      priorRefusal: z.enum(["yes", "no", ""]).optional().default(""),
+      priorOverstay: z.enum(["yes", "no", ""]).optional().default(""),
+      notes: z.string().trim().max(300).optional().default(""),
+    })
+    .optional(),
   targetMonths: z.number().int().min(1).max(60),
   updatedAt: z.string().max(40),
   rcip: z

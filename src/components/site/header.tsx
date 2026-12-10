@@ -73,14 +73,15 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/pathways?goal=no-job-offer", label: "No job offer first", desc: "Apply before finding an employer", icon: Sparkles },
       { href: "/pathways?goal=family", label: "Move with family", desc: "Options allowing partners & dependants", icon: Users },
     ],
-    footerLink: { href: "/pathways", label: "Browse all 15 visa pathways" },
+    footerLink: { href: "/pathways", label: "Browse all visa pathways" },
   },
   {
     id: "planning",
     label: "Planning",
-    matchPrefixes: ["/guides", "/calculator", "/documents", "/roadmap", "/glossary"],
+    matchPrefixes: ["/guides", "/licensing", "/calculator", "/documents", "/roadmap", "/glossary"],
     items: [
-      { href: "/guides", label: "Migration guides", desc: "Plain-English explainers & comparisons", icon: BookOpen },
+      { href: "/guides", label: "Migration guides", desc: "Plain-English explainers, family, Nigeria prep & refusals", icon: BookOpen },
+      { href: "/licensing", label: "Professional licensing", desc: "Regulators & registration for 11 professions abroad", icon: HeartPulse },
       { href: "/calculator", label: "Cost calculator", desc: "Estimate visa fees & living funds in naira", icon: Calculator },
       { href: "/documents", label: "Document tracker", desc: "Track transcripts, tests & clearances", icon: FileCheck2 },
       { href: "/roadmap", label: "Migration roadmap", desc: "Step-by-step preparation stages", icon: Map },

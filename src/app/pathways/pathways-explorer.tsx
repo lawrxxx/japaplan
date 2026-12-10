@@ -204,7 +204,12 @@ export function PathwaysExplorer() {
                   </div>
                 </div>
 
-                <CardHeader className="pb-3">
+                    <CardHeader className="pb-3">
+                  {p.programStatus && p.programStatus !== "open" && (
+                    <Badge variant="warn" className="mb-1.5 w-fit">
+                      {p.programStatus === "restricted" ? "Restricted / conditional" : p.programStatus}
+                    </Badge>
+                  )}
                   <CardDescription className="text-sm leading-relaxed text-navy-800">{p.summary}</CardDescription>
                 </CardHeader>
 
@@ -223,7 +228,7 @@ export function PathwaysExplorer() {
                       <div>
                         <p className="text-muted">Main official fee</p>
                         <p className="mt-0.5 font-semibold text-navy-950">
-                          {mainFee && !mainFee.amountUnverified ? formatMoney(mainFee.amount, mainFee.currency) : "See official list"}
+                          {mainFee && !mainFee.amountUnverified ? formatMoney(mainFee.amount, mainFee.currency) : "Confirm on official site"}
                         </p>
                       </div>
                       <div>
@@ -231,7 +236,7 @@ export function PathwaysExplorer() {
                           <Wallet className="size-3" /> Fees + living funds
                         </p>
                         <p className="mt-0.5 font-semibold tabular-nums text-navy-950">
-                          {formatNaira(minimumOfficialNgn(p))}
+                          {minimumOfficialNgn(p) > 0 ? formatNaira(minimumOfficialNgn(p)) : "Confirm on official site"}
                         </p>
                       </div>
                     </div>

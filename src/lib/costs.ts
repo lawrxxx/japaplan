@@ -127,16 +127,27 @@ export function minimumOfficialNgn(pathway: Pathway, rates: ExchangeRates = DEFA
 export const COST_GROUPS: { id: string; title: string; desc: string; categories: CostLine["category"][] }[] = [
   { id: "official", title: "Government visa fees", desc: "Fees paid directly to the immigration authority.", categories: ["application"] },
   { id: "exams", title: "Language tests", desc: "English or German tests paid to the exam centre.", categories: ["exams"] },
-  { id: "assessment", title: "Degree and skill checks", desc: "Fees paid to qualification assessors or professional bodies.", categories: ["assessment"] },
-  { id: "documents", title: "Documents and courier", desc: "Transcripts, notarisation, courier, translations and photos.", categories: ["documents"] },
-  { id: "checks", title: "Medical, insurance and police checks", desc: "Paid to approved clinics, insurers and the police.", categories: ["medical", "police"] },
+  { id: "assessment", title: "Degree and professional recognition fees", desc: "Fees paid to qualification assessors or professional regulators.", categories: ["assessment"] },
+  { id: "documents", title: "Documents, verification and translation", desc: "Transcripts, notarisation, courier, translations and photos.", categories: ["documents"] },
+  { id: "checks", title: "Medical, TB, insurance and police checks", desc: "Paid to approved panel clinics, insurers and the police.", categories: ["medical", "police"] },
   { id: "flights", title: "Flights", desc: "Depends on the airline, season and how early you book.", categories: ["flights"] },
-  { id: "accommodation", title: "First place to stay", desc: "Your first few weeks or first month of housing.", categories: ["accommodation"] },
-  { id: "settlement", title: "Living costs on arrival", desc: "Food, transport, phone and warm clothes until you start earning.", categories: ["settlement"] },
+  { id: "accommodation", title: "Accommodation deposits and first stay", desc: "Your first few weeks or first month of housing.", categories: ["accommodation"] },
+  { id: "settlement", title: "Post-arrival registration and initial living costs", desc: "Food, transport, phone, SIM and essentials until you start earning.", categories: ["settlement"] },
+  { id: "contingency", title: "Contingency buffer (optional reserve)", desc: "Buffer for exchange-rate shifts or unexpected application expenses.", categories: ["contingency"] },
 ];
 
 export const KIND_LABEL: Record<CostLine["kind"], string> = {
   official: "Government fee",
   estimate: "Estimated cost",
-  variable: "Variable cost",
+  variable: "Variable / optional cost",
 };
+
+/**
+ * Formats a cost line amount while ensuring unverified/missing official figures
+ * are NEVER presented as NGN 0.
+ */
+export function formatCostLineAmount(line: CostLine, formatNairaFn: (n: number) => string): string {
+  if (line.unverified && !line.edited) return "Confirm on official site";
+  return formatNairaFn(line.amountNgn);
+}
+

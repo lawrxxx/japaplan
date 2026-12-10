@@ -12,7 +12,21 @@ export type ForeignCurrency = "CAD" | "GBP" | "AUD" | "NZD" | "EUR";
 export type InfoStatus = "verified" | "needs-verification";
 
 export type MigrationObjective = "study" | "work" | "permanent-residence" | "healthcare-career" | "family";
-export type PathwayCategory = "study" | "work" | "skilled-pr" | "healthcare";
+export type PathwayCategory =
+  | "study"
+  | "work"
+  | "skilled-pr"
+  | "healthcare"
+  | "family"
+  | "business"
+  | "graduate"
+  | "regional"
+  | "job-seeker"
+  | "research"
+  | "temporary";
+
+/** Current availability status of an immigration programme. Closed, paused or replaced routes are never recommended as open options. */
+export type ProgramStatus = "open" | "restricted" | "paused" | "closed" | "replaced";
 
 export type CurrentEducationLevel =
   | "secondary"
@@ -57,6 +71,7 @@ export interface QualificationDetails {
   awardingInstitution?: string;
   countryObtained?: string;
   yearCompleted?: number | null;
+  credentialEvaluationStatus?: "completed" | "in-progress" | "not-started" | "unsure" | "";
 }
 
 export interface ProfessionalBackground {
@@ -67,6 +82,40 @@ export interface ProfessionalBackground {
   registrationCountry?: string;
   registrationStatus?: RegistrationStatus;
   relevantExperienceYears?: number | null;
+  examHistory?: string;
+}
+
+export interface LanguageSubScores {
+  listening?: number | null;
+  reading?: number | null;
+  writing?: number | null;
+  speaking?: number | null;
+  testDate?: string;
+  valid?: "yes" | "no" | "unsure" | "";
+}
+
+export interface EmploymentDetails {
+  employmentType?: "full-time" | "part-time" | "self-employed" | "";
+  paid?: "yes" | "no" | "";
+  hasEvidence?: "yes" | "partial" | "no" | "";
+}
+
+export interface SponsorshipDetails {
+  employerSponsored?: "yes" | "no" | "unsure" | "";
+  employerAccredited?: "yes" | "no" | "unsure" | "";
+  occupationCode?: string;
+}
+
+export interface FinancialDetails {
+  currency?: "NGN" | "USD" | "GBP" | "CAD" | "EUR" | "AUD" | "NZD" | "";
+  sourceOfFunds?: "personal-savings" | "salary-and-savings" | "family-sponsor" | "loan-or-scholarship" | "mixed" | "";
+  canFundDependants?: "yes" | "no" | "unsure" | "";
+}
+
+export interface ImmigrationHistory {
+  priorRefusal?: "yes" | "no" | "";
+  priorOverstay?: "yes" | "no" | "";
+  notes?: string;
 }
 
 export type MaritalStatus = "single" | "married" | "partner" | "divorced" | "widowed";
@@ -149,6 +198,14 @@ export interface Pathway {
   name: string;
   shortName: string;
   category: PathwayCategory;
+  /** Availability status of this programme (defaults to "open" when omitted). */
+  programStatus?: ProgramStatus;
+  /** Short plain-English explanation when a route is restricted, paused, closed or replaced. */
+  programStatusNote?: string;
+  /** Plain-English explanation of whether and how this route can lead to permanent residence. */
+  permanentResidencePath?: string;
+  /** Key limitations or restrictions users should know up front. */
+  limitations?: string[];
   objectives: MigrationObjective[];
   summary: string;
   description: string;
@@ -169,6 +226,10 @@ export interface Pathway {
   sources: SourceLink[];
   status: InfoStatus;
   verifiedOn: string | null;
+  /** Recommended next review date for internal maintenance tracking (ISO date). */
+  nextReviewDate?: string;
+  /** Concise audit log of recent notable changes to this pathway record. */
+  changeHistory?: { date: string; summary: string }[];
   rules: EligibilityRules;
 }
 
@@ -234,19 +295,25 @@ export interface MigrationProfile {
   occupation: OccupationGroup | "";
   occupationTitle?: string;
   experienceYears: number | null;
+  employmentDetails?: EmploymentDetails;
   maritalStatus: MaritalStatus | "";
   dependants: number;
+  familyInDestination?: CountrySlug[];
   languageTest: "ielts" | "pte" | "toefl" | "celpip" | "oet" | "other" | "none" | "";
   languageBand: LanguageBand;
+  languageSubScores?: LanguageSubScores;
   /** Optional German language level (CEFR), relevant when exploring Germany. */
   germanLevel?: "none" | "a1" | "a2" | "b1" | "b2" | "";
   budgetNgn: number | null;
+  financialDetails?: FinancialDetails;
   preferredCountry: CountrySlug | "";
   /** Countries the user chose to explore (up to all 5). */
   interestedCountries?: CountrySlug[];
   objective: MigrationObjective | "";
   hasJobOffer: "yes" | "no" | "";
+  sponsorshipDetails?: SponsorshipDetails;
   hasAdmission: "yes" | "no" | "";
+  immigrationHistory?: ImmigrationHistory;
   targetMonths: number;
   /** Answers only asked for Canada's Rural Community Immigration Program. */
   rcip?: RcipAnswers;
@@ -273,10 +340,26 @@ export interface RcipAnswers {
 export type MatchLevel = "strong" | "possible" | "needs-work" | "not-yet";
 export type CheckOutcome = "met" | "partial" | "not-met" | "unknown";
 
+/** 5-tier requirement classification used in the paid Full Migration Report. */
+export type DetailedCheckStatus =
+  | "meets"
+  | "likely-meets"
+  | "requires-verification"
+  | "does-not-meet"
+  | "missing-info";
+
+/** Broad preliminary eligibility label used in the Free Migration Report. */
+export type BroadEligibilityLabel =
+  | "Potentially suitable"
+  | "Further assessment required"
+  | "Currently appears challenging";
+
 export interface EligibilityCheck {
   factor: string;
   outcome: CheckOutcome;
   detail: string;
+  detailedStatus?: DetailedCheckStatus;
+  evidenceNeeded?: string;
 }
 
 /** Pathway-specific result wording, used where the standard match levels would overstate certainty. */
@@ -317,6 +400,7 @@ export interface CostLine {
     | "flights"
     | "accommodation"
     | "settlement"
+    | "contingency"
     | "funds";
   kind: "official" | "estimate" | "variable";
   amountNgn: number;

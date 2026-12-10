@@ -1,5 +1,6 @@
-import type { CountrySlug, Pathway } from "@/lib/types";
+import type { CountrySlug, Pathway, ProgramStatus } from "@/lib/types";
 import { RCIP_COPY, RCIP_LINKS, RCIP_PATHWAY_SLUG, RCIP_REQUIREMENTS, RCIP_SOURCES, RCIP_STAGES } from "./rcip";
+import { extendedPathways } from "./pathways-extended";
 
 /**
  * Immigration pathways.
@@ -1135,13 +1136,32 @@ export const pathways: Pathway[] = [
     verifiedOn: "2026-12-10",
     rules: {
       minAge: 18,
-      minEducation: "diploma",
+      minEducation: "ond",
       minLanguageBand: 5.5,
       languageNote: "English B2 (roughly IELTS 5.5 to 6.5) or German A1 minimum for the points route",
       requiresJobOffer: false,
     },
   },
+  ...extendedPathways,
 ];
+
+export const PROGRAM_STATUS_LABEL: Record<ProgramStatus, string> = {
+  open: "Open",
+  restricted: "Restricted / conditional",
+  paused: "Paused",
+  closed: "Closed",
+  replaced: "Replaced",
+};
+
+export function pathwayStatusOf(p: Pathway): ProgramStatus {
+  return p.programStatus ?? "open";
+}
+
+/** Paused, closed and replaced programmes are shown for awareness only, never recommended as open routes. */
+export function isPathwayRecommendable(p: Pathway): boolean {
+  const st = pathwayStatusOf(p);
+  return st === "open" || st === "restricted";
+}
 
 export function getPathway(slug: string): Pathway | undefined {
   return pathways.find((p) => p.slug === slug);
@@ -1150,3 +1170,4 @@ export function getPathway(slug: string): Pathway | undefined {
 export function pathwaysFor(country: CountrySlug): Pathway[] {
   return pathways.filter((p) => p.country === country);
 }
+

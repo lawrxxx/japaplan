@@ -146,29 +146,51 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
 
           <Card className="border-navy-950">
             <CardHeader>
-              <CardTitle className="font-display text-xl">At a glance</CardTitle>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="font-display text-xl">At a glance</CardTitle>
+                {p.verifiedOn && (
+                  <span className="font-mono text-xs text-muted">Last reviewed {formatDate(p.verifiedOn)}</span>
+                )}
+              </div>
+              {p.programStatus && p.programStatus !== "open" && (
+                <div className="mt-2 rounded-xl border border-warn-200 bg-warn-50 p-3 text-xs text-warn-800">
+                  <strong>Status ({p.programStatus}):</strong> {p.programStatusNote || "Check current availability on the official government page."}
+                </div>
+              )}
             </CardHeader>
             <CardContent>
               <dl className="grid gap-4 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-xs text-muted">Where it leads</dt>
-                  <dd className="font-medium text-navy-900">{g?.leadsTo ?? "Check official guidance."}</dd>
+                  <dd className="font-medium text-navy-900">
+                    {g?.leadsTo ?? p.permanentResidencePath ?? "Check official guidance."}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted">
                     Government fees (one adult{p.fees.some((f) => f.perYear) ? `, ${p.defaultVisaYears || 1}-year visa` : ""})
                   </dt>
                   <dd className="font-medium text-navy-900">
-                    about {formatNaira(minFees)}
-                    <span className="block text-xs font-normal text-muted">
-                      {p.fees.map((f) => formatMoney(officialFeeAmount(f, 1, p.defaultVisaYears || 1), f.currency)).join(" + ")} at planning rates (dated {formatDate(DEFAULT_RATES.updatedAt)})
-                    </span>
+                    {minFees > 0 ? (
+                      <>
+                        about {formatNaira(minFees)}
+                        <span className="block text-xs font-normal text-muted">
+                          {p.fees
+                            .filter((f) => !f.amountUnverified)
+                            .map((f) => formatMoney(officialFeeAmount(f, 1, p.defaultVisaYears || 1), f.currency))
+                            .join(" + ")}{" "}
+                          at planning rates (dated {formatDate(DEFAULT_RATES.updatedAt)})
+                        </span>
+                      </>
+                    ) : (
+                      "Confirm exact fee on official government site"
+                    )}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted">Money you need to show</dt>
                   <dd className="font-medium text-navy-900">
-                    {funds ? (
+                    {funds && !funds.amountUnverified ? (
                       <>
                         {formatMoney(funds.amount, funds.currency)}{" "}
                         <span className="font-normal text-muted">(approx. {formatNaira(toNaira(funds.amount, funds.currency, DEFAULT_RATES))})</span>
@@ -205,11 +227,27 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
           </Card>
 
           <Block n={1} id="meaning" title="What this option means">
-            {g && <p className="text-[15px] leading-relaxed text-navy-900">{g.meaning}</p>}
-            <details className="text-sm">
-              <summary className="cursor-pointer font-medium text-brand-700">More detail from official guidance</summary>
-              <p className="mt-2 leading-relaxed text-navy-800">{p.description}</p>
-            </details>
+            {g ? (
+              <>
+                <p className="text-[15px] leading-relaxed text-navy-900">{g.meaning}</p>
+                <details className="text-sm">
+                  <summary className="cursor-pointer font-medium text-brand-700">More detail from official guidance</summary>
+                  <p className="mt-2 leading-relaxed text-navy-800">{p.description}</p>
+                </details>
+              </>
+            ) : (
+              <p className="text-[15px] leading-relaxed text-navy-900">{p.description}</p>
+            )}
+            {p.limitations && p.limitations.length > 0 && (
+              <div className="rounded-xl border bg-surface/70 p-3.5 text-sm">
+                <p className="text-xs font-semibold uppercase tracking-wider text-navy-800">Important limitations to know</p>
+                <ul className="mt-2 list-inside list-disc space-y-1 text-navy-800">
+                  {p.limitations.map((lim) => (
+                    <li key={lim}>{lim}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {g && g.terms.length > 0 && (
               <p className="text-sm text-muted">
                 Words explained (tap any term):{" "}

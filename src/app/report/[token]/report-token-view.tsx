@@ -419,13 +419,34 @@ export function ReportTokenView({ token }: { token: string }) {
         </CardContent>
       </Card>
 
+      {/* Preliminary eligibility signal */}
+      {r.broadEligibility && (
+        <div className="rounded-2xl border bg-white p-5 shadow-[var(--shadow-card)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted">Preliminary eligibility indication</p>
+            <Badge
+              variant={
+                r.broadEligibility.label === "Potentially suitable"
+                  ? "brand"
+                  : r.broadEligibility.label === "Further assessment required"
+                    ? "warn"
+                    : "outline"
+              }
+            >
+              {r.broadEligibility.label}
+            </Badge>
+          </div>
+          <p className="mt-2 text-sm leading-relaxed text-navy-800">{r.broadEligibility.explanation}</p>
+        </div>
+      )}
+
       {/* 2. Countries worth exploring */}
       <Card>
         <CardHeader>
           <CardTitle className="font-display text-xl">2. Countries worth exploring</CardTitle>
-          <CardDescription>Top destinations that stand out as a realistic starting point for your profile.</CardDescription>
+          <CardDescription>One or two destinations that stand out as a realistic starting point for your profile.</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-3">
+        <CardContent className="grid gap-4 sm:grid-cols-2">
           {r.countriesWorthExploring.map((c) => {
             const media = COUNTRY_MEDIA[c.country];
             return (
@@ -439,7 +460,7 @@ export function ReportTokenView({ token }: { token: string }) {
                     src={media.image}
                     alt={media.alt}
                     fill
-                    sizes="(max-width: 640px) 100vw, 280px"
+                    sizes="(max-width: 640px) 100vw, 420px"
                     className="object-cover transition-transform duration-500 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-navy-950/75 via-navy-950/15 to-transparent" />
@@ -451,7 +472,7 @@ export function ReportTokenView({ token }: { token: string }) {
                   </p>
                 </div>
                 <div className="flex flex-1 flex-col p-3.5">
-                  <Badge variant={c.matchLabel === "Strong starting point" ? "brand" : "outline"} className="w-fit">
+                  <Badge variant={c.matchLabel === "Potentially suitable" ? "brand" : "outline"} className="w-fit">
                     {c.matchLabel}
                   </Badge>
                   <p className="mt-2 text-xs leading-relaxed text-muted">{c.summary}</p>
@@ -467,7 +488,7 @@ export function ReportTokenView({ token }: { token: string }) {
         <CardHeader>
           <CardTitle className="font-display text-xl">3. Initial pathway suggestions</CardTitle>
           <CardDescription>
-            One or two visa routes to look at first. Unlock the full report for detailed requirement checks across all matching pathways.
+            One or two visa routes to look at first. Unlock the full report for detailed requirement checks across all five countries.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -485,7 +506,7 @@ export function ReportTokenView({ token }: { token: string }) {
                     {opt.pathwayName}
                   </Link>
                 </div>
-                <Badge variant={opt.matchLabel === "Strong starting point" ? "brand" : "outline"}>
+                <Badge variant={opt.matchLabel === "Potentially suitable" ? "brand" : "outline"}>
                   {opt.matchLabel}
                 </Badge>
               </div>
@@ -507,16 +528,18 @@ export function ReportTokenView({ token }: { token: string }) {
         <CardContent className="space-y-4">
           <div className="rounded-xl border bg-surface p-5">
             <p className="text-xs font-medium uppercase tracking-wider text-muted">
-              General planning range in naira
+              Preliminary planning range in naira
             </p>
             <p className="font-display mt-1.5 text-3xl font-semibold tabular-nums text-navy-950">
-              {formatNaira(r.costRange.lowNgn)} to {formatNaira(r.costRange.highNgn)}
+              {r.costRange.highNgn > 0
+                ? `${formatNaira(r.costRange.lowNgn)} to ${formatNaira(r.costRange.highNgn)}`
+                : "Confirm current official fees by pathway"}
             </p>
             <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-surface-2">
               <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-brand-600 to-accent-500" />
             </div>
             <p className="mt-3 text-xs text-muted">
-              Exact fees, living funds and a personalised monthly savings target are calculated line by line in your Full Migration Report.
+              Exact fees, proof-of-funds separation, contingency reserve and a monthly savings target are broken down line by line in your Full Migration Report.
             </p>
           </div>
         </CardContent>

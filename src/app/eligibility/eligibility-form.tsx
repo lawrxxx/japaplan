@@ -45,10 +45,15 @@ import { COUNTRY_MEDIA } from "@/data/country-media";
 import { trackEvent } from "@/lib/analytics-client";
 import type {
   CountrySlug,
+  EmploymentDetails,
+  FinancialDetails,
+  ImmigrationHistory,
+  LanguageSubScores,
   MigrationProfile,
   ProfessionalBackground,
   QualificationDetails,
   RcipAnswers,
+  SponsorshipDetails,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -306,6 +311,7 @@ export function EligibilityForm() {
     registrationCountry: "",
     registrationStatus: "",
     relevantExperienceYears: null,
+    examHistory: "",
     ...(profile.professional ?? {}),
   };
   const setProf = (patch: Partial<ProfessionalBackground>) =>
@@ -322,6 +328,97 @@ export function EligibilityForm() {
         updatedAt: new Date().toISOString(),
       },
     }));
+
+  const empDetails: EmploymentDetails = {
+    employmentType: "",
+    paid: "",
+    hasEvidence: "",
+    ...(profile.employmentDetails ?? {}),
+  };
+  const setEmpDetails = (patch: Partial<EmploymentDetails>) =>
+    update((s) => ({
+      ...s,
+      profile: {
+        ...s.profile,
+        employmentDetails: { ...(s.profile.employmentDetails ?? {}), ...patch },
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+
+  const langSub: LanguageSubScores = {
+    listening: null,
+    reading: null,
+    writing: null,
+    speaking: null,
+    testDate: "",
+    valid: "",
+    ...(profile.languageSubScores ?? {}),
+  };
+  const setLangSub = (patch: Partial<LanguageSubScores>) =>
+    update((s) => ({
+      ...s,
+      profile: {
+        ...s.profile,
+        languageSubScores: { ...(s.profile.languageSubScores ?? {}), ...patch },
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+
+  const sponsorDetails: SponsorshipDetails = {
+    employerSponsored: "",
+    employerAccredited: "",
+    occupationCode: "",
+    ...(profile.sponsorshipDetails ?? {}),
+  };
+  const setSponsorDetails = (patch: Partial<SponsorshipDetails>) =>
+    update((s) => ({
+      ...s,
+      profile: {
+        ...s.profile,
+        sponsorshipDetails: { ...(s.profile.sponsorshipDetails ?? {}), ...patch },
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+
+  const finDetails: FinancialDetails = {
+    currency: "NGN",
+    sourceOfFunds: "",
+    canFundDependants: "",
+    ...(profile.financialDetails ?? {}),
+  };
+  const setFinDetails = (patch: Partial<FinancialDetails>) =>
+    update((s) => ({
+      ...s,
+      profile: {
+        ...s.profile,
+        financialDetails: { ...(s.profile.financialDetails ?? {}), ...patch },
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+
+  const immHistory: ImmigrationHistory = {
+    priorRefusal: "",
+    priorOverstay: "",
+    notes: "",
+    ...(profile.immigrationHistory ?? {}),
+  };
+  const setImmHistory = (patch: Partial<ImmigrationHistory>) =>
+    update((s) => ({
+      ...s,
+      profile: {
+        ...s.profile,
+        immigrationHistory: { ...(s.profile.immigrationHistory ?? {}), ...patch },
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+
+  const familyCountries: CountrySlug[] = profile.familyInDestination ?? [];
+  const toggleFamilyCountry = (slug: CountrySlug) => {
+    const nextList = familyCountries.includes(slug)
+      ? familyCountries.filter((c) => c !== slug)
+      : [...familyCountries, slug];
+    set("familyInDestination", nextList);
+  };
 
   const rcipFocus = params.get("pathway") === RCIP_PATHWAY_SLUG || state.selectedPathway === RCIP_PATHWAY_SLUG;
   const germanySelected = selectedCountries.length === 0 || selectedCountries.includes("germany");
@@ -648,6 +745,79 @@ export function EligibilityForm() {
                   ]}
                 />
               </Field>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field label="Nationality" htmlFor="nat">
+                  <Input
+                    id="nat"
+                    value={profile.nationality}
+                    onChange={(e) => set("nationality", e.target.value)}
+                    placeholder="e.g. Nigerian"
+                    maxLength={60}
+                  />
+                </Field>
+                <Field label="Country where you currently live" htmlFor="res" hint="Determines TB testing, panel clinics and embassy processing.">
+                  <Input
+                    id="res"
+                    value={profile.residence}
+                    onChange={(e) => set("residence", e.target.value)}
+                    placeholder="e.g. Nigeria"
+                    maxLength={60}
+                  />
+                </Field>
+              </div>
+              <details className="rounded-xl border bg-surface/50 p-4">
+                <summary className="cursor-pointer text-sm font-medium text-navy-950">
+                  Family abroad and immigration history (optional)
+                </summary>
+                <div className="mt-4 space-y-4">
+                  <div>
+                    <p className="text-xs font-medium text-navy-900">Do you have close family (spouse, sibling or parent) living in any of these countries?</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {countries.map((c) => {
+                        const active = familyCountries.includes(c.slug);
+                        return (
+                          <button
+                            key={c.slug}
+                            type="button"
+                            onClick={() => toggleFamilyCountry(c.slug)}
+                            aria-pressed={active}
+                            className={cn(
+                              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                              active ? "border-brand-600 bg-brand-50 text-brand-800" : "bg-white text-navy-700 hover:bg-surface",
+                            )}
+                          >
+                            {c.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Have you ever had a visa refusal?" htmlFor="hist-refusal">
+                      <NativeSelect
+                        id="hist-refusal"
+                        value={immHistory.priorRefusal ?? ""}
+                        onChange={(e) => setImmHistory({ priorRefusal: e.target.value as ImmigrationHistory["priorRefusal"] })}
+                      >
+                        <option value="">Prefer not to say / No</option>
+                        <option value="no">No prior visa refusals</option>
+                        <option value="yes">Yes, I have had a prior refusal</option>
+                      </NativeSelect>
+                    </Field>
+                    <Field label="Have you ever overstayed a visa?" htmlFor="hist-overstay">
+                      <NativeSelect
+                        id="hist-overstay"
+                        value={immHistory.priorOverstay ?? ""}
+                        onChange={(e) => setImmHistory({ priorOverstay: e.target.value as ImmigrationHistory["priorOverstay"] })}
+                      >
+                        <option value="">Prefer not to say / No</option>
+                        <option value="no">No prior overstays</option>
+                        <option value="yes">Yes, I have overstayed before</option>
+                      </NativeSelect>
+                    </Field>
+                  </div>
+                </div>
+              </details>
             </>
           )}
 
@@ -743,6 +913,24 @@ export function EligibilityForm() {
                           placeholder="e.g. 2020"
                           maxLength={4}
                         />
+                      </Field>
+                      <Field label="Credential evaluation status" htmlFor="qual-eca" hint="e.g. WES/ECA, UK Ecctis, NZQA or Anabin/ZAB">
+                        <NativeSelect
+                          id="qual-eca"
+                          value={qualDetails.credentialEvaluationStatus ?? ""}
+                          onChange={(e) =>
+                            setQual(
+                              "credentialEvaluationStatus",
+                              e.target.value as QualificationDetails["credentialEvaluationStatus"],
+                            )
+                          }
+                        >
+                          <option value="">Not started / not sure</option>
+                          <option value="not-started">Not started yet</option>
+                          <option value="in-progress">In progress</option>
+                          <option value="completed">Completed</option>
+                          <option value="unsure">Not sure if required</option>
+                        </NativeSelect>
                       </Field>
                     </div>
                   </details>
@@ -891,6 +1079,20 @@ export function EligibilityForm() {
                         />
                       </Field>
                     )}
+
+                    <Field
+                      label="Licensing exams taken or planned (optional)"
+                      htmlFor="prof-exams"
+                      hint="e.g. PLAB 1 passed, NMC CBT/OSCE, MCCQE1, AMC MCQ, NCLEX"
+                    >
+                      <Input
+                        id="prof-exams"
+                        value={prof.examHistory ?? ""}
+                        onChange={(e) => setProf({ examHistory: e.target.value })}
+                        placeholder="e.g. None yet, or PLAB 1 booked"
+                        maxLength={200}
+                      />
+                    </Field>
                   </div>
                 )}
               </div>
@@ -931,6 +1133,89 @@ export function EligibilityForm() {
                   </NativeSelect>
                 </Field>
               </div>
+
+              {profile.hasJobOffer === "yes" && (
+                <div className="grid gap-4 rounded-xl border border-brand-200 bg-brand-50/40 p-4 sm:grid-cols-2">
+                  <Field label="Is the employer licensed or accredited to sponsor visas?" htmlFor="sponsor-acc">
+                    <NativeSelect
+                      id="sponsor-acc"
+                      value={sponsorDetails.employerAccredited ?? ""}
+                      onChange={(e) =>
+                        setSponsorDetails({
+                          employerAccredited: e.target.value as SponsorshipDetails["employerAccredited"],
+                          employerSponsored: e.target.value as SponsorshipDetails["employerSponsored"],
+                        })
+                      }
+                    >
+                      <option value="">Not sure yet</option>
+                      <option value="yes">Yes, licensed / accredited sponsor</option>
+                      <option value="no">No / not confirmed</option>
+                      <option value="unsure">Not sure</option>
+                    </NativeSelect>
+                  </Field>
+                  <Field label="Occupation code if known (optional)" htmlFor="sponsor-code" hint="e.g. NOC, UK SOC, ANZSCO or KldB">
+                    <Input
+                      id="sponsor-code"
+                      value={sponsorDetails.occupationCode ?? ""}
+                      onChange={(e) => setSponsorDetails({ occupationCode: e.target.value })}
+                      placeholder="e.g. NOC 21231"
+                      maxLength={40}
+                    />
+                  </Field>
+                </div>
+              )}
+
+              <details className="rounded-xl border bg-surface/50 p-4">
+                <summary className="cursor-pointer text-sm font-medium text-navy-950">
+                  Job title and employment proof (optional)
+                </summary>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <Field label="Exact job title" htmlFor="occ-title" hint="Helps match occupation lists accurately.">
+                    <Input
+                      id="occ-title"
+                      value={profile.occupationTitle ?? ""}
+                      onChange={(e) => set("occupationTitle", e.target.value)}
+                      placeholder="e.g. Registered Nurse, Software Engineer"
+                      maxLength={80}
+                    />
+                  </Field>
+                  <Field label="Employment type" htmlFor="emp-type">
+                    <NativeSelect
+                      id="emp-type"
+                      value={empDetails.employmentType ?? ""}
+                      onChange={(e) => setEmpDetails({ employmentType: e.target.value as EmploymentDetails["employmentType"] })}
+                    >
+                      <option value="">Not specified</option>
+                      <option value="full-time">Full-time employee</option>
+                      <option value="part-time">Part-time employee</option>
+                      <option value="self-employed">Self-employed / contractor</option>
+                    </NativeSelect>
+                  </Field>
+                  <Field label="Was your work experience paid?" htmlFor="emp-paid">
+                    <NativeSelect
+                      id="emp-paid"
+                      value={empDetails.paid ?? ""}
+                      onChange={(e) => setEmpDetails({ paid: e.target.value as EmploymentDetails["paid"] })}
+                    >
+                      <option value="">Not specified</option>
+                      <option value="yes">Yes, paid employment</option>
+                      <option value="no">No, unpaid / volunteer only</option>
+                    </NativeSelect>
+                  </Field>
+                  <Field label="Can you provide reference letters, payslips or tax records?" htmlFor="emp-ev">
+                    <NativeSelect
+                      id="emp-ev"
+                      value={empDetails.hasEvidence ?? ""}
+                      onChange={(e) => setEmpDetails({ hasEvidence: e.target.value as EmploymentDetails["hasEvidence"] })}
+                    >
+                      <option value="">Not specified</option>
+                      <option value="yes">Yes, full documentation available</option>
+                      <option value="partial">Partial records available</option>
+                      <option value="no">No formal evidence yet</option>
+                    </NativeSelect>
+                  </Field>
+                </div>
+              </details>
             </>
           )}
 
@@ -962,24 +1247,96 @@ export function EligibilityForm() {
               </Field>
 
               {profile.languageTest && profile.languageTest !== "none" && (
-                <Field
-                  label={`What was your ${TEST_NAME[profile.languageTest]} score?`}
-                  htmlFor="score"
-                  hint={SCORE_HINT[profile.languageTest]}
-                >
-                  <NativeSelect
-                    id="score"
-                    value={profile.languageBand || ""}
-                    onChange={(e) => set("languageBand", Number(e.target.value) as MigrationProfile["languageBand"])}
+                <>
+                  <Field
+                    label={`What was your ${TEST_NAME[profile.languageTest]} score?`}
+                    htmlFor="score"
+                    hint={SCORE_HINT[profile.languageTest]}
                   >
-                    <option value="">Choose your score range...</option>
-                    {SCORE_OPTIONS[profile.languageTest].map((o) => (
-                      <option key={o.band} value={o.band}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Field>
+                    <NativeSelect
+                      id="score"
+                      value={profile.languageBand || ""}
+                      onChange={(e) => set("languageBand", Number(e.target.value) as MigrationProfile["languageBand"])}
+                    >
+                      <option value="">Choose your score range...</option>
+                      {SCORE_OPTIONS[profile.languageTest].map((o) => (
+                        <option key={o.band} value={o.band}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </Field>
+
+                  <details className="rounded-xl border bg-surface/50 p-4">
+                    <summary className="cursor-pointer text-sm font-medium text-navy-950">
+                      Add individual skill scores and test validity (optional)
+                    </summary>
+                    <p className="mt-1.5 text-xs text-muted">
+                      Most skilled routes check your lowest single skill (Listening, Reading, Writing or Speaking), not just your overall average.
+                    </p>
+                    <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <Field label="Listening" htmlFor="lang-l">
+                        <Input
+                          id="lang-l"
+                          inputMode="decimal"
+                          value={langSub.listening ?? ""}
+                          onChange={(e) => setLangSub({ listening: numOrNull(e.target.value) })}
+                          placeholder="e.g. 7.5"
+                        />
+                      </Field>
+                      <Field label="Reading" htmlFor="lang-r">
+                        <Input
+                          id="lang-r"
+                          inputMode="decimal"
+                          value={langSub.reading ?? ""}
+                          onChange={(e) => setLangSub({ reading: numOrNull(e.target.value) })}
+                          placeholder="e.g. 7.0"
+                        />
+                      </Field>
+                      <Field label="Writing" htmlFor="lang-w">
+                        <Input
+                          id="lang-w"
+                          inputMode="decimal"
+                          value={langSub.writing ?? ""}
+                          onChange={(e) => setLangSub({ writing: numOrNull(e.target.value) })}
+                          placeholder="e.g. 6.5"
+                        />
+                      </Field>
+                      <Field label="Speaking" htmlFor="lang-s">
+                        <Input
+                          id="lang-s"
+                          inputMode="decimal"
+                          value={langSub.speaking ?? ""}
+                          onChange={(e) => setLangSub({ speaking: numOrNull(e.target.value) })}
+                          placeholder="e.g. 7.0"
+                        />
+                      </Field>
+                    </div>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <Field label="Is your test result still valid (under 2 years old)?" htmlFor="lang-valid">
+                        <NativeSelect
+                          id="lang-valid"
+                          value={langSub.valid ?? ""}
+                          onChange={(e) => setLangSub({ valid: e.target.value as LanguageSubScores["valid"] })}
+                        >
+                          <option value="">Not sure</option>
+                          <option value="yes">Yes, currently valid</option>
+                          <option value="no">No, expired or expiring soon</option>
+                          <option value="unsure">Not sure of validity</option>
+                        </NativeSelect>
+                      </Field>
+                      <Field label="Test month/year (optional)" htmlFor="lang-date">
+                        <Input
+                          id="lang-date"
+                          value={langSub.testDate ?? ""}
+                          onChange={(e) => setLangSub({ testDate: e.target.value })}
+                          placeholder="e.g. 2026-06"
+                          maxLength={20}
+                        />
+                      </Field>
+                    </div>
+                  </details>
+                </>
               )}
 
               {germanySelected && (
@@ -1045,6 +1402,57 @@ export function EligibilityForm() {
                   </NativeSelect>
                 </Field>
               </div>
+
+              <details className="rounded-xl border bg-surface/50 p-4">
+                <summary className="cursor-pointer text-sm font-medium text-navy-950">
+                  Funds currency and source of funds (optional)
+                </summary>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <Field label="Main currency your funds are held in" htmlFor="fin-curr">
+                    <NativeSelect
+                      id="fin-curr"
+                      value={finDetails.currency ?? "NGN"}
+                      onChange={(e) => setFinDetails({ currency: e.target.value as FinancialDetails["currency"] })}
+                    >
+                      <option value="NGN">Nigerian Naira (NGN)</option>
+                      <option value="USD">US Dollars (USD)</option>
+                      <option value="GBP">British Pounds (GBP)</option>
+                      <option value="CAD">Canadian Dollars (CAD)</option>
+                      <option value="EUR">Euros (EUR)</option>
+                      <option value="AUD">Australian Dollars (AUD)</option>
+                      <option value="NZD">New Zealand Dollars (NZD)</option>
+                    </NativeSelect>
+                  </Field>
+                  <Field label="Primary source of funds" htmlFor="fin-src">
+                    <NativeSelect
+                      id="fin-src"
+                      value={finDetails.sourceOfFunds ?? ""}
+                      onChange={(e) => setFinDetails({ sourceOfFunds: e.target.value as FinancialDetails["sourceOfFunds"] })}
+                    >
+                      <option value="">Not specified</option>
+                      <option value="personal-savings">Personal bank savings</option>
+                      <option value="salary-and-savings">Ongoing salary and savings</option>
+                      <option value="family-sponsor">Family sponsor (e.g. parent or spouse)</option>
+                      <option value="loan-or-scholarship">Education loan or scholarship</option>
+                      <option value="mixed">Mix of personal savings and support</option>
+                    </NativeSelect>
+                  </Field>
+                  {profile.dependants > 0 && (
+                    <Field label="Can your funds cover accompanying dependants too?" htmlFor="fin-dep">
+                      <NativeSelect
+                        id="fin-dep"
+                        value={finDetails.canFundDependants ?? ""}
+                        onChange={(e) => setFinDetails({ canFundDependants: e.target.value as FinancialDetails["canFundDependants"] })}
+                      >
+                        <option value="">Not sure yet</option>
+                        <option value="yes">Yes</option>
+                        <option value="no">Not yet (will need to save more)</option>
+                        <option value="unsure">Not sure</option>
+                      </NativeSelect>
+                    </Field>
+                  )}
+                </div>
+              </details>
 
               {rcipFocus && (
                 <div className="space-y-4 rounded-xl border bg-surface p-4">

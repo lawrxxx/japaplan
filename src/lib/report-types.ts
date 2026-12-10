@@ -1,5 +1,6 @@
 import type {
   AssessmentVerdict,
+  BroadEligibilityLabel,
   CheckOutcome,
   CostLine,
   CountrySlug,
@@ -7,16 +8,34 @@ import type {
   MigrationProfile,
   PathwayAssessment,
   ProductId,
+  ProgramStatus,
   RoadmapStageId,
   SourceLink,
 } from "./types";
 import type { PointsEstimate } from "./eligibility";
 import type { CostTotals } from "./costs";
 import type { QualificationAndLicensingSection, QualificationFreeSummary } from "./qualifications";
+import type {
+  CountryFamilyRules,
+  CountrySettlementGuide,
+  NigeriaPrepItem,
+  RefusalTopic,
+  StatusStageExplanation,
+} from "@/data/immigration-knowledge";
 
 export interface ReportAssessment extends PathwayAssessment {
   name: string;
   country: CountrySlug;
+  category: string;
+  programStatus: ProgramStatus;
+  programStatusNote?: string;
+  summary: string;
+  languageSummary: string;
+  financialSummary: string;
+  dependantsSummary: string;
+  permanentResidencePath: string;
+  limitations: string[];
+  verifiedOn: string | null;
   points: PointsEstimate | null;
   actions: string[];
   reason: string;
@@ -29,6 +48,7 @@ export interface CountryRecommendation {
   topPathwaySlug: string;
   topPathwayName: string;
   matchLabel: string;
+  broadLabel: BroadEligibilityLabel;
   broadCostMinNgn: number;
   broadCostMaxNgn: number;
   officialUrl: string;
@@ -37,7 +57,7 @@ export interface CountryRecommendation {
 export interface FreeReportCountry {
   country: CountrySlug;
   countryName: string;
-  matchLabel: string;
+  matchLabel: BroadEligibilityLabel;
   summary: string;
 }
 
@@ -46,7 +66,7 @@ export interface FreeReportOption {
   pathwayName: string;
   country: CountrySlug;
   countryName: string;
-  matchLabel: string;
+  matchLabel: BroadEligibilityLabel;
   overview: string;
   jobOfferNeeded: string;
 }
@@ -60,6 +80,10 @@ export interface FreeReport {
     value: string;
   }[];
   qualificationSummary?: QualificationFreeSummary;
+  broadEligibility: {
+    label: BroadEligibilityLabel;
+    explanation: string;
+  };
   countriesWorthExploring: FreeReportCountry[];
   possibleOptions: FreeReportOption[];
   costRange: {
@@ -77,11 +101,20 @@ export interface FreeReport {
   disclaimer: string;
 }
 
+export interface EligibilityGapItem {
+  factor: string;
+  pathwayName: string;
+  statusLabel: string;
+  recommendation: string;
+  evidenceNeeded?: string;
+}
+
 export interface EligibilitySection {
   summary: string;
   recommended: string[];
   recommendedCountries: CountryRecommendation[];
   assessments: ReportAssessment[];
+  eligibilityGaps: EligibilityGapItem[];
 }
 
 export interface BudgetSection {
@@ -90,6 +123,7 @@ export interface BudgetSection {
   applicants: number;
   visaYears: number;
   rates: ExchangeRates;
+  rateSourceNote: string;
   lines: CostLine[];
   totals: CostTotals;
   budgetNgn: number | null;
@@ -99,12 +133,42 @@ export interface BudgetSection {
   notes: string[];
 }
 
+export interface CategorisedDocumentItem {
+  item: string;
+  note?: string;
+}
+
+export interface DocumentChecklistSection {
+  pathwayName: string;
+  available: CategorisedDocumentItem[];
+  toObtain: CategorisedDocumentItem[];
+  requiresVerification: CategorisedDocumentItem[];
+  nigeriaPreparation: NigeriaPrepItem[];
+}
+
+export interface FamilyAnalysisSection {
+  applies: boolean;
+  summary: string;
+  countryRules: CountryFamilyRules[];
+  custodyAndConsentNotes: string[];
+}
+
+export interface SettlementAndRisksSection {
+  primaryCountry: CountrySettlementGuide;
+  statusLadder: StatusStageExplanation[];
+  prProgressionNote: string;
+  priorHistoryAlert: string | null;
+  refusalTopics: RefusalTopic[];
+  licensedAdvisers: { country: string; body: string; url: string }[];
+}
+
 export interface RoadmapSection {
   pathwaySlug: string;
   pathwayName: string;
   startDate: string;
   targetDate: string;
   planningMonths: [number, number];
+  timelineDisclaimer: string;
   stages: {
     id: RoadmapStageId;
     title: string;
@@ -155,7 +219,10 @@ export interface PremiumReport {
   eligibility?: EligibilitySection;
   qualificationAndLicensing?: QualificationAndLicensingSection;
   budget?: BudgetSection;
+  documentChecklist?: DocumentChecklistSection;
+  familyAnalysis?: FamilyAnalysisSection;
   roadmap?: RoadmapSection;
+  settlementAndRisks?: SettlementAndRisksSection;
   rcip?: RcipSection;
   sources: SourceLink[];
   dataset: { compiledOn: string; basis: string };
@@ -164,3 +231,4 @@ export interface PremiumReport {
 
 export const DISCLAIMER =
   "JapaPlan provides plain-English planning information and preliminary checks only. It does not issue visas, guarantee approval, or give legal immigration advice. Government fees, rules and processing times change often, so always confirm every detail on the official immigration website before you apply or pay.";
+

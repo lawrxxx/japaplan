@@ -160,4 +160,13 @@ export const estimateTemplates: EstimateTemplate[] = [
     defaultNgn: 1500000,
     note: "Your estimate of everyday living costs until your first salary arrives.",
   },
+  {
+    id: "var-contingency",
+    label: "Emergency and exchange-rate contingency buffer",
+    category: "contingency",
+    kind: "variable",
+    defaultNgn: 800000,
+    note: "Optional reserve for exchange-rate shifts, document re-submissions or unexpected arrival expenses.",
+  },
 ];
+

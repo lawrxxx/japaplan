@@ -200,12 +200,20 @@ export async function downloadReportPdf(report: PremiumReport) {
       const items = b.lines.filter((l) => l.kind === kind && !l.isHeldFunds);
       if (!items.length) continue;
       text(KIND_LABEL[kind], { bold: true, size: 11, gap: 2 });
-      for (const l of items) row(`${l.label}${l.unverified && !l.edited ? " (check official fee)" : ""}`, ngn(l.amountNgn));
+      for (const l of items) {
+        row(l.label, l.unverified && !l.edited ? "Confirm on official site" : ngn(l.amountNgn));
+      }
       y += 4;
     }
     const held = b.lines.find((l) => l.isHeldFunds);
-    row("Money you spend", ngn(b.totals.spend), true);
-    if (held) row("Money you show to support yourself when you arrive", ngn(held.amountNgn), true);
+    row("Money you actually pay", ngn(b.totals.spend), true);
+    if (held) {
+      row(
+        "Money you show as proof of funds (stays yours)",
+        held.unverified && !held.edited ? "Confirm on official site" : ngn(held.amountNgn),
+        true,
+      );
+    }
     row("Total you need access to", ngn(b.totals.grand), true);
     if (b.budgetNgn != null) row("Your budget", ngn(b.budgetNgn));
     if (b.shortfallNgn > 0) row(`Monthly savings target (${b.monthsToTarget} months)`, ngn(b.monthlySavingsNgn), true);
@@ -216,10 +224,40 @@ export async function downloadReportPdf(report: PremiumReport) {
   if (report.roadmap) {
     const r = report.roadmap;
     heading("6. Documents to prepare");
-    for (const d of r.documents) bullet(`[  ]  ${d}`);
+    if (report.documentChecklist) {
+      const dc = report.documentChecklist;
+      if (dc.available.length) {
+        text("Reported as available", { bold: true, size: 10, gap: 2 });
+        for (const d of dc.available) bullet(`[x] ${d.item}${d.note ? ` (${d.note})` : ""}`);
+      }
+      if (dc.toObtain.length) {
+        text("Documents to obtain", { bold: true, size: 10, gap: 2 });
+        for (const d of dc.toObtain) bullet(`[ ] ${d.item}${d.note ? ` (${d.note})` : ""}`);
+      }
+      if (dc.requiresVerification.length) {
+        text("Documents requiring verification", { bold: true, size: 10, gap: 2 });
+        for (const d of dc.requiresVerification) bullet(`[?] ${d.item}${d.note ? ` (${d.note})` : ""}`);
+      }
+      if (dc.nigeriaPreparation.length) {
+        y += 4;
+        text("Nigeria-specific preparation", { bold: true, size: 10, gap: 2 });
+        for (const np of dc.nigeriaPreparation) bullet(`${np.title} (${np.appliesWhen}): ${np.guidance}`, MUTED);
+      }
+    } else {
+      for (const d of r.documents) bullet(`[  ]  ${d}`);
+    }
+
+    if (report.familyAnalysis) {
+      heading("Family and dependant migration analysis");
+      text(report.familyAnalysis.summary, { size: 9, gap: 4 });
+      for (const cr of report.familyAnalysis.countryRules) {
+        bullet(`${cr.countryName}: ${cr.partnerRecognition} ${cr.spouseWorkRights}`, MUTED);
+      }
+      for (const note of report.familyAnalysis.custodyAndConsentNotes) bullet(note, MUTED);
+    }
 
     heading("7. Your personalised migration plan");
-    text(`${r.pathwayName}: ${formatDate(r.startDate)} to ${formatDate(r.targetDate)} (planning estimate)`, { color: MUTED, size: 9, gap: 6 });
+    text(r.timelineDisclaimer || `${r.pathwayName}: planning sequence (${formatDate(r.startDate)} to ${formatDate(r.targetDate)})`, { color: MUTED, size: 9, gap: 6 });
     r.stages.forEach((s, i) => {
       ensure(40);
       text(`${i + 1}. ${s.title} (${formatDate(s.start)} to ${formatDate(s.end)})`, { bold: true, size: 11 });
@@ -229,6 +267,19 @@ export async function downloadReportPdf(report: PremiumReport) {
       }
       y += 4;
     });
+  }
+
+  if (report.settlementAndRisks) {
+    const sr = report.settlementAndRisks;
+    heading("Permanent residence, post-arrival settlement and refusal risks");
+    if (sr.priorHistoryAlert) text(sr.priorHistoryAlert, { bold: true, size: 9, gap: 4 });
+    text(`Long-term progression: ${sr.prProgressionNote}`, { size: 9, gap: 4 });
+    text(`Post-arrival essentials (${sr.primaryCountry.countryName})`, { bold: true, size: 10, gap: 2 });
+    for (const task of sr.primaryCountry.firstWeekTasks) bullet(task, MUTED);
+    bullet(`PR and citizenship: ${sr.primaryCountry.prAndCitizenshipPath}`, MUTED);
+    y += 4;
+    text("Common refusal risks and licensed advice", { bold: true, size: 10, gap: 2 });
+    for (const rt of sr.refusalTopics) bullet(`${rt.title}: ${rt.practicalCaution}`, MUTED);
   }
 
   heading("8. Next steps and official resources");

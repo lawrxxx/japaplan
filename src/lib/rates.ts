@@ -13,7 +13,11 @@ export const DEFAULT_RATES: ExchangeRates = {
   updatedAt: "2026-12-10",
 };
 
+export const RATE_SOURCE_NOTE =
+  "Indicative JapaPlan planning rates (not live CBN or commercial bank transfer rates). Always check your bank or FX provider before paying foreign currency fees.";
+
 export function toNaira(amount: number, currency: ForeignCurrency, rates: ExchangeRates): number {
   const rate = rates[currency] ?? DEFAULT_RATES[currency];
   return Math.round(amount * rate);
 }
+

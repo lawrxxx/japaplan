@@ -21,7 +21,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { countries, getCountry } from "@/data/countries";
-import { pathwaysFor } from "@/data/pathways";
+import { pathwaysFor, pathwayStatusOf, PROGRAM_STATUS_LABEL } from "@/data/pathways";
 import { COUNTRY_MEDIA } from "@/data/country-media";
 import { GUIDE_CATEGORY_LABEL, guidesForCountry } from "@/data/guides";
 import { Section } from "@/components/site/page-header";
@@ -33,7 +33,7 @@ import { OfficialSourceNote, SourceList } from "@/components/site/info-status";
 import { formatMoney, formatNaira } from "@/lib/utils";
 import { minimumOfficialNgn } from "@/lib/costs";
 import { RCIP_PATHWAY_SLUG } from "@/data/rcip";
-import type { CountrySlug } from "@/lib/types";
+import type { CountrySlug, PathwayCategory } from "@/lib/types";
 
 export function generateStaticParams() {
   return countries.map((c) => ({ slug: c.slug }));
@@ -44,12 +44,19 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title: getCountry(slug)?.name ?? "Country" };
 }
 
-const CATEGORY_META = {
+const CATEGORY_META: Record<PathwayCategory, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
   study: { label: "Study", icon: GraduationCap },
   work: { label: "Work", icon: Briefcase },
   "skilled-pr": { label: "Permanent residence", icon: Compass },
   healthcare: { label: "Healthcare", icon: HeartPulse },
-} as const;
+  family: { label: "Family & partner", icon: ShieldCheck },
+  business: { label: "Business & innovation", icon: Briefcase },
+  graduate: { label: "Post-study graduate", icon: GraduationCap },
+  regional: { label: "Regional & provincial", icon: MapPin },
+  "job-seeker": { label: "Job seeker", icon: Compass },
+  research: { label: "Research & academic", icon: BookOpen },
+  temporary: { label: "Temporary work", icon: Clock },
+};
 
 const COUNTRY_SPOTLIGHT: Record<
   CountrySlug,
@@ -281,13 +288,20 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
               {list.map((p) => {
                 const cat = CATEGORY_META[p.category];
                 const CatIcon = cat.icon;
+                const pStatus = pathwayStatusOf(p);
+                const estTotalNgn = minimumOfficialNgn(p);
                 return (
                   <Card key={p.slug} className="overflow-hidden">
                     <CardHeader className="border-b bg-surface/50">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Badge variant="outline" className="gap-1.5">
-                          <CatIcon className="size-3.5 text-brand-700" /> {cat.label}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="outline" className="gap-1.5">
+                            <CatIcon className="size-3.5 text-brand-700" /> {cat.label}
+                          </Badge>
+                          {pStatus !== "open" && (
+                            <Badge variant="warn">{PROGRAM_STATUS_LABEL[pStatus]}</Badge>
+                          )}
+                        </div>
                         <span className="text-xs font-medium text-muted">
                           {p.rules.requiresJobOffer
                             ? "Job offer required"
@@ -297,6 +311,9 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
                         </span>
                       </div>
                       <CardTitle className="font-display mt-2 text-xl">{p.name}</CardTitle>
+                      {p.programStatusNote && (
+                        <p className="text-xs font-medium text-warn-700">{p.programStatusNote}</p>
+                      )}
                       {p.rules.assessment === "rcip" && (
                         <p className="text-sm font-medium text-brand-700">
                           Permanent program announced November 2026, with a full community directory.
@@ -333,7 +350,7 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
                                 <span className="text-navy-800">{f.label}</span>
                                 <span className="whitespace-nowrap font-medium tabular-nums text-navy-950">
                                   {f.amountUnverified ? (
-                                    <span className="font-normal text-muted">See official fee list</span>
+                                    <span className="font-normal text-muted">Confirm on official site</span>
                                   ) : (
                                     formatMoney(f.amount, f.currency)
                                   )}
@@ -344,7 +361,9 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
                           </ul>
                           <div className="mt-3 border-t pt-2.5 text-xs text-muted">
                             Fees + living funds estimate:{" "}
-                            <strong className="text-navy-950">{formatNaira(minimumOfficialNgn(p))}</strong>
+                            <strong className="text-navy-950">
+                              {estTotalNgn > 0 ? formatNaira(estTotalNgn) : "Confirm on official site"}
+                            </strong>
                           </div>
                         </div>
 

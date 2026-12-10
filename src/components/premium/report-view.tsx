@@ -5,16 +5,38 @@ import Image from "next/image";
 import type { PremiumReport, RcipSection } from "@/lib/report-types";
 import { countryName } from "@/data/countries";
 import { COUNTRY_MEDIA } from "@/data/country-media";
-import { EDUCATION_LABEL, GERMAN_LABEL, occupationLabel, resultLabel } from "@/lib/eligibility";
+import { DETAILED_STATUS_LABEL, EDUCATION_LABEL, GERMAN_LABEL, occupationLabel, resultLabel } from "@/lib/eligibility";
 import { languageLabel } from "@/lib/language";
-import { COST_GROUPS, KIND_LABEL } from "@/lib/costs";
+import { COST_GROUPS, formatCostLineAmount, KIND_LABEL } from "@/lib/costs";
+import { PROGRAM_STATUS_LABEL } from "@/data/pathways";
 import { LEVEL_STYLE, OutcomeIcon } from "@/components/site/assessment-ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { SourceList } from "@/components/site/info-status";
-import { cn, formatDate, formatNaira } from "@/lib/utils";
-import { Check, CheckCircle2, Circle, ExternalLink, FileCheck2, MapPin, Wallet } from "lucide-react";
+import { cn, formatDate, formatMoney, formatNaira } from "@/lib/utils";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Circle,
+  ExternalLink,
+  FileCheck2,
+  Home,
+  MapPin,
+  ShieldAlert,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { getCommunity } from "@/data/rcip";
+import type { DetailedCheckStatus } from "@/lib/types";
+
+const DETAILED_BADGE_STYLE: Record<DetailedCheckStatus, string> = {
+  meets: "bg-brand-100 text-brand-800",
+  "likely-meets": "bg-brand-50 text-brand-700",
+  "requires-verification": "bg-warn-50 text-warn-700",
+  "does-not-meet": "bg-danger-50 text-danger-700",
+  "missing-info": "bg-surface-2 text-navy-800",
+};
 
 const GAP_LABEL = {
   met: "Looks ready",
@@ -122,12 +144,16 @@ function RcipReport({ section }: { section: RcipSection }) {
 
 const SECTION_LINKS = [
   { id: "rep-profile", label: "Profile" },
-  { id: "rep-countries", label: "Countries" },
+  { id: "rep-qualifications", label: "Licensing" },
+  { id: "rep-countries", label: "5 Countries" },
   { id: "rep-pathways", label: "Pathways & Checks" },
+  { id: "rep-gaps", label: "Eligibility Gaps" },
   { id: "rep-costs", label: "Costs" },
-  { id: "rep-docs", label: "Documents" },
+  { id: "rep-docs", label: "Documents & NG Prep" },
+  { id: "rep-family", label: "Family" },
   { id: "rep-plan", label: "Roadmap" },
-  { id: "rep-next", label: "Next Steps" },
+  { id: "rep-settlement", label: "PR, Settlement & Risks" },
+  { id: "rep-next", label: "Official Resources" },
 ];
 
 export function ReportContent({ report }: { report: PremiumReport }) {
@@ -161,6 +187,14 @@ export function ReportContent({ report }: { report: PremiumReport }) {
     ? report.roadmap.documents.filter((d) => checkedDocs[d]).length
     : 0;
 
+  const sub = p.languageSubScores;
+  const subParts = [
+    sub?.listening ? `L ${sub.listening}` : null,
+    sub?.reading ? `R ${sub.reading}` : null,
+    sub?.writing ? `W ${sub.writing}` : null,
+    sub?.speaking ? `S ${sub.speaking}` : null,
+  ].filter(Boolean);
+
   return (
     <div className="space-y-6">
       {/* Section jump navigation */}
@@ -183,7 +217,7 @@ export function ReportContent({ report }: { report: PremiumReport }) {
       <Card id="rep-profile">
         <CardHeader>
           <CardTitle className="font-display text-xl">1. Your migration profile</CardTitle>
-          <CardDescription>Details used when this report was prepared on {formatDate(report.generatedAt)}.</CardDescription>
+          <CardDescription>Complete assessment answers used when this report was prepared on {formatDate(report.generatedAt)}.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {report.qualificationAndLicensing?.needsClarification && report.qualificationAndLicensing.clarificationMessage && (
@@ -194,6 +228,7 @@ export function ReportContent({ report }: { report: PremiumReport }) {
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             {[
               ["Countries of interest", countriesList],
+              ["Nationality & residence", `${p.nationality || "Not given"} (${p.residence || "Not given"})`],
               ["Age", p.age != null ? `${p.age} years` : "Not given"],
               ["Highest qualification", p.education ? EDUCATION_LABEL[p.education] : "Not given"],
               ...(p.qualificationDetails?.exactTitle?.trim() ? [["Qualification title", p.qualificationDetails.exactTitle.trim()]] : []),
@@ -201,18 +236,24 @@ export function ReportContent({ report }: { report: PremiumReport }) {
               ...(p.qualificationDetails?.awardingInstitution?.trim() ? [["Awarding institution", p.qualificationDetails.awardingInstitution.trim()]] : []),
               ...(p.qualificationDetails?.countryObtained?.trim() ? [["Country obtained", p.qualificationDetails.countryObtained.trim()]] : []),
               ...(p.qualificationDetails?.yearCompleted ? [["Year completed", String(p.qualificationDetails.yearCompleted)]] : []),
+              ...(p.qualificationDetails?.credentialEvaluationStatus
+                ? [["Credential evaluation", p.qualificationDetails.credentialEvaluationStatus.replace(/-/g, " ")]]
+                : []),
               ...(report.qualificationAndLicensing?.regulatedProfession.applies
                 ? [
                     ["Regulated profession", report.qualificationAndLicensing.regulatedProfession.professionLabel],
                     ["Current registration", report.qualificationAndLicensing.regulatedProfession.currentRegistrationSummary],
+                    ...(p.professional?.examHistory?.trim() ? [["Professional exams", p.professional.examHistory.trim()]] : []),
                   ]
                 : []),
               ["Work field", occupationLabel(p)],
               ["Work experience", p.experienceYears != null ? `${p.experienceYears} year(s)` : "Not given"],
               ["English test", languageLabel(p)],
+              ...(subParts.length > 0 ? [["Individual language scores", subParts.join(" · ")]] : []),
               ...(p.germanLevel && p.germanLevel !== "none" ? [["German level", GERMAN_LABEL[p.germanLevel]]] : []),
               ["Family moving with you", p.dependants === 0 ? "Just you" : `${p.dependants} family member(s)`],
               ["Available budget", p.budgetNgn != null ? formatNaira(p.budgetNgn) : "Not given"],
+              ...(p.financialDetails?.sourceOfFunds ? [["Source of funds", p.financialDetails.sourceOfFunds.replace(/-/g, " ")]] : []),
               ["Main focus country", countryName(report.destination)],
               ...(report.rcip && p.rcip ? [["Preferred rural community", getCommunity(p.rcip.community)?.name ?? "Not chosen"]] : []),
             ].map(([k, v]) => (
@@ -396,10 +437,14 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                     <div>
                       <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent-600">
                         {countryName(a.country)}
+                        {a.verifiedOn ? ` · Checked ${formatDate(a.verifiedOn)}` : ""}
                       </p>
                       <p className="font-display text-lg font-semibold text-navy-950">{a.name}</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {a.programStatus && a.programStatus !== "open" && (
+                        <Badge variant="warn">{PROGRAM_STATUS_LABEL[a.programStatus]}</Badge>
+                      )}
                       {isRec && <Badge variant="brand">Top match</Badge>}
                       <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", LEVEL_STYLE[a.level])}>
                         {resultLabel(a)}
@@ -408,23 +453,54 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                   </div>
                   {a.reason && <p className="mt-2 text-sm leading-relaxed text-navy-800">{a.reason}</p>}
 
-                  {/* Split: What you already meet vs What you still need */}
+                  {/* Pathway comparison facts: PR path, language, financial, dependants, limitations */}
+                  {a.permanentResidencePath && (
+                    <div className="mt-3 grid gap-2 rounded-xl border bg-surface/50 p-3 text-xs sm:grid-cols-2">
+                      <div>
+                        <span className="font-semibold text-navy-900">Permanent residence path: </span>
+                        <span className="text-navy-800">{a.permanentResidencePath}</span>
+                      </div>
+                      <div>
+                        <span className="font-semibold text-navy-900">Dependants: </span>
+                        <span className="text-navy-800">{a.dependantsSummary}</span>
+                      </div>
+                      {a.limitations && a.limitations.length > 0 && (
+                        <div className="sm:col-span-2">
+                          <span className="font-semibold text-navy-900">Key limitations: </span>
+                          <span className="text-muted">{a.limitations.join(" ")}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Split: What you already meet vs What you still need (with exact 5-tier status & evidence) */}
                   <div className="mt-4 grid gap-4 md:grid-cols-2">
                     <div className="rounded-xl bg-brand-50/55 p-3.5">
                       <p className="text-xs font-semibold uppercase tracking-wider text-brand-800">
                         Requirements you may already meet ({metChecks.length})
                       </p>
                       {metChecks.length > 0 ? (
-                        <ul className="mt-2 space-y-1.5">
-                          {metChecks.map((c) => (
-                            <li key={c.factor} className="flex gap-2 text-xs leading-relaxed">
-                              <OutcomeIcon outcome={c.outcome} />
-                              <span>
-                                <strong className="text-navy-950">{c.factor}:</strong>{" "}
-                                <span className="text-navy-800">{c.detail}</span>
-                              </span>
-                            </li>
-                          ))}
+                        <ul className="mt-2 space-y-2.5">
+                          {metChecks.map((c) => {
+                            const ds = c.detailedStatus ?? "likely-meets";
+                            return (
+                              <li key={c.factor} className="flex gap-2 text-xs leading-relaxed">
+                                <OutcomeIcon outcome={c.outcome} />
+                                <div className="space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <strong className="text-navy-950">{c.factor}</strong>
+                                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", DETAILED_BADGE_STYLE[ds])}>
+                                      {DETAILED_STATUS_LABEL[ds]}
+                                    </span>
+                                  </div>
+                                  <p className="text-navy-800">{c.detail}</p>
+                                  {c.evidenceNeeded && (
+                                    <p className="text-[11px] text-muted">Evidence to confirm: {c.evidenceNeeded}</p>
+                                  )}
+                                </div>
+                              </li>
+                            );
+                          })}
                         </ul>
                       ) : (
                         <p className="mt-2 text-xs text-muted">Complete key steps on the right first.</p>
@@ -433,19 +509,30 @@ export function ReportContent({ report }: { report: PremiumReport }) {
 
                     <div className="rounded-xl bg-surface p-3.5">
                       <p className="text-xs font-semibold uppercase tracking-wider text-navy-800">
-                        Requirements still to prepare ({openChecks.length})
+                        Requirements to verify, obtain or improve ({openChecks.length})
                       </p>
                       {openChecks.length > 0 ? (
-                        <ul className="mt-2 space-y-1.5">
-                          {openChecks.map((c) => (
-                            <li key={c.factor} className="flex gap-2 text-xs leading-relaxed">
-                              <OutcomeIcon outcome={c.outcome} />
-                              <span>
-                                <strong className="text-navy-950">{c.factor}:</strong>{" "}
-                                <span className="text-muted">{c.detail}</span>
-                              </span>
-                            </li>
-                          ))}
+                        <ul className="mt-2 space-y-2.5">
+                          {openChecks.map((c) => {
+                            const ds = c.detailedStatus ?? "requires-verification";
+                            return (
+                              <li key={c.factor} className="flex gap-2 text-xs leading-relaxed">
+                                <OutcomeIcon outcome={c.outcome} />
+                                <div className="space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <strong className="text-navy-950">{c.factor}</strong>
+                                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", DETAILED_BADGE_STYLE[ds])}>
+                                      {DETAILED_STATUS_LABEL[ds]}
+                                    </span>
+                                  </div>
+                                  <p className="text-muted">{c.detail}</p>
+                                  {c.evidenceNeeded && (
+                                    <p className="text-[11px] text-navy-700">Evidence to confirm: {c.evidenceNeeded}</p>
+                                  )}
+                                </div>
+                              </li>
+                            );
+                          })}
                         </ul>
                       ) : (
                         <p className="mt-2 text-xs text-brand-700">
@@ -518,6 +605,34 @@ export function ReportContent({ report }: { report: PremiumReport }) {
         </Card>
       )}
 
+      {/* Eligibility gaps summary */}
+      {report.eligibility?.eligibilityGaps && report.eligibility.eligibilityGaps.length > 0 && (
+        <Card id="rep-gaps">
+          <CardHeader>
+            <CardTitle className="font-display flex items-center gap-2 text-xl">
+              <AlertTriangle className="size-5 text-warn-600" /> Key eligibility gaps to close first
+            </CardTitle>
+            <CardDescription>
+              What you need to improve, obtain or verify across your top pathways before paying non-refundable government fees.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {report.eligibility.eligibilityGaps.slice(0, 8).map((g, idx) => (
+              <div key={`${g.pathwayName}-${g.factor}-${idx}`} className="rounded-xl border bg-surface/50 p-3.5 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-navy-950">
+                    {g.factor} <span className="font-normal text-muted">({g.pathwayName})</span>
+                  </p>
+                  <Badge variant="warn">{g.statusLabel}</Badge>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-navy-800">{g.recommendation}</p>
+                {g.evidenceNeeded && <p className="mt-1 text-[11px] text-muted">Evidence needed: {g.evidenceNeeded}</p>}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       {report.rcip && <RcipReport section={report.rcip} />}
 
       {/* 5. Estimated migration costs */}
@@ -528,10 +643,14 @@ export function ReportContent({ report }: { report: PremiumReport }) {
               <Wallet className="size-5 text-accent-600" /> 5. Estimated migration costs
             </CardTitle>
             <CardDescription>
-              {report.budget.pathwayName} · {report.budget.applicants} person(s) · Planning rates: CAD ₦{report.budget.rates.CAD}, GBP ₦{report.budget.rates.GBP}, AUD ₦{report.budget.rates.AUD}, NZD ₦{report.budget.rates.NZD ?? 920}, EUR ₦{report.budget.rates.EUR ?? 1700}
+              {report.budget.pathwayName} · {report.budget.applicants} person(s) · Rates dated {formatDate(report.budget.rates.updatedAt)}: CAD ₦{report.budget.rates.CAD}, GBP ₦{report.budget.rates.GBP}, AUD ₦{report.budget.rates.AUD}, NZD ₦{report.budget.rates.NZD ?? 920}, EUR ₦{report.budget.rates.EUR ?? 1700}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
+            {report.budget.rateSourceNote && (
+              <p className="rounded-xl bg-surface px-3.5 py-2.5 text-xs text-muted">{report.budget.rateSourceNote}</p>
+            )}
+
             {/* Visual Cost Breakdown Bars */}
             {budgetGroups.length > 0 && (
               <div className="space-y-3 rounded-xl border bg-surface/60 p-4">
@@ -566,11 +685,15 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                       <li key={l.id} className="flex justify-between gap-4 py-2 text-sm">
                         <span>
                           {l.label}
-                          {l.unverified && !l.edited && (
-                            <span className="ml-1.5 text-xs text-muted">(enter current official fee in calculator)</span>
+                          {l.original && (
+                            <span className="ml-1.5 font-mono text-xs text-muted">
+                              ({formatMoney(l.original.amount, l.original.currency)})
+                            </span>
                           )}
                         </span>
-                        <span className="whitespace-nowrap font-mono tabular-nums">{formatNaira(l.amountNgn)}</span>
+                        <span className="whitespace-nowrap font-mono tabular-nums">
+                          {formatCostLineAmount(l, formatNaira)}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -580,11 +703,11 @@ export function ReportContent({ report }: { report: PremiumReport }) {
 
             <div className="space-y-2 rounded-xl bg-navy-950 p-5 text-sm text-white">
               <div className="flex justify-between text-white/80">
-                <span>Money you spend</span>
+                <span>Money you actually pay (fees, tests, flights, relocation &amp; contingency)</span>
                 <span className="font-mono tabular-nums text-white">{formatNaira(report.budget.totals.spend)}</span>
               </div>
               <div className="flex justify-between text-white/80">
-                <span>Money you show to support yourself when you arrive</span>
+                <span>Money you show as proof of funds (stays yours on arrival)</span>
                 <span className="font-mono tabular-nums text-white">{formatNaira(report.budget.totals.held)}</span>
               </div>
               <div className="flex justify-between border-t border-white/15 pt-2.5 text-base font-semibold">
@@ -619,22 +742,86 @@ export function ReportContent({ report }: { report: PremiumReport }) {
         </Card>
       )}
 
-      {/* 6. Documents to prepare & 7. Your personalised migration plan */}
+      {/* 6. Documents to prepare (3 personalised buckets + conditional Nigeria preparation) */}
       {report.roadmap && (
-        <>
-          <Card id="rep-docs">
-            <CardHeader className="sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <CardTitle className="font-display flex items-center gap-2 text-xl">
-                  <FileCheck2 className="size-5 text-brand-700" /> 6. Documents to prepare
-                </CardTitle>
-                <CardDescription>Tick items off as you gather them so you stay ahead of deadlines.</CardDescription>
+        <Card id="rep-docs">
+          <CardHeader className="sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="font-display flex items-center gap-2 text-xl">
+                <FileCheck2 className="size-5 text-brand-700" /> 6. Documents to prepare
+              </CardTitle>
+              <CardDescription>
+                Personalised for {report.roadmap.pathwayName}, separating items already reported, documents to obtain, documents to verify and conditional Nigeria preparation.
+              </CardDescription>
+            </div>
+            <Badge variant="outline" className="w-fit font-mono">
+              {docsReadyCount}/{report.roadmap.documents.length} ready
+            </Badge>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {report.documentChecklist ? (
+              <div className="space-y-4">
+                {[
+                  { title: "Reported as available", items: report.documentChecklist.available, tone: "border-brand-200 bg-brand-50/40" },
+                  { title: "Documents to obtain", items: report.documentChecklist.toObtain, tone: "border-warn-200 bg-warn-50/35" },
+                  { title: "Documents requiring verification", items: report.documentChecklist.requiresVerification, tone: "bg-surface/60" },
+                ]
+                  .filter((g) => g.items.length > 0)
+                  .map((group) => (
+                    <div key={group.title} className={cn("rounded-xl border p-4", group.tone)}>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-navy-900">
+                        {group.title} ({group.items.length})
+                      </p>
+                      <ul className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                        {group.items.map((entry) => {
+                          const done = Boolean(checkedDocs[entry.item]);
+                          return (
+                            <li key={entry.item}>
+                              <button
+                                type="button"
+                                onClick={() => toggleDoc(entry.item)}
+                                aria-pressed={done}
+                                className={cn(
+                                  "flex w-full items-start gap-2.5 rounded-xl border bg-white p-3 text-left text-xs transition-colors",
+                                  done ? "border-brand-200 text-muted line-through" : "hover:bg-surface",
+                                )}
+                              >
+                                {done ? (
+                                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand-600" />
+                                ) : (
+                                  <Circle className="mt-0.5 size-4 shrink-0 text-navy-500/40" />
+                                )}
+                                <span>
+                                  <strong className="block font-medium text-navy-950">{entry.item}</strong>
+                                  {entry.note && <span className="mt-0.5 block text-[11px] text-muted">{entry.note}</span>}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ))}
+
+                {report.documentChecklist.nigeriaPreparation.length > 0 && (
+                  <div className="rounded-xl border bg-white p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">
+                      Nigeria-specific preparation for your destination and route
+                    </p>
+                    <ul className="mt-3 space-y-2.5">
+                      {report.documentChecklist.nigeriaPreparation.map((item) => (
+                        <li key={item.id} className="border-b pb-2.5 text-xs last:border-b-0 last:pb-0">
+                          <p className="font-semibold text-navy-950">
+                            {item.title} <span className="font-normal text-muted">({item.appliesWhen})</span>
+                          </p>
+                          <p className="mt-1 leading-relaxed text-navy-800">{item.guidance}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
-              <Badge variant="outline" className="w-fit font-mono">
-                {docsReadyCount}/{report.roadmap.documents.length} ready
-              </Badge>
-            </CardHeader>
-            <CardContent>
+            ) : (
               <ul className="grid gap-2 sm:grid-cols-2">
                 {report.roadmap.documents.map((d) => {
                   const done = Boolean(checkedDocs[d]);
@@ -660,76 +847,188 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                   );
                 })}
               </ul>
-            </CardContent>
-          </Card>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
-          <Card id="rep-plan">
-            <CardHeader>
-              <CardTitle className="font-display text-xl">7. Your personalised migration plan</CardTitle>
-              <CardDescription>
-                {report.roadmap.pathwayName}: {formatDate(report.roadmap.startDate)} to {formatDate(report.roadmap.targetDate)}. Target dates are for planning, not official government processing times.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ol className="relative space-y-6 border-l-2 border-brand-200 pl-6">
-                {report.roadmap.stages.map((s, i) => (
-                  <li key={s.id} className="relative">
-                    <span className="absolute -left-[33px] grid size-7 place-items-center rounded-full border-2 border-brand-600 bg-white font-mono text-xs font-semibold text-brand-700">
-                      {i + 1}
-                    </span>
-                    <div className="rounded-xl border bg-surface/40 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="font-display text-base font-semibold text-navy-950">{s.title}</p>
-                        <span className="font-mono text-xs text-muted">
-                          {formatDate(s.start)} to {formatDate(s.end)}
-                        </span>
-                      </div>
-                      <ul className="mt-3 space-y-2">
-                        {s.tasks.map((t) => (
-                          <li key={t.id} className="flex gap-2.5 text-sm">
-                            <span className="mt-2 size-1.5 shrink-0 rounded-full bg-accent-500" />
-                            <span>
-                              <span className="text-navy-900">{t.title}</span>{" "}
-                              {t.personal && (
-                                <Badge variant="brand" className="ml-1">
-                                  Priority for you
-                                </Badge>
-                              )}
-                              {t.links && t.links.length > 0 && (
-                                <span className="mt-0.5 block text-xs">
-                                  {t.links.map((l, idx) => (
-                                    <span key={l.url}>
-                                      {idx > 0 && " · "}
-                                      <a
-                                        href={l.url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="text-brand-700 hover:underline"
-                                      >
-                                        {l.label}
-                                      </a>
-                                    </span>
-                                  ))}
-                                </span>
-                              )}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </li>
+      {/* Family migration analysis */}
+      {report.familyAnalysis && (
+        <Card id="rep-family">
+          <CardHeader>
+            <CardTitle className="font-display flex items-center gap-2 text-xl">
+              <Users className="size-5 text-brand-700" /> Family and dependant migration analysis
+            </CardTitle>
+            <CardDescription>{report.familyAnalysis.summary}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {report.familyAnalysis.countryRules.map((cr) => (
+                <div key={cr.country} className="rounded-xl border bg-surface/40 p-4 text-xs space-y-1.5">
+                  <p className="text-sm font-semibold text-navy-950">{cr.countryName}</p>
+                  <p><strong className="text-navy-900">Partners:</strong> {cr.partnerRecognition}</p>
+                  <p><strong className="text-navy-900">Spouse work rights:</strong> {cr.spouseWorkRights}</p>
+                  <p><strong className="text-navy-900">Children &amp; schooling:</strong> {cr.childStudyRights}</p>
+                  <p><strong className="text-navy-900">Financial impact:</strong> {cr.financialImpact}</p>
+                  <a
+                    href={cr.source.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 pt-1 font-medium text-brand-700 hover:underline"
+                  >
+                    <ExternalLink className="size-3" /> {cr.source.label}
+                  </a>
+                </div>
+              ))}
+            </div>
+            <div className="rounded-xl border bg-surface/70 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-navy-800">
+                Custody, consent and non-accompanying dependants
+              </p>
+              <ul className="mt-2 list-inside list-disc space-y-1 text-xs leading-relaxed text-navy-800">
+                {report.familyAnalysis.custodyAndConsentNotes.map((note) => (
+                  <li key={note}>{note}</li>
                 ))}
-              </ol>
-            </CardContent>
-          </Card>
-        </>
+              </ul>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 7. Your personalised migration plan (roadmap) */}
+      {report.roadmap && (
+        <Card id="rep-plan">
+          <CardHeader>
+            <CardTitle className="font-display text-xl">7. Your personalised migration plan</CardTitle>
+            <CardDescription>
+              {report.roadmap.timelineDisclaimer ||
+                `${report.roadmap.pathwayName}: preparation sequence from ${formatDate(report.roadmap.startDate)} to ${formatDate(report.roadmap.targetDate)}. Target dates are for planning, not official government processing times.`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ol className="relative space-y-6 border-l-2 border-brand-200 pl-6">
+              {report.roadmap.stages.map((s, i) => (
+                <li key={s.id} className="relative">
+                  <span className="absolute -left-[33px] grid size-7 place-items-center rounded-full border-2 border-brand-600 bg-white font-mono text-xs font-semibold text-brand-700">
+                    {i + 1}
+                  </span>
+                  <div className="rounded-xl border bg-surface/40 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-display text-base font-semibold text-navy-950">{s.title}</p>
+                      <span className="font-mono text-xs text-muted">
+                        Planning window: {formatDate(s.start)} to {formatDate(s.end)}
+                      </span>
+                    </div>
+                    <ul className="mt-3 space-y-2">
+                      {s.tasks.map((t) => (
+                        <li key={t.id} className="flex gap-2.5 text-sm">
+                          <span className="mt-2 size-1.5 shrink-0 rounded-full bg-accent-500" />
+                          <span>
+                            <span className="text-navy-900">{t.title}</span>{" "}
+                            {t.personal && (
+                              <Badge variant="brand" className="ml-1">
+                                Priority for you
+                              </Badge>
+                            )}
+                            {t.links && t.links.length > 0 && (
+                              <span className="mt-0.5 block text-xs">
+                                {t.links.map((l, idx) => (
+                                  <span key={l.url}>
+                                    {idx > 0 && " · "}
+                                    <a
+                                      href={l.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-brand-700 hover:underline"
+                                    >
+                                      {l.label}
+                                    </a>
+                                  </span>
+                                ))}
+                              </span>
+                            )}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Permanent residence, post-arrival settlement & refusal risk guidance */}
+      {report.settlementAndRisks && (
+        <Card id="rep-settlement">
+          <CardHeader>
+            <CardTitle className="font-display flex items-center gap-2 text-xl">
+              <Home className="size-5 text-brand-700" /> Permanent residence, post-arrival settlement and refusal risks
+            </CardTitle>
+            <CardDescription>
+              Understanding long-term status progression in {report.settlementAndRisks.primaryCountry.countryName} and protecting your application from common refusal traps.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {report.settlementAndRisks.priorHistoryAlert && (
+              <div className="rounded-xl border border-danger-200 bg-danger-50 p-4 text-xs leading-relaxed text-danger-800" role="alert">
+                <p className="flex items-center gap-1.5 font-semibold">
+                  <ShieldAlert className="size-4 shrink-0" /> Prior refusal or overstay notice
+                </p>
+                <p className="mt-1">{report.settlementAndRisks.priorHistoryAlert}</p>
+              </div>
+            )}
+
+            <div className="rounded-xl border bg-brand-50/40 p-4 text-sm">
+              <p className="font-semibold text-navy-950">Long-term residence progression for your primary pathway</p>
+              <p className="mt-1 text-xs leading-relaxed text-navy-800">{report.settlementAndRisks.prProgressionNote}</p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              {report.settlementAndRisks.statusLadder.map((st) => (
+                <div key={st.stage} className="rounded-xl border bg-surface/40 p-3.5 text-xs">
+                  <p className="font-semibold text-navy-950">{st.stage}</p>
+                  <p className="mt-1 text-navy-800">{st.whatItMeans}</p>
+                  <p className="mt-1 text-muted">{st.typicalRightsAndLimits}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-xl border bg-white p-4 text-xs space-y-2">
+              <p className="text-sm font-semibold text-navy-950">
+                Post-arrival essentials in {report.settlementAndRisks.primaryCountry.countryName}
+              </p>
+              <ul className="list-inside list-disc space-y-1 text-navy-800">
+                {report.settlementAndRisks.primaryCountry.firstWeekTasks.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+              <p><strong className="text-navy-900">Tax &amp; social ID:</strong> {report.settlementAndRisks.primaryCountry.taxAndSocialId}</p>
+              <p><strong className="text-navy-900">Healthcare:</strong> {report.settlementAndRisks.primaryCountry.healthcareAndInsurance}</p>
+              <p><strong className="text-navy-900">Changing employers:</strong> {report.settlementAndRisks.primaryCountry.employerChangeRules}</p>
+              <p><strong className="text-navy-900">PR &amp; citizenship path:</strong> {report.settlementAndRisks.primaryCountry.prAndCitizenshipPath}</p>
+            </div>
+
+            <div className="rounded-xl border bg-surface/50 p-4 text-xs space-y-2.5">
+              <p className="text-sm font-semibold text-navy-950">Common refusal reasons and when to seek qualified legal advice</p>
+              {report.settlementAndRisks.refusalTopics.map((rt) => (
+                <div key={rt.title} className="border-b pb-2 last:border-b-0 last:pb-0">
+                  <p className="font-semibold text-navy-900">{rt.title}</p>
+                  <p className="mt-0.5 text-navy-800">{rt.explanation}</p>
+                  <p className="mt-0.5 text-muted">{rt.practicalCaution}</p>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* 8. Next steps and official resources */}
       <Card id="rep-next">
         <CardHeader>
           <CardTitle className="font-display text-xl">8. Next steps and official resources</CardTitle>
-          <CardDescription>Practical actions to take first and official government pages to confirm current rules.</CardDescription>
+          <CardDescription>Practical actions to take first and official government, regulatory and licensed adviser links.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {topActions.length > 0 && (
@@ -745,7 +1044,7 @@ export function ReportContent({ report }: { report: PremiumReport }) {
             </ol>
           )}
           <div className="border-t pt-4">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Official government links</p>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Official government, regulator and adviser links</p>
             <SourceList sources={report.sources} />
           </div>
           <p className="text-xs text-muted">

@@ -1,16 +1,24 @@
 import "server-only";
 
-import type { CalculatorState, MigrationProfile, Pathway, ProductId, SourceLink } from "@/lib/types";
-import { pathways, getPathway } from "@/data/pathways";
+import type { CalculatorState, CheckOutcome, CountrySlug, MigrationProfile, Pathway, ProductId, RoadmapStageId, SourceLink } from "@/lib/types";
+import { pathways, getPathway, pathwayStatusOf } from "@/data/pathways";
 import { countryName } from "@/data/countries";
 import { DATASET_BASIS, DATASET_COMPILED_ON } from "@/data/meta";
-import { assessAll, assessPathway, pointsFor, LEVEL_LABEL, resultLabel } from "@/lib/eligibility";
+import {
+  FAMILY_CUSTODY_AND_CONSENT_NOTES,
+  FAMILY_RULES_BY_COUNTRY,
+  IMMIGRATION_STATUS_LADDER,
+  LICENSED_ADVISER_REGISTRIES,
+  nigeriaPrepForProfile,
+  REFUSAL_TOPICS,
+  SETTLEMENT_BY_COUNTRY,
+} from "@/data/immigration-knowledge";
+import { assessAll, assessPathway, DETAILED_STATUS_LABEL, LEVEL_LABEL, pointsFor, resultLabel } from "@/lib/eligibility";
 import { buildCostLines, defaultCalculatorState, totals } from "@/lib/costs";
 import { mapStage, stagesFor, standardTasks } from "@/lib/roadmap";
 import { COMMUNITY_STATUS_LABEL, RCIP_COMMUNITIES, RCIP_LINKS, RCIP_REQUIREMENTS, RCIP_TRANSITION, getCommunity } from "@/data/rcip";
 import { RCIP_FACTORS, emptyRcipAnswers } from "@/lib/rcip-assessment";
-import type { CheckOutcome, RoadmapStageId } from "@/lib/types";
-import { DEFAULT_RATES } from "@/lib/rates";
+import { DEFAULT_RATES, RATE_SOURCE_NOTE } from "@/lib/rates";
 import { randomId } from "@/lib/utils";
 import { actionsFor } from "@/lib/next-actions";
 import { buildCountryRecommendations } from "./free-report-builder";
@@ -18,11 +26,16 @@ import { buildQualificationAndLicensingSection } from "@/lib/qualifications";
 import {
   DISCLAIMER,
   type BudgetSection,
+  type CategorisedDocumentItem,
+  type DocumentChecklistSection,
+  type EligibilityGapItem,
   type EligibilitySection,
+  type FamilyAnalysisSection,
   type PremiumReport,
   type RcipSection,
   type ReportAssessment,
   type RoadmapSection,
+  type SettlementAndRisksSection,
 } from "@/lib/report-types";
 
 function reasonForPathway(profile: MigrationProfile, pathway: Pathway, label: string): string {
@@ -31,9 +44,9 @@ function reasonForPathway(profile: MigrationProfile, pathway: Pathway, label: st
     parts.push(`Matches your interest in ${countryName(pathway.country)}.`);
   }
   if (pathway.rules.requiresJobOffer) {
-    parts.push(profile.hasJobOffer === "yes" ? "You have a job offer to build on." : "Requires a job offer from an approved employer.");
+    parts.push(profile.hasJobOffer === "yes" ? "You reported a job offer to build on." : "Requires a job offer from an approved employer.");
   } else if (pathway.rules.requiresAdmission) {
-    parts.push(profile.hasAdmission === "yes" ? "You already have a school offer." : "Requires admission from an approved school.");
+    parts.push(profile.hasAdmission === "yes" ? "You reported an admission offer." : "Requires admission from an approved school.");
   } else {
     parts.push("Does not require a job offer up front.");
   }
@@ -41,32 +54,97 @@ function reasonForPathway(profile: MigrationProfile, pathway: Pathway, label: st
   return parts.join(" ");
 }
 
+function defaultPrPathFor(p: Pathway): string {
+  if (p.permanentResidencePath) return p.permanentResidencePath;
+  if (p.category === "skilled-pr") return "Designed as a direct permanent residence pathway when approved.";
+  if (p.category === "study") return "Temporary study permit only; permanent residence requires transitioning later to a qualifying graduate, work or skilled residence route.";
+  return "Temporary work visa; check whether years on this route count toward permanent residence in the destination country.";
+}
+
 function buildEligibility(profile: MigrationProfile): EligibilitySection {
   const ranked = assessAll(profile, { objective: profile.objective || undefined });
-  const assessments: ReportAssessment[] = ranked.map((a) => {
+  // Ensure every country has at least its top 2 pathways represented, plus the overall top ranked routes
+  const pickedSlugs = new Set<string>();
+  const selectedAssessments = [] as typeof ranked;
+  for (const a of ranked.slice(0, 10)) {
+    pickedSlugs.add(a.pathwaySlug);
+    selectedAssessments.push(a);
+  }
+  const countryList: CountrySlug[] = ["canada", "united-kingdom", "australia", "new-zealand", "germany"];
+  for (const c of countryList) {
+    const forCountry = ranked.filter((a) => getPathway(a.pathwaySlug)?.country === c).slice(0, 2);
+    for (const a of forCountry) {
+      if (!pickedSlugs.has(a.pathwaySlug)) {
+        pickedSlugs.add(a.pathwaySlug);
+        selectedAssessments.push(a);
+      }
+    }
+  }
+
+  const assessments: ReportAssessment[] = selectedAssessments.map((a) => {
     const p = getPathway(a.pathwaySlug)!;
     const label = resultLabel(a);
     return {
       ...a,
       name: p.name,
       country: p.country,
+      category: p.category,
+      programStatus: pathwayStatusOf(p),
+      programStatusNote: p.programStatusNote,
+      summary: p.summary,
+      languageSummary: p.language,
+      financialSummary: p.financial,
+      dependantsSummary: p.dependants,
+      permanentResidencePath: defaultPrPathFor(p),
+      limitations: p.limitations ?? [],
+      verifiedOn: p.verifiedOn,
       points: pointsFor(profile, p),
       actions: actionsFor(a, p, profile),
       reason: reasonForPathway(profile, p, label),
     };
   });
-  const recommended = assessments.filter((a) => a.level === "strong" || a.level === "possible").slice(0, 4).map((a) => a.pathwaySlug);
-  const fallback = recommended.length ? recommended : assessments.filter((a) => a.level === "needs-work").slice(0, 3).map((a) => a.pathwaySlug);
+
+  // Distil actionable eligibility gaps from the top 3 pathways
+  const gapSeen = new Set<string>();
+  const eligibilityGaps: EligibilityGapItem[] = [];
+  for (const a of assessments.slice(0, 3)) {
+    for (const c of a.checks) {
+      const ds = c.detailedStatus ?? "requires-verification";
+      if (ds === "meets" || ds === "likely-meets") continue;
+      const key = `${a.pathwaySlug}:${c.factor}`;
+      if (gapSeen.has(key)) continue;
+      gapSeen.add(key);
+      eligibilityGaps.push({
+        factor: c.factor,
+        pathwayName: a.name,
+        statusLabel: DETAILED_STATUS_LABEL[ds],
+        recommendation: c.detail,
+        evidenceNeeded: c.evidenceNeeded,
+      });
+    }
+  }
+
+  const recommended = assessments
+    .filter((a) => a.level === "strong" || a.level === "possible")
+    .slice(0, 4)
+    .map((a) => a.pathwaySlug);
+  const fallback = recommended.length
+    ? recommended
+    : assessments
+        .filter((a) => a.level === "needs-work")
+        .slice(0, 3)
+        .map((a) => a.pathwaySlug);
   const top = assessments[0];
   const recommendedCountries = buildCountryRecommendations(profile);
   const summary = top
-    ? `Based on your answers across all 5 countries, your closest option right now is ${top.name} (${countryName(top.country)}), rated ${LEVEL_LABEL[top.level].toLowerCase()}. ${
+    ? `Based on your assessment across all 5 destination countries, your closest option right now is ${top.name} (${countryName(top.country)}), rated ${LEVEL_LABEL[top.level].toLowerCase()}. ${
         recommended.length
-          ? `${recommended.length} option(s) look realistic for you to explore now.`
-          : "No option is a clear fit yet, so the steps below show what to work on first."
+          ? `${recommended.length} pathway(s) look worth pursuing further, subject to verifying each requirement below.`
+          : "No single route is a clear match yet, so focus first on closing the eligibility gaps listed below before paying application fees."
       }`
     : "Complete your profile to see your assessment.";
-  return { summary, recommended: fallback, recommendedCountries, assessments };
+
+  return { summary, recommended: fallback, recommendedCountries, assessments, eligibilityGaps };
 }
 
 function monthsBetween(months: number) {
@@ -82,15 +160,18 @@ function buildBudget(profile: MigrationProfile, pathway: Pathway, calc: Calculat
   const shortfall = Math.max(0, t.grand - (budget ?? 0));
   const months = monthsBetween(profile.targetMonths || 12);
   const notes = [
-    "Government fees are converted to naira using the planning exchange rates shown. Bank rates move daily.",
-    "Living funds you must show are money you keep to support yourself when you arrive, not a fee paid to the government.",
-    "Estimated and variable costs are starting figures that you can replace with your own quotes.",
+    "Government fees are converted to naira using the planning exchange rates shown and their date. Bank transfer rates move daily.",
+    "Money you must pay (government fees, tests, flights and relocation) is separated from proof of living funds, which stay in your account to support you on arrival.",
+    "Variable, relocation and contingency lines are planning estimates you can adjust to your own quotes.",
   ];
   if (pathway.fees.some((f) => f.amountUnverified) || pathway.proofOfFunds?.amountUnverified) {
-    notes.unshift("Some fees for this program vary by family size or official fee schedule. Confirm the current figure on the official link and add it to your total.");
+    notes.unshift("One or more fees for this pathway vary by province, stream or family size and are marked 'Confirm on official site' rather than NGN 0. Confirm the current figure on the official link and add it to your total.");
   }
-  if (pathway.country === "canada" && pathway.category === "skilled-pr" && (profile.dependants ?? 0) > 0) {
-    notes.push("Family members add government fees and increase the living money you need to show. Check the official IRCC table.");
+  if ((profile.dependants ?? 0) > 0) {
+    notes.push(`Estimates are scaled for ${state.applicants} applicant(s). Always confirm exact dependant fees and living-fund tables on the official immigration website.`);
+  }
+  if (profile.financialDetails?.sourceOfFunds === "family-sponsor") {
+    notes.push("Because you indicated a family sponsor, check whether your chosen route accepts third-party sponsors (many skilled PR routes require unencumbered funds held in the main applicant's or spouse's own name).");
   }
   return {
     pathwaySlug: pathway.slug,
@@ -98,6 +179,7 @@ function buildBudget(profile: MigrationProfile, pathway: Pathway, calc: Calculat
     applicants: state.applicants,
     visaYears: state.visaYears,
     rates: { ...DEFAULT_RATES, ...(state.rates ?? {}) },
+    rateSourceNote: RATE_SOURCE_NOTE,
     lines,
     totals: t,
     budgetNgn: budget,
@@ -105,6 +187,111 @@ function buildBudget(profile: MigrationProfile, pathway: Pathway, calc: Calculat
     monthsToTarget: months,
     monthlySavingsNgn: Math.ceil(shortfall / months),
     notes,
+  };
+}
+
+function buildDocumentChecklist(profile: MigrationProfile, pathway: Pathway): DocumentChecklistSection {
+  const available: CategorisedDocumentItem[] = [];
+  const toObtain: CategorisedDocumentItem[] = [];
+  const requiresVerification: CategorisedDocumentItem[] = [];
+
+  const hasValidLang = profile.languageBand > 0 && profile.languageSubScores?.valid !== "no";
+  const hasCompletedEca = profile.qualificationDetails?.credentialEvaluationStatus === "completed";
+  const hasInProgressEca = profile.qualificationDetails?.credentialEvaluationStatus === "in-progress";
+  const hasEmpEvidence = profile.employmentDetails?.hasEvidence === "yes";
+  const hasJobOffer = profile.hasJobOffer === "yes";
+  const hasAdmission = profile.hasAdmission === "yes";
+
+  for (const doc of pathway.documents) {
+    const low = doc.toLowerCase();
+    if (/language|ielts|celpip|pte|tef|tcf|german|a1|a2|b1|b2/.test(low)) {
+      if (hasValidLang) {
+        available.push({ item: doc, note: "You reported a language test result. Confirm validity (under 2 years) and individual skill minimums." });
+      } else {
+        toObtain.push({ item: doc, note: "Book and pass the approved test accepted for this route." });
+      }
+    } else if (/eca|credential|ecctis|nzqa|anabin|zab|skills assessment/.test(low)) {
+      if (hasCompletedEca) {
+        available.push({ item: doc, note: "You indicated your credential evaluation is completed. Verify it matches the destination body." });
+      } else if (hasInProgressEca) {
+        requiresVerification.push({ item: doc, note: "Marked in progress. Wait for the official assessment report before lodging." });
+      } else {
+        toObtain.push({ item: doc, note: "Request university transcripts early and apply to the designated assessing authority." });
+      }
+    } else if (/reference|employment|pay|tax|work experience/.test(low)) {
+      if (hasEmpEvidence) {
+        available.push({ item: doc, note: "You indicated employment documentation is available. Check that duties and hours match the occupation code." });
+      } else {
+        requiresVerification.push({ item: doc, note: "Obtain dated employer letters on letterhead plus payslips, bank salary credits and tax records." });
+      }
+    } else if (/job offer|sponsorship|contract|lmia|endorsement|accredit/.test(low)) {
+      if (hasJobOffer) {
+        requiresVerification.push({ item: doc, note: "You reported a job offer. Verify sponsor licence, salary threshold and official reference number." });
+      } else {
+        toObtain.push({ item: doc, note: "Required before submitting this application." });
+      }
+    } else if (/letter of acceptance|offer of place|admission|cas|coe|pal/.test(low)) {
+      if (hasAdmission) {
+        requiresVerification.push({ item: doc, note: "You reported an admission offer. Confirm institution licence and any required PAL/CAS/CoE." });
+      } else {
+        toObtain.push({ item: doc, note: "Apply to licensed institutions first." });
+      }
+    } else if (/police|medical|tb|biometric/.test(low)) {
+      toObtain.push({ item: doc, note: "Time this carefully so the clearance or clinic certificate does not expire before decision." });
+    } else if (/passport|birth|marriage|civil|degree|transcript/.test(low)) {
+      requiresVerification.push({ item: doc, note: "Check name spelling consistency, validity dates and whether official certification or translation is required." });
+    } else {
+      toObtain.push({ item: doc });
+    }
+  }
+
+  return {
+    pathwayName: pathway.name,
+    available,
+    toObtain,
+    requiresVerification,
+    nigeriaPreparation: nigeriaPrepForProfile(profile, pathway),
+  };
+}
+
+function buildFamilyAnalysis(profile: MigrationProfile, targetCountries: CountrySlug[]): FamilyAnalysisSection {
+  const hasPartner = profile.maritalStatus === "married" || profile.maritalStatus === "partner";
+  const hasDependants = (profile.dependants ?? 0) > 0;
+  const hasFamilyAbroad = (profile.familyInDestination?.length ?? 0) > 0;
+  const applies = hasPartner || hasDependants || hasFamilyAbroad || profile.objective === "family";
+
+  const countriesToCover: CountrySlug[] = targetCountries.length
+    ? targetCountries
+    : ["canada", "united-kingdom", "australia", "new-zealand", "germany"];
+
+  const summary = applies
+    ? `You reported ${profile.maritalStatus || "family planning"} status with ${profile.dependants ?? 0} accompanying family member(s)${
+        hasFamilyAbroad ? ` and close relatives in ${profile.familyInDestination!.map((c) => countryName(c)).join(", ")}` : ""
+      }. Family eligibility, partner work rights, children's schooling and extra proof-of-funds rules differ substantially across countries.`
+    : "You indicated you are planning to move alone (0 accompanying dependants). If your circumstances change or you have non-accompanying family members, remember that all spouses and dependent children must still be declared honestly on immigration forms.";
+
+  return {
+    applies,
+    summary,
+    countryRules: countriesToCover.map((c) => FAMILY_RULES_BY_COUNTRY[c]),
+    custodyAndConsentNotes: FAMILY_CUSTODY_AND_CONSENT_NOTES,
+  };
+}
+
+function buildSettlementAndRisks(profile: MigrationProfile, pathway: Pathway): SettlementAndRisksSection {
+  const primaryCountry = SETTLEMENT_BY_COUNTRY[pathway.country];
+  const priorHistoryAlert =
+    profile.immigrationHistory?.priorRefusal === "yes" || profile.immigrationHistory?.priorOverstay === "yes"
+      ? "Important: You indicated a previous visa refusal or overstay. Always declare every prior refusal or overstay truthfully across all five countries (Canada, the UK, Australia and New Zealand share immigration data). Obtain your official refusal reasons before reapplying and consider consulting a regulated immigration lawyer or adviser."
+      : null;
+
+  return {
+    primaryCountry,
+    statusLadder: IMMIGRATION_STATUS_LADDER,
+    prProgressionNote: defaultPrPathFor(pathway),
+    priorHistoryAlert,
+    refusalTopics: REFUSAL_TOPICS,
+    licensedAdvisers: LICENSED_ADVISER_REGISTRIES,
   };
 }
 
@@ -128,16 +315,19 @@ function buildRoadmap(profile: MigrationProfile, pathway: Pathway): RoadmapSecti
       if (t) personal.push(t);
       continue;
     }
-    if (c.factor === "Language") personal.push({ stage: "exams", title: `Prepare for and take your language test (${pathway.rules.languageNote})` });
+    if (c.factor === "Language") personal.push({ stage: "exams", title: `Prepare for and take your approved language test (${pathway.rules.languageNote})` });
     if (c.factor === "Professional licensing") {
       personal.push({
         stage: "documents",
         title: `Check destination professional recognition and licensing requirements for ${countryName(pathway.country)} before assuming you can practise`,
       });
     }
-    if (c.factor === "Job offer") personal.push({ stage: "application-prep", title: "Target approved employers and secure a qualifying job offer" });
-    if (c.factor === "School admission") personal.push({ stage: "application-prep", title: "Apply to approved schools and get your admission letter" });
-    if (c.factor === "Budget") personal.push({ stage: "documents", title: "Build your savings and keep clear bank statements for living funds" });
+    if (c.factor === "Job offer") personal.push({ stage: "application-prep", title: "Target licensed or accredited employers and secure a qualifying job offer" });
+    if (c.factor === "School admission") personal.push({ stage: "application-prep", title: "Apply to approved schools and secure your official admission letter" });
+    if (c.factor === "Budget") personal.push({ stage: "documents", title: "Build verifiable savings and keep clean 4 to 6 month bank statements for fees and living funds" });
+    if (c.factor === "Immigration history") {
+      personal.push({ stage: "research", title: "Obtain copies of past visa refusal notices and consult a licensed adviser if needed before reapplying" });
+    }
   }
   const baseTasks = standardTasks(pathway);
   const all = [
@@ -163,6 +353,8 @@ function buildRoadmap(profile: MigrationProfile, pathway: Pathway): RoadmapSecti
     startDate: start.toISOString(),
     targetDate: addMonths(start, months).toISOString(),
     planningMonths: pathway.planningMonths,
+    timelineDisclaimer:
+      "Stage windows below are a flexible preparation sequence based on your target horizon, NOT official government processing times. Visa processing, embassy waitlists and credential assessments vary widely.",
     stages,
     documents: pathway.documents,
   };
@@ -275,6 +467,9 @@ export function buildPremiumReport(input: {
   const qualificationAndLicensing = has("eligibility_report")
     ? buildQualificationAndLicensingSection(profile, targetCountries)
     : undefined;
+  const documentChecklist = has("roadmap") ? buildDocumentChecklist(profile, chosen) : undefined;
+  const familyAnalysis = has("eligibility_report") ? buildFamilyAnalysis(profile, targetCountries) : undefined;
+  const settlementAndRisks = has("roadmap") ? buildSettlementAndRisks(profile, chosen) : undefined;
 
   const sourceMap = new Map<string, SourceLink>();
   for (const s of chosen.sources) sourceMap.set(s.url, s);
@@ -283,6 +478,15 @@ export function buildPremiumReport(input: {
   }
   if (qualificationAndLicensing) {
     for (const s of qualificationAndLicensing.sources) sourceMap.set(s.url, s);
+  }
+  if (familyAnalysis) {
+    for (const cr of familyAnalysis.countryRules) sourceMap.set(cr.source.url, cr.source);
+  }
+  if (settlementAndRisks) {
+    sourceMap.set(settlementAndRisks.primaryCountry.source.url, settlementAndRisks.primaryCountry.source);
+    for (const adv of settlementAndRisks.licensedAdvisers) {
+      sourceMap.set(adv.url, { label: `${adv.country}: ${adv.body}`, url: adv.url });
+    }
   }
   if (has("eligibility_report")) {
     for (const a of elig.assessments.slice(0, 6)) {
@@ -302,7 +506,10 @@ export function buildPremiumReport(input: {
     eligibility: has("eligibility_report") ? elig : undefined,
     qualificationAndLicensing,
     budget: has("budget_report") ? buildBudget(profile, chosen, input.calculator) : undefined,
+    documentChecklist,
+    familyAnalysis,
     roadmap: has("roadmap") ? buildRoadmap(profile, chosen) : undefined,
+    settlementAndRisks,
     rcip: chosen.rules.assessment === "rcip" && has("eligibility_report") ? buildRcipSection(profile, chosen) : undefined,
     sources: [...sourceMap.values()],
     dataset: { compiledOn: DATASET_COMPILED_ON, basis: DATASET_BASIS },

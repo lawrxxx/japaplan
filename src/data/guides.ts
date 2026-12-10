@@ -414,6 +414,210 @@ export const MIGRATION_GUIDES: MigrationGuide[] = [
       { label: "Make it in Germany: Skilled Worker Visa", url: "https://www.make-it-in-germany.com/en/visa-residence/types/work-qualified-professionals" },
     ],
   },
+  {
+    slug: "family-and-partner-migration-guide",
+    title: "Moving with a spouse, partner or children across all 5 countries",
+    summary:
+      "How Canada, the UK, Australia, New Zealand and Germany handle married and unmarried partners, dependent children, custody consent, spouse work rights and extra funds.",
+    category: "preparation",
+    readingMinutes: 6,
+    updatedOn: "2026-12-10",
+    coverCountry: "canada",
+    countries: ["canada", "united-kingdom", "australia", "new-zealand", "germany"],
+    relatedPathways: [
+      "canada-family-sponsorship",
+      "uk-family-partner",
+      "australia-partner-309-100",
+      "nz-partner-residence",
+      "de-family-reunification",
+    ],
+    keyTakeaways: [
+      "Unmarried partners are recognised in Canada, the UK, Australia and New Zealand with strong cohabitation proof, while Germany generally requires legal marriage.",
+      "Always declare every spouse and dependent child (even if they are not travelling with you now) to avoid misrepresentation or losing future sponsorship rights.",
+      "Bringing children from a previous relationship requires legal custody proof or notarised consent from the other biological parent.",
+    ],
+    sections: [
+      {
+        heading: "Married vs unmarried and de facto partners",
+        paragraphs: [
+          "Each destination defines qualifying partners differently. Canada (12+ months common-law), Australia (12+ months de facto or registered partnership), the UK (2+ years genuine relationship akin to marriage) and New Zealand (verifiable living together) recognise unmarried partners only when supported by dated evidence such as joint leases, shared bank accounts and official correspondence.",
+          "Germany generally requires a legally recognised marriage or registered partnership for family reunification, and Nigerian marriage certificates typically undergo formal verification through the German mission.",
+        ],
+      },
+      {
+        heading: "Dependent children, custody and non-accompanying dependants",
+        paragraphs: [
+          "Age limits for dependent children differ by country: under 18 in the UK and Germany, under 22 in Canada, under 18 (or 18 to 23 if financially dependent) in Australia, and up to 24 (if single and reliant) in New Zealand.",
+          "If a child is from a previous relationship, immigration officers require legal custody orders or notarised consent from the non-accompanying parent. Even when family members stay behind initially, you must declare them honestly on your forms.",
+        ],
+      },
+      {
+        heading: "Work rights, schooling and added financial requirements",
+        paragraphs: [
+          "Spouse work rights vary sharply by visa category. Permanent residence routes usually grant open work rights to spouses, whereas temporary study or care routes (such as UK Care Worker visas and most taught Master's Student visas) restrict dependants or spouse work permits.",
+          "Every accompanying dependant increases visa fees, health surcharges or insurance, medical exams and proof-of-funds thresholds. Budget for the full family before choosing a route.",
+        ],
+      },
+    ],
+    sources: [
+      { label: "IRCC Family Sponsorship", url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/family-sponsorship.html" },
+      { label: "GOV.UK Family Visas", url: "https://www.gov.uk/uk-family-visa" },
+      { label: "Make it in Germany: Family Reunification", url: "https://www.make-it-in-germany.com/en/living-in-germany/family-reunification/spouses-non-eu-countries" },
+    ],
+  },
+  {
+    slug: "nigeria-document-and-visa-preparation",
+    title: "Nigeria-specific document, test and verification checklist",
+    summary:
+      "What applicants preparing from Nigeria actually need (and when): transcripts, POSSAP police clearance, IOM medicals, UK TB tests, proof of funds and embassy document verification.",
+    category: "preparation",
+    readingMinutes: 6,
+    updatedOn: "2026-12-10",
+    coverCountry: "united-kingdom",
+    countries: ["canada", "united-kingdom", "australia", "new-zealand", "germany"],
+    relatedPathways: [
+      "canada-express-entry-fsw",
+      "uk-skilled-worker",
+      "australia-skilled-independent-189",
+      "de-opportunity-card",
+    ],
+    keyTakeaways: [
+      "Requirements depend on your exact destination and visa route; not every Nigerian applicant needs the same medical exam, TB test or credential assessment.",
+      "Start university/polytechnic transcript requests and Nigerian regulator Good Standing letters earliest because they take the longest.",
+      "Keep bank statements clean for 4 to 6 months and avoid unexplained lump-sum deposits right before filing.",
+    ],
+    sections: [
+      {
+        heading: "Documents to start first (longest waiting times)",
+        paragraphs: [
+          "Request official academic transcripts and verification responses from your Nigerian university, polytechnic or college early, as institutions often take weeks or months to dispatch records to WES, Ecctis, NZQA or ZAB.",
+          "If you work in a regulated profession (medicine, nursing, pharmacy, physiotherapy, medical lab science, engineering, teaching or accounting), confirm how your Nigerian regulatory council issues Letters of Good Standing directly to overseas regulators.",
+        ],
+      },
+      {
+        heading: "Destination-specific medicals, TB tests and biometrics",
+        paragraphs: [
+          "A UK Tuberculosis (TB) certificate is mandatory for UK visas longer than 6 months for residents of Nigeria and MUST be taken at an approved IOM clinic in Lagos or Abuja.",
+          "Canada, Australia and New Zealand use their own designated panel physicians (such as IOM Lagos/Abuja) for full medical exams when required. Do not take a generic hospital test or an early police certificate that will expire before submission.",
+        ],
+        bullets: [
+          "Nigeria Police Character Certificate: apply via POSSAP / Force CID Alagbon close to submission (typically valid 3 to 6 months).",
+          "Civil documents: use National Population Commission (NPC) birth certificates and registry marriage certificates with consistent name spellings.",
+          "Germany appointments: Embassy/Consulate waitlists in Lagos and Abuja and civil document verification can take several months.",
+        ],
+      },
+      {
+        heading: "Proof of funds, employment letters and source of funds",
+        paragraphs: [
+          "Visa officers look for consistent, verifiable financial history rather than last-minute deposits. Back up your bank statements with payslips, employment contracts, tax receipts (PAYE) or documented asset sales.",
+          "Employment reference letters for skilled routes must state your job title, exact start and end dates, weekly hours, salary and real duties matching the relevant occupation classification.",
+        ],
+      },
+    ],
+    sources: [
+      { label: "GOV.UK TB testing in Nigeria", url: "https://www.gov.uk/government/publications/tuberculosis-test-for-a-uk-visa-clinics-in-nigeria" },
+      { label: "IRCC Panel Physicians", url: "https://secure.cic.gc.ca/PanelPhysician-MedecinDesigne/en/Home" },
+      { label: "Make it in Germany: Visa Process", url: "https://www.make-it-in-germany.com/en/visa-residence/procedure" },
+    ],
+  },
+  {
+    slug: "settlement-permits-pr-and-citizenship",
+    title: "Temporary visa vs residence permit, permanent residence and citizenship",
+    summary:
+      "Understand what changes after you land abroad: address registration, tax IDs, healthcare, employer restrictions, and how long-term settlement actually works.",
+    category: "pathway-explainer",
+    readingMinutes: 5,
+    updatedOn: "2026-12-10",
+    coverCountry: "new-zealand",
+    countries: ["canada", "united-kingdom", "australia", "new-zealand", "germany"],
+    relatedPathways: [
+      "canada-express-entry-fsw",
+      "uk-skilled-worker",
+      "australia-skilled-nominated-190",
+      "nz-skilled-migrant",
+      "de-eu-blue-card",
+    ],
+    keyTakeaways: [
+      "Not every visa leads to permanent residence; always check whether your route counts toward settlement before paying fees.",
+      "Employer-sponsored visas restrict changing jobs until a new sponsorship or variation is approved.",
+      "First-week essentials (SIN/NI/TFN/IRD/Anmeldung and health insurance) protect both your income and your lawful immigration status.",
+    ],
+    sections: [
+      {
+        heading: "The four stages of legal status abroad",
+        paragraphs: [
+          "1. Temporary visa: allows entry for a fixed study, work or visit purpose under strict conditions. 2. Residence permit: a renewable permission to live in the country (for example Germany's Aufenthaltserlaubnis or Australia's provisional Subclass 491).",
+          "3. Permanent residence (PR / ILR / Settlement Permit): lets you live and work indefinitely without employer sponsorship, subject to residency rules. 4. Citizenship: full legal membership and passport eligibility after meeting residence, character, language and civic test rules.",
+        ],
+      },
+      {
+        heading: "First-month arrival checklist by country",
+        paragraphs: [
+          "Your first two weeks abroad set up your tax, banking and healthcare records. In Canada apply for your SIN and provincial health card; in the UK confirm your eVisa share code, NI number and GP registration; in Australia get your TFN, Medicare/private cover and super fund; in New Zealand get your IRD number; in Germany complete mandatory Anmeldung (address registration) within 14 days, activate mandatory health insurance and book your Foreigners Authority card appointment.",
+        ],
+      },
+      {
+        heading: "Protecting your status while working or studying",
+        paragraphs: [
+          "Never assume you can switch employers freely on a sponsored work permit (such as UK Skilled Worker, NZ AEWV, Canada closed work permit or initial German work permits). Check renewal deadlines months in advance and keep copies of every payslip, tax return and entry/exit date for future permanent residence applications.",
+        ],
+      },
+    ],
+    sources: [
+      { label: "IRCC Prepare for Life in Canada", url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/new-immigrants/prepare-life-canada.html" },
+      { label: "GOV.UK Indefinite Leave to Remain", url: "https://www.gov.uk/indefinite-leave-to-remain" },
+      { label: "Make it in Germany: Settlement Permit", url: "https://www.make-it-in-germany.com/en/visa-residence/living-permanently/settlement-permit" },
+    ],
+  },
+  {
+    slug: "understanding-visa-refusals-and-risks",
+    title: "Visa refusals, misrepresentation, inadmissibility and when to get legal advice",
+    summary:
+      "Common reasons visas are refused, how misrepresentation bans work, why prior refusals must always be declared, and where to find licensed immigration advisers.",
+    category: "preparation",
+    readingMinutes: 5,
+    updatedOn: "2026-12-10",
+    coverCountry: "australia",
+    countries: ["canada", "united-kingdom", "australia", "new-zealand", "germany"],
+    relatedPathways: [
+      "canada-study-permit",
+      "uk-skilled-worker",
+      "australia-student-500",
+    ],
+    keyTakeaways: [
+      "Never submit altered bank statements, fake employer letters or hidden refusal history; misrepresentation bans can last 5 to 10 years.",
+      "Canada, the UK, Australia and New Zealand share immigration data, so undeclared prior refusals are routinely detected.",
+      "If you have a refusal, overstay, criminal record or medical inadmissibility concern, consult a licensed immigration lawyer or regulated adviser.",
+    ],
+    sections: [
+      {
+        heading: "Why applications get refused",
+        paragraphs: [
+          "Most refusals stem from incomplete paperwork, unverified or sudden lump-sum bank deposits, inconsistent dates across forms and letters, weak proof of genuine work/study purpose, or failing to meet an objective rule such as minimum language bands or sponsor licence validity.",
+        ],
+      },
+      {
+        heading: "Misrepresentation, overstays and admissibility",
+        paragraphs: [
+          "Misrepresentation (including mistakes submitted by an unlicensed agent in your name) can trigger multi-year entry bans across Canada, the UK, Australia, New Zealand and the Schengen area. Always review every page submitted in your application personally.",
+          "Criminal records, prior visa overstays and certain serious medical conditions require honest disclosure and often specialist legal preparation before applying.",
+        ],
+      },
+      {
+        heading: "Appeals, reviews, reapplication and licensed help",
+        paragraphs: [
+          "Not every refusal carries a right of appeal. Depending on the country, you may be able to request official refusal notes (such as Canada GCMS notes), seek administrative review for caseworker error, apply for restoration of status within strict deadlines, or address the refusal grounds in a stronger new application.",
+          "JapaPlan provides educational planning tools, not legal representation. For complex histories, verify your adviser is officially licensed with CICC (Canada), IAA/SRA (UK), OMARA (Australia), IAA (New Zealand) or a German Rechtsanwaltskammer.",
+        ],
+      },
+    ],
+    sources: [
+      { label: "CICC Find an Immigration Consultant (Canada)", url: "https://college-ic.ca/" },
+      { label: "GOV.UK Find an Immigration Adviser", url: "https://www.gov.uk/find-an-immigration-adviser" },
+      { label: "OMARA Register (Australia)", url: "https://www.mara.gov.au/" },
+      { label: "IAA Register (New Zealand)", url: "https://www.iaa.govt.nz/" },
+    ],
+  },
 ];
 
 export function getGuide(slug: string): MigrationGuide | undefined {

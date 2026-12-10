@@ -1,6 +1,8 @@
 import type {
+  BroadEligibilityLabel,
   CheckOutcome,
   CountrySlug,
+  DetailedCheckStatus,
   EducationLevel,
   EligibilityCheck,
   MatchLevel,
@@ -8,7 +10,7 @@ import type {
   Pathway,
   PathwayAssessment,
 } from "./types";
-import { pathways } from "@/data/pathways";
+import { isPathwayRecommendable, pathways, pathwayStatusOf, PROGRAM_STATUS_LABEL } from "@/data/pathways";
 import { DEFAULT_RATES } from "./rates";
 import { minimumOfficialNgn } from "./costs";
 import { assessRcip } from "./rcip-assessment";
@@ -220,12 +222,116 @@ export function pointsFor(p: MigrationProfile, pathway: Pathway): PointsEstimate
 /* ------------------------------------------------------------------ */
 
 const WEIGHT: Record<CheckOutcome, number> = { met: 1, partial: 0.55, unknown: 0.4, "not-met": 0 };
-const HARD_FACTORS = new Set(["Age", "Occupation", "Points test", "Education"]);
+const HARD_FACTORS = new Set(["Programme status", "Eligibility scope", "Age", "Occupation", "Points test", "Education"]);
+
+export const DETAILED_STATUS_LABEL: Record<DetailedCheckStatus, string> = {
+  meets: "Meets requirement",
+  "likely-meets": "Likely meets requirement",
+  "requires-verification": "Requires verification",
+  "does-not-meet": "Does not currently meet requirement",
+  "missing-info": "Information missing",
+};
+
+const EVIDENCE_HINTS: Record<string, string> = {
+  Age: "International passport bio-data page and NPC birth certificate.",
+  Education: "Degree/diploma certificate, sealed official transcripts and official credential evaluation (ECA, Ecctis, NZQA or Anabin/ZAB).",
+  Occupation: "Employer reference letters describing duties, job title, hours and salary matching the official occupation code.",
+  "Work experience": "Dated employer reference letters, payslips, bank salary credits, employment contracts and PAYE/tax records.",
+  "Professional licensing": "Home-country Letter of Good Standing plus destination regulator registration and licensing exam results.",
+  Language: "Official, unexpired language test score report showing all four skill scores (Listening, Reading, Writing, Speaking).",
+  "Job offer": "Signed employment contract plus official sponsor licence, LMIA, CoS, accreditation or salary confirmation.",
+  "School admission": "Official Offer of Place / Letter of Acceptance from a licensed institution (plus PAL/CAS/CoE where required).",
+  "Points test": "Official test reports, ECA/skills assessment and employment proofs supporting each claimed points factor.",
+  Budget: "4 to 6 months of clean bank statements, proof of lawful source of funds or blocked account confirmation.",
+  "Immigration history": "Copies of prior refusal notices (or GCMS notes) and honest disclosure across all application forms.",
+  "Family sponsor": "Proof of your partner or family sponsor's citizenship/PR status, relationship proof and financial undertaking.",
+};
+
+function withDetailedStatus(c: EligibilityCheck, profile: MigrationProfile): EligibilityCheck {
+  if (c.detailedStatus && c.evidenceNeeded) return c;
+  let detailedStatus: DetailedCheckStatus;
+  if (c.outcome === "not-met") {
+    detailedStatus = "does-not-meet";
+  } else if (c.outcome === "unknown") {
+    const missingLike = /add your|clarify|no .* yet|confirm your/i.test(c.detail);
+    detailedStatus = missingLike ? "missing-info" : "requires-verification";
+  } else if (c.outcome === "partial") {
+    detailedStatus = "requires-verification";
+  } else {
+    // "met": distinguish objective confirmed facts (Age, completed ECA) from preliminary checks needing verification
+    if (c.factor === "Age" && profile.age != null) {
+      detailedStatus = "meets";
+    } else if (c.factor === "Education" && profile.qualificationDetails?.credentialEvaluationStatus === "completed") {
+      detailedStatus = "meets";
+    } else if (c.factor === "Work experience" && profile.employmentDetails?.hasEvidence === "yes") {
+      detailedStatus = "meets";
+    } else if (c.factor === "Language" && profile.languageSubScores?.valid === "yes") {
+      detailedStatus = "meets";
+    } else {
+      detailedStatus = "likely-meets";
+    }
+  }
+  return {
+    ...c,
+    detailedStatus: c.detailedStatus ?? detailedStatus,
+    evidenceNeeded: c.evidenceNeeded ?? EVIDENCE_HINTS[c.factor] ?? "Confirm exact supporting documents on the official immigration portal.",
+  };
+}
 
 export function assessPathway(profile: MigrationProfile, pathway: Pathway): PathwayAssessment {
-  if (pathway.rules.assessment === "rcip") return assessRcip(profile, pathway);
+  if (pathway.rules.assessment === "rcip") {
+    const rcipRes = assessRcip(profile, pathway);
+    return {
+      ...rcipRes,
+      checks: rcipRes.checks.map((c) => withDetailedStatus(c, profile)),
+    };
+  }
   const r = pathway.rules;
   const checks: EligibilityCheck[] = [];
+  const pStatus = pathwayStatusOf(pathway);
+
+  // Programme availability & scope guardrails
+  if (!isPathwayRecommendable(pathway)) {
+    checks.push({
+      factor: "Programme status",
+      outcome: "not-met",
+      detailedStatus: "does-not-meet",
+      detail: `This route is currently marked ${PROGRAM_STATUS_LABEL[pStatus].toLowerCase()}. ${pathway.programStatusNote || "Do not apply under a paused, closed or replaced route."}`,
+      evidenceNeeded: "Check the official government immigration portal for current replacement programmes.",
+    });
+  } else if (pStatus === "restricted" && pathway.programStatusNote) {
+    checks.push({
+      factor: "Programme status",
+      outcome: "partial",
+      detailedStatus: "requires-verification",
+      detail: pathway.programStatusNote,
+      evidenceNeeded: "Confirm you meet the specific eligibility restriction or open intake cap on the official portal.",
+    });
+  }
+
+  // Specific nationality restriction guardrail (NZ RSE is restricted mainly to Pacific Island citizens)
+  if (pathway.slug === "nz-rse-seasonal" && /nigeri/i.test(profile.nationality || "Nigerian")) {
+    checks.push({
+      factor: "Eligibility scope",
+      outcome: "not-met",
+      detailedStatus: "does-not-meet",
+      detail: "New Zealand's RSE seasonal visa is prioritised for participating Pacific Island states and is generally not open to Nigerian citizens.",
+      evidenceNeeded: "Focus on Accredited Employer Work Visa, Skilled Migrant Category or Green List routes instead.",
+    });
+  }
+
+  // Family sponsorship pathways require an eligible sponsor in that destination
+  if (pathway.category === "family") {
+    const hasFamilyThere = profile.familyInDestination?.includes(pathway.country);
+    checks.push({
+      factor: "Family sponsor",
+      outcome: hasFamilyThere ? "partial" : "unknown",
+      detailedStatus: hasFamilyThere ? "requires-verification" : "missing-info",
+      detail: hasFamilyThere
+        ? "You indicated family ties in this country. Confirm your partner or relative holds eligible citizenship or permanent residence to sponsor you."
+        : "Family migration requires an eligible citizen or permanent resident partner/sponsor in this country.",
+    });
+  }
 
   // Age
   if (profile.age == null) {
@@ -240,6 +346,13 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
 
   // Education (distinguishing HND from Bachelor's, MBBS/BDS non-automatic equivalency, and legacy ambiguous records)
   if (r.minEducation) {
+    const ecaStatus = profile.qualificationDetails?.credentialEvaluationStatus;
+    const ecaSuffix =
+      ecaStatus === "completed"
+        ? " You indicated your credential evaluation is already completed."
+        : ecaStatus === "in-progress"
+          ? " Your credential evaluation is currently in progress."
+          : "";
     if (pathway.slug === "de-eu-blue-card" && profile.occupation === "technology" && (profile.experienceYears ?? 0) >= 3) {
       checks.push({
         factor: "Education",
@@ -259,26 +372,26 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
         factor: "Education",
         outcome: "partial",
         detail:
-          "An HND is not automatically equivalent to a bachelor's degree. Whether it meets this route depends on the destination country's credential assessment authority (such as ECA, NZQA, Anabin/ZAB or the Australian assessing body).",
+          `An HND is not automatically equivalent to a bachelor's degree. Whether it meets this route depends on the destination country's credential assessment authority (such as ECA, NZQA, Anabin/ZAB or the Australian assessing body).${ecaSuffix}`,
       });
     } else if (EDUCATION_RANK[profile.education] >= EDUCATION_RANK[r.minEducation]) {
       if (profile.education === "mbbs" || profile.education === "bds") {
         checks.push({
           factor: "Education",
           outcome: "met",
-          detail: `${EDUCATION_LABEL[profile.education]} meets the general academic degree benchmark, subject to official foreign credential assessment. It does not automatically grant extra immigration points or clinical practice rights.`,
+          detail: `${EDUCATION_LABEL[profile.education]} meets the general academic degree benchmark, subject to official foreign credential assessment. It does not automatically grant extra immigration points or clinical practice rights.${ecaSuffix}`,
         });
       } else if (profile.education === "hnd") {
         checks.push({
           factor: "Education",
           outcome: "met",
-          detail: `${EDUCATION_LABEL[profile.education]} meets the general post-secondary requirement, subject to official credential assessment (an HND is assessed separately from a bachelor's degree).`,
+          detail: `${EDUCATION_LABEL[profile.education]} meets the general post-secondary requirement, subject to official credential assessment (an HND is assessed separately from a bachelor's degree).${ecaSuffix}`,
         });
       } else {
         checks.push({
           factor: "Education",
           outcome: "met",
-          detail: `${EDUCATION_LABEL[profile.education]} meets the general education requirement, subject to official foreign credential assessment where required.`,
+          detail: `${EDUCATION_LABEL[profile.education]} meets the general education requirement, subject to official foreign credential assessment where required.${ecaSuffix}`,
         });
       }
     } else {
@@ -295,24 +408,38 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
     } else {
       checks.push({ factor: "Occupation", outcome: "not-met", detail: "This route focuses on specific in-demand fields that do not include yours." });
     }
-  } else if (pathway.category !== "study" && profile.occupation === "student") {
+  } else if (pathway.category !== "study" && pathway.category !== "family" && profile.occupation === "student") {
     checks.push({ factor: "Occupation", outcome: "partial", detail: "Skilled work routes normally need paid work experience after graduation." });
   }
 
-  // Work experience
+  // Work experience (accounting for paid vs unpaid and employment evidence when provided)
   if (r.minExperienceYears && r.minExperienceYears > 0) {
     const yrs = profile.professional?.relevantExperienceYears ?? profile.experienceYears;
+    const unpaid = profile.employmentDetails?.paid === "no";
+    const missingEvidence = profile.employmentDetails?.hasEvidence === "no";
     if (yrs == null) {
       checks.push({ factor: "Work experience", outcome: "unknown", detail: "Add your years of paid work experience." });
+    } else if (unpaid) {
+      checks.push({
+        factor: "Work experience",
+        outcome: "not-met",
+        detail: "Most skilled immigration pathways count only paid employment (unpaid internships or volunteer roles generally do not qualify).",
+      });
     } else if (yrs >= r.minExperienceYears) {
-      checks.push({ factor: "Work experience", outcome: "met", detail: `${yrs} year(s) meets the ${r.minExperienceYears}-year minimum.` });
+      checks.push({
+        factor: "Work experience",
+        outcome: missingEvidence ? "partial" : "met",
+        detail: missingEvidence
+          ? `${yrs} year(s) meets the ${r.minExperienceYears}-year minimum, but you indicated you lack employment evidence. Immigration officers require verifiable reference letters, payslips or tax records.`
+          : `${yrs} year(s) meets the ${r.minExperienceYears}-year minimum.`,
+      });
     } else {
-      checks.push({ factor: "Work experience", outcome: "not-met", detail: `Usually needs at least ${r.minExperienceYears} year(s) of relevant work.` });
+      checks.push({ factor: "Work experience", outcome: "not-met", detail: `Usually needs at least ${r.minExperienceYears} year(s) of relevant paid work.` });
     }
   }
 
   // Separate Professional Registration & Licensing check for regulated professions (non-study pathways)
-  if (pathway.category !== "study" && hasRegulatedProfession(profile)) {
+  if (pathway.category !== "study" && pathway.category !== "family" && hasRegulatedProfession(profile)) {
     const profLabel = professionalFieldDisplay(profile);
     const prof = profile.professional;
     const hasActiveHomeReg = prof?.hasRegistration === "yes" && prof?.registrationStatus === "active";
@@ -323,27 +450,37 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
       checks.push({
         factor: "Professional licensing",
         outcome: "partial",
+        detailedStatus: "requires-verification",
         detail: `You hold an active registration (${prof.registrationBody?.trim() || profLabel}), which supports verification, but a licence in Nigeria or another country does not automatically allow you to practise abroad. Separate registration in the destination country is required before practising.`,
       });
     } else if (explicitlyUnregistered) {
       checks.push({
         factor: "Professional licensing",
         outcome: "not-met",
+        detailedStatus: "does-not-meet",
         detail: `${profLabel} is a regulated profession and you have not reported an active professional registration. Receiving a visa does not grant permission to practise; check both home-country standing and destination licensing rules.`,
       });
     } else {
       checks.push({
         factor: "Professional licensing",
         outcome: "unknown",
+        detailedStatus: "missing-info",
         detail: `${profLabel} is a regulated profession. Confirm your home-country registration status and check the destination regulator before assuming you can practise.`,
       });
     }
   }
 
-  // Language (special handling for Germany Opportunity Card: German A1+ OR English B2+)
+  // Language (checks individual L/R/W/S sub-scores and validity when entered)
+  const sub = profile.languageSubScores;
+  const subVals = [sub?.listening, sub?.reading, sub?.writing, sub?.speaking].filter(
+    (v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0,
+  );
+  const lowestSub = subVals.length === 4 && (profile.languageTest === "ielts" || profile.languageTest === "") ? Math.min(...subVals) : null;
+  const testExpired = sub?.valid === "no";
+
   if (pathway.slug === "de-opportunity-card") {
     const hasGerman = !!profile.germanLevel && profile.germanLevel !== "none";
-    const hasEnglishB2 = profile.languageBand >= 5.5;
+    const hasEnglishB2 = profile.languageBand >= 5.5 && !testExpired;
     if (hasGerman || hasEnglishB2) {
       checks.push({
         factor: "Language",
@@ -363,6 +500,18 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
     checks.push({ factor: "Language", outcome: "met", detail: r.languageNote });
   } else if (profile.languageBand === 0) {
     checks.push({ factor: "Language", outcome: "not-met", detail: `No English test result yet. Target: ${r.languageNote}.` });
+  } else if (testExpired) {
+    checks.push({
+      factor: "Language",
+      outcome: "not-met",
+      detail: `You indicated your language test has expired. Immigration authorities require a valid score report (usually under 2 years old). Target: ${r.languageNote}.`,
+    });
+  } else if (lowestSub != null && lowestSub < r.minLanguageBand) {
+    checks.push({
+      factor: "Language",
+      outcome: "not-met",
+      detail: `Your lowest individual skill score (${lowestSub}) is below the ${r.minLanguageBand} per-skill level expected for this route (${r.languageNote}). Individual component scores matter, not just the overall average.`,
+    });
   } else if (profile.languageBand >= r.minLanguageBand) {
     checks.push({ factor: "Language", outcome: "met", detail: `Your score appears to meet the general level (${r.languageNote}).` });
   } else if (r.minLanguageBand - profile.languageBand <= 0.5) {
@@ -374,12 +523,16 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
   // Job offer / admission
   if (r.requiresJobOffer) {
     const o = profile.hasJobOffer;
+    const sponsorUnconfirmed =
+      o === "yes" && (profile.sponsorshipDetails?.employerSponsored === "no" || profile.sponsorshipDetails?.employerAccredited === "no");
     checks.push({
       factor: "Job offer",
-      outcome: o === "yes" ? "met" : o === "no" ? "not-met" : "unknown",
+      outcome: o === "yes" ? (sponsorUnconfirmed ? "partial" : "met") : o === "no" ? "not-met" : "unknown",
       detail:
         o === "yes"
-          ? "You have a job offer. Confirm that your employer meets the country's sponsorship or salary rules."
+          ? sponsorUnconfirmed
+            ? "You have a job offer, but indicated the employer may not yet be licensed or accredited to sponsor visas. Confirm sponsor eligibility before relying on this offer."
+            : "You have a job offer. Confirm that your employer meets the country's sponsorship or salary rules."
           : "You will need a job offer from an approved employer before applying for this visa.",
     });
   }
@@ -400,6 +553,7 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
     checks.push({
       factor: "6-point skilled check",
       outcome: "unknown",
+      detailedStatus: "requires-verification",
       detail: "Preliminary check only. Immigration New Zealand requires 6 points from your qualification, NZ registration or pay, plus skilled work in New Zealand if needed.",
     });
   }
@@ -407,6 +561,7 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
     checks.push({
       factor: "Opportunity Card points",
       outcome: "unknown",
+      detailedStatus: "requires-verification",
       detail: "Preliminary check only. Confirm whether you qualify directly with a recognised degree or reach 6 points using the official Make it in Germany Self-Check.",
     });
   }
@@ -447,9 +602,24 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
     });
   }
 
+  // Immigration history caution (when prior refusal or overstay reported)
+  if (profile.immigrationHistory?.priorRefusal === "yes" || profile.immigrationHistory?.priorOverstay === "yes") {
+    checks.push({
+      factor: "Immigration history",
+      outcome: "partial",
+      detailedStatus: "requires-verification",
+      detail:
+        "You indicated a previous visa refusal or overstay. Declare it honestly on every future application, obtain your official refusal reasons, and consider consulting a licensed immigration adviser before filing.",
+    });
+  }
+
+  const enrichedChecks = checks.map((c) => withDetailedStatus(c, profile));
+
   // Compute immigration match score strictly from immigration criteria so professional licensing
-  // remains visible as a separate regulatory requirement rather than conflating visa with licence.
-  const immigrationChecks = checks.filter((c) => c.factor !== "Professional licensing");
+  // and immigration history cautions remain visible separately without distorting base eligibility.
+  const immigrationChecks = enrichedChecks.filter(
+    (c) => c.factor !== "Professional licensing" && c.factor !== "Immigration history",
+  );
   const score = immigrationChecks.length
     ? immigrationChecks.reduce((s, c) => s + WEIGHT[c.outcome], 0) / immigrationChecks.length
     : 0;
@@ -461,25 +631,37 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
   else if (score >= 0.85) level = "strong";
   else level = "possible";
 
-  return { pathwaySlug: pathway.slug, level, score: Math.round(score * 100), checks };
+  return { pathwaySlug: pathway.slug, level, score: Math.round(score * 100), checks: enrichedChecks };
 }
 
 /** Rank pathways for a profile. Supports filtering by single country or multiple selected countries. */
 export function assessAll(
   profile: MigrationProfile,
-  opts: { country?: string; countries?: CountrySlug[]; objective?: string } = {},
+  opts: { country?: string; countries?: CountrySlug[]; objective?: string; includeNonRecommendable?: boolean } = {},
 ): PathwayAssessment[] {
   const filterCountries = opts.countries?.length ? opts.countries : opts.country ? [opts.country] : null;
-  const list = pathways.filter((p) => !filterCountries || filterCountries.includes(p.country));
+  const list = pathways.filter((p) => {
+    if (filterCountries && !filterCountries.includes(p.country)) return false;
+    if (!opts.includeNonRecommendable && !isPathwayRecommendable(p)) return false;
+    return true;
+  });
   const order: Record<MatchLevel, number> = { strong: 0, possible: 1, "needs-work": 2, "not-yet": 3 };
   return list
     .map((p) => {
       const a = assessPathway(profile, p);
+      const statusPenalty = pathwayStatusOf(p) === "open" ? 0 : 1;
       const objectiveBonus = opts.objective && p.objectives.includes(opts.objective as never) ? 1 : 0;
       const interestBonus = profile.interestedCountries?.includes(p.country) ? 1 : 0;
-      return { a, objectiveBonus, interestBonus };
+      return { a, statusPenalty, objectiveBonus, interestBonus };
     })
-    .sort((x, y) => order[x.a.level] - order[y.a.level] || y.interestBonus - x.interestBonus || y.objectiveBonus - x.objectiveBonus || y.a.score - x.a.score)
+    .sort(
+      (x, y) =>
+        order[x.a.level] - order[y.a.level] ||
+        x.statusPenalty - y.statusPenalty ||
+        y.interestBonus - x.interestBonus ||
+        y.objectiveBonus - x.objectiveBonus ||
+        y.a.score - x.a.score,
+    )
     .map((x) => x.a);
 }
 
@@ -493,6 +675,13 @@ export const LEVEL_LABEL: Record<MatchLevel, string> = {
 /** The label to show for an assessment: a pathway-specific verdict wins over the standard level. */
 export function resultLabel(a: Pick<PathwayAssessment, "level" | "verdict">): string {
   return a.verdict?.label ?? LEVEL_LABEL[a.level];
+}
+
+/** Broad preliminary eligibility label used in the Free Migration Report (Section 4a). */
+export function broadEligibilityLabel(a: Pick<PathwayAssessment, "level">): BroadEligibilityLabel {
+  if (a.level === "strong") return "Potentially suitable";
+  if (a.level === "possible" || a.level === "needs-work") return "Further assessment required";
+  return "Currently appears challenging";
 }
 
 export function profileCompleteness(p: MigrationProfile): number {
@@ -511,3 +700,4 @@ export function profileCompleteness(p: MigrationProfile): number {
   ];
   return Math.round((fields.filter(Boolean).length / fields.length) * 100);
 }
+

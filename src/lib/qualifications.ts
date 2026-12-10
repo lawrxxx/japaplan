@@ -756,3 +756,49 @@ export function buildQualificationAndLicensingSection(
     sources: [...sourceMap.values()],
   };
 }
+
+export interface RegulatedProfessionEntry {
+  field: Exclude<ProfessionalField, "none" | "other">;
+  label: string;
+  regulators: {
+    country: CountrySlug;
+    countryName: string;
+    body: string;
+    note: string;
+    source: SourceLink;
+  }[];
+}
+
+const DIRECTORY_FIELDS: Exclude<ProfessionalField, "none" | "other">[] = [
+  "medicine",
+  "dentistry",
+  "nursing",
+  "physiotherapy",
+  "pharmacy",
+  "medical-laboratory-science",
+  "radiography",
+  "engineering",
+  "teaching",
+  "accounting",
+  "law",
+];
+
+const DIRECTORY_COUNTRIES: CountrySlug[] = ["canada", "united-kingdom", "australia", "new-zealand", "germany"];
+
+export function getRegulatedProfessionsDirectory(): RegulatedProfessionEntry[] {
+  return DIRECTORY_FIELDS.map((field) => ({
+    field,
+    label: PROFESSIONAL_FIELD_LABEL[field],
+    regulators: DIRECTORY_COUNTRIES.map((c) => {
+      const info = REGULATORS_BY_FIELD[field]?.[c] ?? genericRegulatorFor(c);
+      return {
+        country: c,
+        countryName: countryName(c),
+        body: info.body,
+        note: info.note,
+        source: info.source,
+      };
+    }),
+  }));
+}
+
