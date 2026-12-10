@@ -3,6 +3,7 @@ import { verifyReference } from "@/lib/server/entitlements";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { handleError, json, readJson } from "@/lib/server/http";
 import { recordVerifiedPurchase } from "@/lib/server/store";
+import { sendFullReportDeliveryEmail } from "@/lib/server/followups";
 
 export const runtime = "nodejs";
 
@@ -23,7 +24,15 @@ export async function POST(req: Request) {
         paidAt: result.receipt.paidAt,
         reportToken: result.reportToken,
       }).catch(() => ({ duplicate: false, reportToken: result.reportToken }));
-      return json({ status: "success", receipt: result.receipt, reportToken: recorded.reportToken ?? result.reportToken ?? null });
+      const reportToken = recorded.reportToken ?? result.reportToken ?? undefined;
+      const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || new URL(req.url).origin;
+      await sendFullReportDeliveryEmail({
+        email: result.receipt.email,
+        reportToken,
+        reference: result.receipt.reference,
+        origin,
+      }).catch((err) => console.error("[verify] Full report email error", err));
+      return json({ status: "success", receipt: result.receipt, reportToken: reportToken ?? null });
     }
     return json({ status: result.state, message: result.message }, result.state === "invalid" ? 400 : 200);
   } catch (err) {

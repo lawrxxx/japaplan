@@ -1,8 +1,27 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, CircleDashed, HelpCircle, Loader2, Mail, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Briefcase,
+  Check,
+  CircleDashed,
+  Compass,
+  Globe2,
+  GraduationCap,
+  HeartPulse,
+  HelpCircle,
+  Home,
+  Languages,
+  Loader2,
+  Mail,
+  ShieldCheck,
+  User,
+  Users,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,16 +35,17 @@ import { emptyRcipAnswers } from "@/lib/rcip-assessment";
 import { RCIP_COMMUNITIES, RCIP_PATHWAY_SLUG } from "@/data/rcip";
 import { SCORE_HINT, SCORE_OPTIONS, TEST_NAME } from "@/lib/language";
 import { countries } from "@/data/countries";
+import { COUNTRY_MEDIA } from "@/data/country-media";
 import { trackEvent } from "@/lib/analytics-client";
 import type { CountrySlug, MigrationProfile, RcipAnswers } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
-  "Countries",
-  "About you",
-  "Education & work",
-  "Language & budget",
-  "Get your free report",
+  { label: "Countries", icon: Compass },
+  { label: "About you", icon: User },
+  { label: "Education & work", icon: GraduationCap },
+  { label: "Language & budget", icon: Languages },
+  { label: "Get your free report", icon: Mail },
 ];
 
 const OCCUPATIONS: { value: MigrationProfile["occupation"]; label: string }[] = [
@@ -41,12 +61,12 @@ const OCCUPATIONS: { value: MigrationProfile["occupation"]; label: string }[] = 
   { value: "other", label: "Other work field" },
 ];
 
-const OBJECTIVES: { value: MigrationProfile["objective"]; label: string }[] = [
-  { value: "work", label: "Work abroad" },
-  { value: "permanent-residence", label: "Move permanently" },
-  { value: "study", label: "Study abroad" },
-  { value: "healthcare-career", label: "Healthcare career abroad" },
-  { value: "family", label: "Move with my family" },
+const OBJECTIVES: { value: MigrationProfile["objective"]; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { value: "work", label: "Work abroad", icon: Briefcase },
+  { value: "permanent-residence", label: "Move permanently", icon: Home },
+  { value: "study", label: "Study abroad", icon: GraduationCap },
+  { value: "healthcare-career", label: "Healthcare career abroad", icon: HeartPulse },
+  { value: "family", label: "Move with my family", icon: Users },
 ];
 
 function WhyWeAsk({ children }: { children: React.ReactNode }) {
@@ -89,33 +109,44 @@ function Choice({
   onChange,
   name,
 }: {
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; icon?: React.ComponentType<{ className?: string }> }[];
   value: string;
   onChange: (v: string) => void;
   name: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={name} className="grid gap-2 sm:grid-cols-2">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          onClick={() => onChange(o.value)}
-          className={cn(
-            "flex min-h-12 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors",
-            value === o.value ? "border-brand-600 bg-brand-50 font-medium text-navy-950" : "bg-white hover:bg-surface",
-          )}
-        >
-          <span>{o.label}</span>
-          {value === o.value ? (
-            <Check className="size-4 shrink-0 text-brand-600" />
-          ) : (
-            <CircleDashed className="size-4 shrink-0 text-navy-500/40" />
-          )}
-        </button>
-      ))}
+    <div role="radiogroup" aria-label={name} className="grid gap-2.5 sm:grid-cols-2">
+      {options.map((o) => {
+        const Icon = o.icon;
+        const selected = value === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              "flex min-h-12 items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-all",
+              selected
+                ? "border-brand-600 bg-brand-50 font-medium text-navy-950 shadow-[var(--shadow-soft)]"
+                : "bg-white hover:border-navy-500/35 hover:bg-surface",
+            )}
+          >
+            <span className="flex items-center gap-2.5">
+              {Icon && (
+                <Icon className={cn("size-4 shrink-0", selected ? "text-brand-700" : "text-muted")} />
+              )}
+              <span>{o.label}</span>
+            </span>
+            {selected ? (
+              <Check className="size-4 shrink-0 text-brand-600" />
+            ) : (
+              <CircleDashed className="size-4 shrink-0 text-navy-500/40" />
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -360,38 +391,49 @@ export function EligibilityForm() {
     return <div className="mx-auto h-96 max-w-2xl animate-pulse rounded-2xl bg-surface" aria-busy="true" />;
   }
 
+  const StepIcon = STEPS[step].icon;
+
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-6">
         <div className="mb-2 flex items-center justify-between text-sm">
-          <span className="font-medium text-navy-950">
-            Step {step + 1} of {STEPS.length}: {STEPS[step]}
+          <span className="inline-flex items-center gap-2 font-medium text-navy-950">
+            <StepIcon className="size-4 text-accent-600" />
+            Step {step + 1} of {STEPS.length}: {STEPS[step].label}
           </span>
-          <span className="text-muted">{Math.round(((step + 1) / STEPS.length) * 100)}%</span>
+          <span className="font-mono text-xs text-muted">{Math.round(((step + 1) / STEPS.length) * 100)}%</span>
         </div>
         <Progress value={((step + 1) / STEPS.length) * 100} />
         <ol className="mt-3 hidden flex-wrap gap-2 sm:flex">
-          {STEPS.map((s, i) => (
-            <li key={s}>
-              <button
-                type="button"
-                disabled={i > step}
-                onClick={() => i <= step && setStep(i)}
-                className={cn(
-                  "rounded-full px-2.5 py-1 text-xs",
-                  i === step ? "bg-navy-950 text-white" : i < step ? "bg-brand-50 text-brand-700" : "text-muted",
-                )}
-              >
-                {s}
-              </button>
-            </li>
-          ))}
+          {STEPS.map((s, i) => {
+            const Icon = s.icon;
+            return (
+              <li key={s.label}>
+                <button
+                  type="button"
+                  disabled={i > step}
+                  onClick={() => i <= step && setStep(i)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition-colors",
+                    i === step
+                      ? "bg-navy-950 font-medium text-white"
+                      : i < step
+                        ? "bg-brand-50 font-medium text-brand-700 hover:bg-brand-100"
+                        : "text-muted",
+                  )}
+                >
+                  <Icon className="size-3" />
+                  {s.label}
+                </button>
+              </li>
+            );
+          })}
         </ol>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">
+      <Card className="shadow-[var(--shadow-raised)]">
+        <CardHeader className="border-b bg-surface/40">
+          <CardTitle className="font-display text-2xl font-semibold">
             {
               [
                 "Which countries are you interested in?",
@@ -415,13 +457,14 @@ export function EligibilityForm() {
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-5 pt-6">
           {/* STEP 0: COUNTRIES */}
           {step === 0 && (
             <>
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2">
                 {countries.map((c) => {
                   const active = selectedCountries.includes(c.slug);
+                  const media = COUNTRY_MEDIA[c.slug];
                   return (
                     <button
                       key={c.slug}
@@ -429,19 +472,34 @@ export function EligibilityForm() {
                       onClick={() => toggleCountry(c.slug)}
                       aria-pressed={active}
                       className={cn(
-                        "flex min-h-16 items-start justify-between gap-3 rounded-xl border p-4 text-left transition-colors",
-                        active ? "border-brand-600 bg-brand-50" : "bg-white hover:bg-surface",
+                        "group relative flex items-center gap-3.5 overflow-hidden rounded-xl border p-2.5 text-left transition-all",
+                        active
+                          ? "border-brand-600 bg-brand-50/70 ring-1 ring-brand-600 shadow-[var(--shadow-soft)]"
+                          : "bg-white hover:border-navy-500/35 hover:bg-surface/60",
                       )}
                     >
-                      <div>
-                        <p className="font-medium text-navy-950">{c.name}</p>
-                        <p className="mt-0.5 text-xs text-muted">{c.currency}</p>
+                      <div className="relative size-16 shrink-0 overflow-hidden rounded-lg bg-navy-900">
+                        <Image
+                          src={media.image}
+                          alt={media.alt}
+                          fill
+                          sizes="64px"
+                          className="object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
                       </div>
-                      {active ? (
-                        <Check className="mt-0.5 size-4 shrink-0 text-brand-600" />
-                      ) : (
-                        <CircleDashed className="mt-0.5 size-4 shrink-0 text-navy-500/40" />
-                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-navy-950">{c.name}</p>
+                        <p className="mt-0.5 truncate text-xs text-muted">{media.city}</p>
+                        <p className="mt-0.5 font-mono text-[11px] text-accent-600">{c.currency}</p>
+                      </div>
+                      <span
+                        className={cn(
+                          "mr-1 grid size-6 shrink-0 place-items-center rounded-full border transition-colors",
+                          active ? "border-brand-600 bg-brand-600 text-white" : "border-navy-500/25 bg-white text-transparent",
+                        )}
+                      >
+                        <Check className="size-3.5" />
+                      </span>
                     </button>
                   );
                 })}
@@ -449,15 +507,27 @@ export function EligibilityForm() {
                   type="button"
                   onClick={selectAllCountries}
                   className={cn(
-                    "flex min-h-16 items-center justify-between gap-3 rounded-xl border border-dashed p-4 text-left transition-colors",
-                    selectedCountries.length === countries.length ? "border-brand-600 bg-brand-50" : "bg-surface hover:bg-surface-2",
+                    "flex min-h-[86px] items-center justify-between gap-3 rounded-xl border border-dashed p-4 text-left transition-colors",
+                    selectedCountries.length === countries.length
+                      ? "border-brand-600 bg-brand-50/70 ring-1 ring-brand-600"
+                      : "bg-surface hover:bg-surface-2",
                   )}
                 >
-                  <div>
-                    <p className="font-medium text-navy-950">Compare all 5 countries</p>
-                    <p className="mt-0.5 text-xs text-muted">Not sure yet? Check every country.</p>
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-white text-brand-700 shadow-[var(--shadow-soft)]">
+                      <Globe2 className="size-5" />
+                    </span>
+                    <div>
+                      <p className="font-medium text-navy-950">Compare all 5 countries</p>
+                      <p className="mt-0.5 text-xs text-muted">Not sure yet? Check every country.</p>
+                    </div>
                   </div>
-                  <Check className={cn("size-4 shrink-0", selectedCountries.length === countries.length ? "text-brand-600" : "text-muted")} />
+                  <Check
+                    className={cn(
+                      "size-4 shrink-0",
+                      selectedCountries.length === countries.length ? "text-brand-600" : "text-muted",
+                    )}
+                  />
                 </button>
               </div>
               <p className="text-xs text-muted">

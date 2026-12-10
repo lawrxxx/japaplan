@@ -4,17 +4,18 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-all duration-150 active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-navy-950 text-white hover:bg-navy-800",
-        brand: "bg-brand-600 text-white hover:bg-brand-700",
-        outline: "border bg-white text-navy-950 hover:bg-surface",
-        secondary: "bg-surface-2 text-navy-950 hover:bg-[#e4e8ee]",
+        default: "bg-navy-950 text-white shadow-[0_1px_2px_rgba(11,31,42,0.18)] hover:bg-navy-800",
+        brand: "bg-brand-600 text-white shadow-[0_2px_8px_rgba(15,110,82,0.22)] hover:bg-brand-700",
+        accent: "bg-accent-500 text-white shadow-[0_2px_8px_rgba(200,100,50,0.24)] hover:bg-accent-600",
+        outline: "border bg-white text-navy-950 shadow-[var(--shadow-card)] hover:bg-surface",
+        secondary: "bg-surface-2 text-navy-950 hover:bg-[#e1dad0]",
         ghost: "text-navy-800 hover:bg-surface",
         link: "text-brand-700 underline-offset-4 hover:underline px-0 h-auto",
-        destructive: "bg-danger-600 text-white hover:bg-[#a83125]",
+        destructive: "bg-danger-600 text-white hover:bg-[#9c2c21]",
       },
       size: {
         default: "h-11 px-5",

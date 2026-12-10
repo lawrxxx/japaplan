@@ -1,12 +1,14 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowRight, ExternalLink } from "lucide-react";
+import { ArrowRight, ExternalLink, Globe2, Languages, Wallet } from "lucide-react";
 import { countries } from "@/data/countries";
 import { pathwaysFor } from "@/data/pathways";
+import { COUNTRY_MEDIA } from "@/data/country-media";
 import { PageHeader, Section } from "@/components/site/page-header";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { CountryMark } from "@/components/site/country-mark";
+import { DestinationCard } from "@/components/site/destination-card";
+import { SectionEyebrow } from "@/components/site/brand-visuals";
 import { OfficialSourceNote } from "@/components/site/info-status";
 import { formatMoney, formatNaira } from "@/lib/utils";
 import { minimumOfficialNgn } from "@/lib/costs";
@@ -15,98 +17,152 @@ import { EDUCATION_LABEL } from "@/lib/eligibility";
 export const metadata: Metadata = { title: "Countries" };
 
 export default function CountriesPage() {
+  const canada = countries.find((c) => c.slug === "canada")!;
+  const uk = countries.find((c) => c.slug === "united-kingdom")!;
+  const australia = countries.find((c) => c.slug === "australia")!;
+  const nz = countries.find((c) => c.slug === "new-zealand")!;
+  const germany = countries.find((c) => c.slug === "germany")!;
+
   return (
     <>
       <PageHeader
-        eyebrow="5 supported countries"
+        eyebrow="5 destination guides"
         title="Where would you like to move?"
-        description="Explore Canada, the United Kingdom, Australia, New Zealand and Germany. Compare visa options, basic requirements and rough costs with links to official government pages."
+        description="Explore Canada, the United Kingdom, Australia, New Zealand and Germany. Compare real visa options, language expectations, government fees and living funds in naira."
       >
-        <div className="flex flex-wrap gap-2">
-          <Button asChild>
-            <Link href="/eligibility">Get my free migration report</Link>
+        <div className="flex flex-wrap gap-2.5">
+          <Button asChild variant="brand">
+            <Link href="/eligibility">
+              Get my free report <ArrowRight />
+            </Link>
           </Button>
           <Button asChild variant="outline">
             <Link href="/compare">Compare two countries</Link>
           </Button>
         </div>
       </PageHeader>
-      <Section className="space-y-6">
-        {countries.map((c) => {
-          const list = pathwaysFor(c.slug);
-          return (
-            <Card key={c.slug}>
-              <CardHeader className="gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="flex gap-4">
-                  <CountryMark code={c.code} />
+
+      {/* Editorial Destination Grid */}
+      <Section className="space-y-12">
+        <div className="grid gap-5 md:grid-cols-3">
+          <DestinationCard country={canada} pathways={pathwaysFor(canada.slug)} featured />
+          <DestinationCard country={uk} pathways={pathwaysFor(uk.slug)} />
+          <DestinationCard country={australia} pathways={pathwaysFor(australia.slug)} />
+          <DestinationCard country={nz} pathways={pathwaysFor(nz.slug)} />
+          <DestinationCard country={germany} pathways={pathwaysFor(germany.slug)} />
+        </div>
+
+        {/* Pathway Directory Table by Country */}
+        <div className="space-y-6 pt-4">
+          <div className="max-w-2xl">
+            <SectionEyebrow tone="brand">At-a-glance comparison</SectionEyebrow>
+            <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-navy-950 sm:text-3xl">
+              Visa routes and official fees across all five countries
+            </h2>
+            <p className="mt-2 text-sm text-muted">
+              Naira estimates use planning exchange rates and include required living funds where applicable.
+            </p>
+          </div>
+
+          {countries.map((c) => {
+            const list = pathwaysFor(c.slug);
+            const media = COUNTRY_MEDIA[c.slug];
+            return (
+              <Card key={c.slug} className="overflow-hidden">
+                <CardHeader className="gap-4 border-b bg-surface/60 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <CardTitle className="text-xl">{c.name}</CardTitle>
-                    <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted">{c.overview}</p>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                      <span className="font-mono font-semibold text-accent-600">{c.code}</span>
+                      <span>· {media.region}</span>
+                      <span>· {c.currency}</span>
+                    </div>
+                    <CardTitle className="font-display mt-1 text-2xl">{c.name}</CardTitle>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                      <span className="inline-flex items-center gap-1">
+                        <Languages className="size-3.5 text-brand-700" /> {media.languageSummary}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Globe2 className="size-3.5 text-brand-700" /> {list.length} visa options covered
+                      </span>
+                    </p>
                   </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto rounded-xl border">
-                  <table className="w-full min-w-[640px] text-sm">
-                    <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
-                      <tr>
-                        <th className="px-4 py-3 font-medium">Option</th>
-                        <th className="px-4 py-3 font-medium">Basic requirements</th>
-                        <th className="px-4 py-3 font-medium">Main government fee</th>
-                        <th className="px-4 py-3 font-medium">Fees + living funds (approx.)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {list.map((p) => {
-                        const main = p.fees[0];
-                        return (
-                          <tr key={p.slug} className="align-top">
-                            <td className="px-4 py-3">
-                              <Link href={`/countries/${c.slug}/${p.slug}`} className="font-medium text-navy-950 hover:text-brand-700">
-                                {p.shortName}
-                              </Link>
-                              <p className="mt-0.5 text-xs text-muted">{p.summary}</p>
-                            </td>
-                            <td className="px-4 py-3 text-navy-800">
-                              <ul className="space-y-0.5 text-xs">
-                                {p.rules.requiresJobOffer && <li>Job offer from an approved employer</li>}
-                                {p.rules.requiresAdmission && <li>Admission offer from an approved school</li>}
-                                {p.rules.minEducation && <li>Min. education: {EDUCATION_LABEL[p.rules.minEducation]}</li>}
-                                {p.rules.maxAge && <li>Age {p.rules.maxAge} or under when applying</li>}
-                                <li>Language: {p.rules.languageNote}</li>
-                              </ul>
-                            </td>
-                            <td className="px-4 py-3 whitespace-nowrap">
-                              {main && !main.amountUnverified ? formatMoney(main.amount, main.currency) : "Check official fee list"}
-                              <span className="block text-xs text-muted">{main?.label}</span>
-                            </td>
-                            <td className="px-4 py-3 whitespace-nowrap">{formatNaira(minimumOfficialNgn(p))}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                <p className="mt-3 text-xs text-muted">
-                  Naira figures use planning exchange rates and include required living funds where they apply. You can adjust exchange rates in the cost calculator.
-                </p>
-              </CardContent>
-              <CardFooter className="flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-1">
-                  <a href={c.officialSite.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-brand-700 hover:underline">
-                    <ExternalLink className="size-3.5" /> {c.officialSite.label}
-                  </a>
-                  <OfficialSourceNote />
-                </div>
-                <Button asChild>
-                  <Link href={`/countries/${c.slug}`}>
-                    Explore {c.name} <ArrowRight />
+                  <Button asChild variant="outline" size="sm" className="shrink-0">
+                    <Link href={`/countries/${c.slug}`}>
+                      Open {c.name} guide <ArrowRight />
+                    </Link>
+                  </Button>
+                </CardHeader>
+                <CardContent className="p-0 sm:p-0">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[640px] text-sm">
+                      <thead className="bg-surface/40 text-left text-xs uppercase tracking-wide text-muted">
+                        <tr>
+                          <th className="px-5 py-3 font-medium">Option</th>
+                          <th className="px-5 py-3 font-medium">Basic requirements</th>
+                          <th className="px-5 py-3 font-medium">Main government fee</th>
+                          <th className="px-5 py-3 font-medium">
+                            <span className="inline-flex items-center gap-1">
+                              <Wallet className="size-3.5" /> Fees + living funds (approx.)
+                            </span>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {list.map((p) => {
+                          const main = p.fees[0];
+                          return (
+                            <tr key={p.slug} className="align-top transition-colors hover:bg-surface/40">
+                              <td className="px-5 py-3.5">
+                                <Link href={`/countries/${c.slug}/${p.slug}`} className="font-medium text-navy-950 hover:text-brand-700">
+                                  {p.shortName}
+                                </Link>
+                                <p className="mt-0.5 text-xs text-muted">{p.summary}</p>
+                              </td>
+                              <td className="px-5 py-3.5 text-navy-800">
+                                <ul className="space-y-0.5 text-xs">
+                                  {p.rules.requiresJobOffer && <li>Job offer from an approved employer</li>}
+                                  {p.rules.requiresAdmission && <li>Admission offer from an approved school</li>}
+                                  {p.rules.minEducation && <li>Min. education: {EDUCATION_LABEL[p.rules.minEducation]}</li>}
+                                  {p.rules.maxAge && <li>Age {p.rules.maxAge} or under when applying</li>}
+                                  <li>Language: {p.rules.languageNote}</li>
+                                </ul>
+                              </td>
+                              <td className="px-5 py-3.5 whitespace-nowrap">
+                                <span className="font-medium text-navy-950">
+                                  {main && !main.amountUnverified ? formatMoney(main.amount, main.currency) : "Check official fee list"}
+                                </span>
+                                <span className="block text-xs text-muted">{main?.label}</span>
+                              </td>
+                              <td className="px-5 py-3.5 whitespace-nowrap font-medium tabular-nums text-navy-950">
+                                {formatNaira(minimumOfficialNgn(p))}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </CardContent>
+                <CardFooter className="flex-col items-start gap-3 border-t bg-surface/30 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-0.5">
+                    <a
+                      href={c.officialSite.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 hover:underline"
+                    >
+                      <ExternalLink className="size-3.5" /> {c.officialSite.label}
+                    </a>
+                    <OfficialSourceNote />
+                  </div>
+                  <Link href={`/eligibility?country=${c.slug}`} className="text-xs font-medium text-navy-950 hover:text-brand-700">
+                    Check {c.name} in my free report →
                   </Link>
-                </Button>
-              </CardFooter>
-            </Card>
-          );
-        })}
+                </CardFooter>
+              </Card>
+            );
+          })}
+        </div>
       </Section>
     </>
   );

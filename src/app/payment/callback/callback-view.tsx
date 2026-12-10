@@ -59,12 +59,13 @@ export function CallbackView() {
 
   const openReport = async () => {
     setGenMsg("Preparing your Full Migration Report...");
+    const refQuery = result?.status === "success" ? `?ref=${encodeURIComponent(result.receipt.reference)}` : "";
     const r = await generateReport(targetReportToken || undefined);
     if (r.ok) {
-      if (targetReportToken) router.push(`/report/${targetReportToken}`);
+      if (targetReportToken) router.push(`/report/${targetReportToken}${refQuery}`);
       else router.push(`/reports/${r.report.id}`);
     } else if (targetReportToken) {
-      router.push(`/report/${targetReportToken}`);
+      router.push(`/report/${targetReportToken}${refQuery}`);
     } else {
       setGenMsg(r.message);
     }

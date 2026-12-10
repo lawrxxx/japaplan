@@ -7,6 +7,7 @@ import type { ProductId, PurchaseReceipt } from "@/lib/types";
 import { emailSchema, profileSchema, referenceList } from "@/lib/validation";
 import { APP_TAG, entitlementsFor } from "./entitlements";
 import { enabledMethod, type EnabledMethod } from "./payment-methods";
+import { REPORT_TOKEN_RE } from "./report-token";
 import { randomId } from "@/lib/utils";
 
 export const checkoutBody = z.object({
@@ -19,7 +20,7 @@ export const checkoutBody = z.object({
   /** The total (product price + published processing fee) shown to the buyer before redirect. */
   expectedTotalNgn: z.number().positive().max(1e9).optional(),
   /** Optional saved free report token to unlock once payment is verified. */
-  reportToken: z.string().regex(/^rpt_[a-f0-9]{16,64}$/).optional(),
+  reportToken: z.string().regex(REPORT_TOKEN_RE).optional(),
   snapshot: z.object({ profile: profileSchema, pathwaySlug: z.string().max(80) }).nullable().optional().default(null),
 });
 export type CheckoutBody = z.infer<typeof checkoutBody>;

@@ -10,16 +10,18 @@ import { emptyProfile } from "@/lib/storage/schema";
 import { buildFreeReport } from "@/lib/server/free-report-builder";
 import { preparePurchase } from "@/lib/server/checkout";
 import { createAdminSessionToken, verifyAdminPassword, verifyAdminSessionToken } from "@/lib/server/admin-auth";
-import { createUnsubscribeToken, verifyUnsubscribeToken } from "@/lib/server/email";
-import { processDueFollowups, sendFreeReportDeliveryEmail } from "@/lib/server/followups";
+import { createUnsubscribeToken, sendEmail, verifyUnsubscribeToken } from "@/lib/server/email";
+import { processDueFollowups, sendFreeReportDeliveryEmail, sendFullReportDeliveryEmail } from "@/lib/server/followups";
 import {
   getAnalyticsSummary,
+  getDeliveries,
   getLeadByEmail,
   getStoredReport,
   listLeads,
   recordVerifiedPurchase,
   saveStoredReport,
   unsubscribeLead,
+  updateDeliveryStatusByProviderId,
   upsertLead,
 } from "@/lib/server/store";
 
@@ -212,9 +214,17 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
     });
     const freeAmina = buildFreeReport({ firstName: "Amina", profile });
     expect(freeAmina.countriesWorthExploring.length).toBeGreaterThanOrEqual(2);
+    expect(freeAmina.countriesWorthExploring.length).toBeLessThanOrEqual(3);
     expect(freeAmina.possibleOptions.length).toBeGreaterThanOrEqual(1);
-    expect(freeAmina.documentsNeeded.length).toBeGreaterThanOrEqual(4);
+    expect(freeAmina.possibleOptions.length).toBeLessThanOrEqual(2);
+    expect(freeAmina.costRange.highNgn).toBeGreaterThanOrEqual(freeAmina.costRange.lowNgn);
     expect(freeAmina.nextSteps.length).toBeGreaterThanOrEqual(2);
+    expect(freeAmina.lockedPreview.countriesCompared).toBe(5);
+    expect(freeAmina.lockedPreview.documentItemsCount).toBeGreaterThan(0);
+    // Premium details must NEVER be leaked in the Free Report payload
+    expect("documentsNeeded" in freeAmina).toBe(false);
+    expect("estimatedCosts" in freeAmina).toBe(false);
+    expect("checks" in freeAmina.possibleOptions[0]).toBe(false);
 
     const savedAmina = await saveStoredReport({
       leadId: noConsentLead.id,
@@ -280,6 +290,20 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
     expect(p1.duplicate).toBe(false);
     expect(p2.duplicate).toBe(true);
 
+    // Full report email sends once and deduplicates on repeated webhook/verify calls
+    const fullMail1 = await sendFullReportDeliveryEmail({
+      email: "tunde@example.com",
+      reportToken: savedTunde.token,
+      reference: "chk_test_verified_001",
+    });
+    const fullMail2 = await sendFullReportDeliveryEmail({
+      email: "tunde@example.com",
+      reportToken: savedTunde.token,
+      reference: "chk_test_verified_001",
+    });
+    expect(fullMail1?.status).toBe("simulated");
+    expect(fullMail2).toBeNull();
+
     // Advance time to Day 6 -> Tunde gets NO more promotional messages because he purchased!
     const day6Ms = Date.now() + 6 * 24 * 60 * 60 * 1000 + 60_000;
     const run2 = await processDueFollowups({ nowMs: day6Ms });
@@ -299,6 +323,17 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
     expect(summary.emailToPurchaseCount).toBe(1);
     expect(await listLeads()).toHaveLength(2);
 
+    // Webhook provider status updates reflect delivered / bounced accurately
+    const deliveries = await getDeliveries(10);
+    const firstWithId = deliveries.find((d) => Boolean(d.providerId));
+    expect(firstWithId?.providerId).toBeTruthy();
+    if (firstWithId?.providerId) {
+      const updated = await updateDeliveryStatusByProviderId(firstWithId.providerId, "delivered");
+      expect(updated).toBe(true);
+      const afterDeliveries = await getDeliveries(10);
+      expect(afterDeliveries.find((d) => d.id === firstWithId.id)?.status).toBe("delivered");
+    }
+
     // Signed unsubscribe token works & prevents future messages
     const token = createUnsubscribeToken("amina@example.com", "email");
     const parsed = verifyUnsubscribeToken(token);
@@ -311,6 +346,36 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
     expect(updatedAmina?.unsubscribedWhatsappAt).not.toBeNull();
   });
 
+  it("refuses silent email simulation in production when RESEND_API_KEY is missing and validates recipient format", async () => {
+    const prevVercelEnv = process.env.VERCEL_ENV;
+    const prevEmailMode = process.env.EMAIL_MODE;
+    const prevKey = process.env.RESEND_API_KEY;
+    try {
+      const bad = await sendEmail({ to: "not-an-email", subject: "Test", html: "<p>Hi</p>", text: "Hi" });
+      expect(bad.ok).toBe(false);
+      expect(bad.status).toBe("failed");
+
+      process.env.VERCEL_ENV = "production";
+      delete process.env.EMAIL_MODE;
+      delete process.env.RESEND_API_KEY;
+      const prodMissing = await sendEmail({
+        to: "user@example.com",
+        subject: "Your JapaPlan report is ready",
+        html: "<p>Hi</p>",
+        text: "Hi",
+      });
+      expect(prodMissing.ok).toBe(false);
+      expect(prodMissing.status).toBe("unconfigured");
+    } finally {
+      if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
+      else process.env.VERCEL_ENV = prevVercelEnv;
+      if (prevEmailMode === undefined) delete process.env.EMAIL_MODE;
+      else process.env.EMAIL_MODE = prevEmailMode;
+      if (prevKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = prevKey;
+    }
+  });
+
   it("verifies admin password and signed admin session cookies securely", () => {
     expect(verifyAdminPassword("wrong")).toBe(false);
     expect(verifyAdminPassword("super-secret-admin-pass")).toBe(true);
@@ -318,5 +383,39 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
     expect(verifyAdminSessionToken(cookie, 1005)).toBe(true);
     expect(verifyAdminSessionToken(cookie, 1000 + 13 * 3600)).toBe(false);
     expect(verifyAdminSessionToken(`${cookie}x`, 1005)).toBe(false);
+  });
+
+  it("creates and verifies tamper-proof stateless report tokens without requiring a database", async () => {
+    const { createStatelessReportToken, isValidReportToken, verifyStatelessReportToken } = await import("@/lib/server/report-token");
+    const token = createStatelessReportToken({
+      firstName: "Adaeze",
+      email: "Adaeze@Example.com",
+      pathwaySlug: "de-opportunity-card",
+      createdAt: "2026-12-10T10:00:00.000Z",
+      profile: {
+        ...emptyProfile(),
+        age: 30,
+        education: "bachelors",
+        occupation: "technology",
+        experienceYears: 5,
+        interestedCountries: ["germany", "new-zealand"],
+        preferredCountry: "germany",
+        budgetNgn: 15000000,
+      },
+    });
+    expect(token.startsWith("rpt_s_")).toBe(true);
+    expect(isValidReportToken(token)).toBe(true);
+    expect(token.length).toBeLessThan(600);
+
+    const decoded = verifyStatelessReportToken(token);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.firstName).toBe("Adaeze");
+    expect(decoded?.email).toBe("adaeze@example.com");
+    expect(decoded?.profile.age).toBe(30);
+    expect(decoded?.profile.interestedCountries).toEqual(["germany", "new-zealand"]);
+
+    // Tampered token must be rejected
+    expect(verifyStatelessReportToken(`${token}x`)).toBeNull();
+    expect(verifyStatelessReportToken(token.replace("rpt_s_", "rpt_s_A"))).toBeNull();
   });
 });

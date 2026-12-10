@@ -12,6 +12,8 @@ import { countries, countryName } from "@/data/countries";
 import { formatDate, formatNaira } from "@/lib/utils";
 import type { CountrySlug } from "@/lib/types";
 
+type DeliveryStatus = "queued" | "accepted" | "delivered" | "bounced" | "failed" | "simulated" | "unconfigured" | "sent";
+
 interface LeadRow {
   id: string;
   firstName: string;
@@ -21,6 +23,8 @@ interface LeadRow {
   assessmentCompletedAt: string | null;
   freeReportToken: string | null;
   freeReportGeneratedAt: string | null;
+  emailDeliveryStatus?: DeliveryStatus | null;
+  emailDeliveryError?: string | null;
   emailMarketingConsent: boolean;
   whatsappConsent: boolean;
   unsubscribedEmailAt: string | null;
@@ -62,7 +66,8 @@ interface DeliveryRow {
   to: string;
   subject?: string;
   preview: string;
-  status: "sent" | "simulated" | "failed";
+  status: DeliveryStatus;
+  error?: string;
   createdAt: string;
 }
 
@@ -71,10 +76,17 @@ interface AdminPayload {
   analytics: AnalyticsSummary;
   deliveries: DeliveryRow[];
   status: {
-    storeDriver: "redis" | "local-file";
+    storeDriver: "redis" | "local-file" | "memory";
     emailConfigured: boolean;
     whatsappConfigured: boolean;
   };
+}
+
+function deliveryBadgeVariant(status?: DeliveryStatus | null): "brand" | "danger" | "warn" | "outline" {
+  if (status === "delivered" || status === "accepted" || status === "sent") return "brand";
+  if (status === "bounced" || status === "failed" || status === "unconfigured") return "danger";
+  if (status === "queued") return "warn";
+  return "outline";
 }
 
 function followupSummary(l: LeadRow): string {
@@ -225,10 +237,15 @@ export function AdminView() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-surface p-4">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <Badge variant={data?.status.storeDriver === "redis" ? "brand" : "outline"}>
-            Storage: {data?.status.storeDriver === "redis" ? "Upstash Redis" : "Local file"}
+            Storage:{" "}
+            {data?.status.storeDriver === "redis"
+              ? "Upstash Redis"
+              : data?.status.storeDriver === "memory"
+                ? "Memory (ephemeral)"
+                : "Local file"}
           </Badge>
-          <Badge variant={data?.status.emailConfigured ? "brand" : "outline"}>
-            Email: {data?.status.emailConfigured ? "Resend live" : "Simulated mode"}
+          <Badge variant={data?.status.emailConfigured ? "brand" : "danger"}>
+            Email: {data?.status.emailConfigured ? "Resend live" : "Not configured"}
           </Badge>
           <Badge variant={data?.status.whatsappConfigured ? "brand" : "outline"}>
             WhatsApp: {data?.status.whatsappConfigured ? "Meta Cloud API live" : "Simulated mode"}
@@ -365,13 +382,14 @@ export function AdminView() {
         </CardHeader>
         <CardContent className="p-0 sm:p-0">
           <div className="overflow-x-auto border-t">
-            <table className="w-full min-w-[960px] text-left text-sm">
+            <table className="w-full min-w-[1060px] text-left text-sm">
               <thead className="bg-surface text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th className="px-4 py-3 font-medium">Name &amp; contact</th>
                   <th className="px-4 py-3 font-medium">Countries</th>
                   <th className="px-4 py-3 font-medium">Assessment</th>
                   <th className="px-4 py-3 font-medium">Free report</th>
+                  <th className="px-4 py-3 font-medium">Email delivery</th>
                   <th className="px-4 py-3 font-medium">Consent</th>
                   <th className="px-4 py-3 font-medium">Follow-ups</th>
                   <th className="px-4 py-3 font-medium">Full report</th>
@@ -397,6 +415,16 @@ export function AdminView() {
                           <Badge variant="brand">Generated</Badge>
                         ) : (
                           <Badge variant="outline">Pending</Badge>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        <Badge variant={deliveryBadgeVariant(l.emailDeliveryStatus)}>
+                          {l.emailDeliveryStatus ?? "pending"}
+                        </Badge>
+                        {l.emailDeliveryError && (
+                          <p className="mt-1 max-w-[180px] truncate text-[11px] text-danger-600" title={l.emailDeliveryError}>
+                            {l.emailDeliveryError}
+                          </p>
                         )}
                       </td>
                       <td className="px-4 py-3 text-xs space-y-1">
@@ -428,7 +456,7 @@ export function AdminView() {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-sm text-muted">
+                    <td colSpan={8} className="px-4 py-8 text-center text-sm text-muted">
                       No leads match these filters yet.
                     </td>
                   </tr>
@@ -454,9 +482,10 @@ export function AdminView() {
                   <span className="font-medium uppercase text-navy-950">{d.channel}</span> · <span className="text-navy-800">{d.step}</span> ·{" "}
                   <span className="text-muted">{d.to}</span>
                   {d.subject && <p className="text-muted">{d.subject}</p>}
+                  {d.error && <p className="text-[11px] text-danger-600">{d.error}</p>}
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant={d.status === "sent" ? "brand" : d.status === "failed" ? "danger" : "outline"}>{d.status}</Badge>
+                  <Badge variant={deliveryBadgeVariant(d.status)}>{d.status}</Badge>
                   <span className="text-muted">{formatDate(d.createdAt)}</span>
                 </div>
               </div>

@@ -4,9 +4,10 @@ import type { CountrySlug, MigrationProfile } from "@/lib/types";
 import type { CountryRecommendation, FreeReport } from "@/lib/report-types";
 import { DISCLAIMER } from "@/lib/report-types";
 import { countries, countryName } from "@/data/countries";
-import { getPathway } from "@/data/pathways";
+import { getPathway, pathways } from "@/data/pathways";
 import { assessAll, BAND_LABEL, EDUCATION_LABEL, GERMAN_LABEL, occupationLabel, resultLabel } from "@/lib/eligibility";
 import { buildCostLines, defaultCalculatorState, totals } from "@/lib/costs";
+import { stagesFor } from "@/lib/roadmap";
 import { formatNaira, randomId } from "@/lib/utils";
 
 const OBJECTIVE_TEXT: Record<string, string> = {
@@ -17,32 +18,7 @@ const OBJECTIVE_TEXT: Record<string, string> = {
   family: "Move with family",
 };
 
-function explainRecommendation(profile: MigrationProfile, pathwaySlug: string, matchLabel: string): string {
-  const p = getPathway(pathwaySlug);
-  if (!p) return "Matched to your profile details.";
-  const parts: string[] = [];
-  if (profile.interestedCountries?.includes(p.country) || profile.preferredCountry === p.country) {
-    parts.push(`You chose ${countryName(p.country)}.`);
-  }
-  if (p.rules.requiresJobOffer) {
-    parts.push(
-      profile.hasJobOffer === "yes"
-        ? "You already have a job offer, which is the main requirement for this route."
-        : "This route needs a job offer from an approved employer, so getting an offer is your main focus.",
-    );
-  } else if (p.rules.requiresAdmission) {
-    parts.push(
-      profile.hasAdmission === "yes"
-        ? "You already have a school offer, which fits this study route."
-        : "You will need an admission letter from an approved school before applying.",
-    );
-  } else {
-    parts.push("You do not need a job offer up front to explore this route.");
-  }
-  parts.push(`Current check: ${matchLabel.toLowerCase()}.`);
-  return parts.join(" ");
-}
-
+/** Used by the paid Full Migration Report for full 5-country comparisons and recommendations. */
 export function buildCountryRecommendations(profile: MigrationProfile): CountryRecommendation[] {
   const allAssessments = assessAll(profile, { objective: profile.objective || undefined });
   const applicants = 1 + (profile.dependants ?? 0);
@@ -104,7 +80,10 @@ export function buildCountryRecommendations(profile: MigrationProfile): CountryR
 }
 
 /**
- * Generates the genuinely useful Free Migration Report (6 clear sections, ₦0).
+ * Generates the focused Free Migration Report (₦0).
+ * Gives users an honest, personalised starting point while reserving detailed eligibility
+ * breakdowns, itemised budgets, personalised document checklists, full 5-country comparisons
+ * and step-by-step roadmaps strictly for the server-verified ₦3,000 Full Migration Report.
  */
 export function buildFreeReport(input: { firstName: string; profile: MigrationProfile }): FreeReport {
   const { firstName, profile } = input;
@@ -115,81 +94,69 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
       ? [profile.preferredCountry]
       : [];
 
-  const countryRecs = buildCountryRecommendations(profile);
-  const topCountries = targetCountries.length
-    ? countryRecs.filter((c) => targetCountries.includes(c.country)).concat(countryRecs.filter((c) => !targetCountries.includes(c.country)).slice(0, 2)).slice(0, 5)
-    : countryRecs.slice(0, 5);
+  const allCountryRecs = buildCountryRecommendations(profile);
+  // Free report highlights up to 3 potentially suitable starting countries (concise summary only).
+  const topCountries = (
+    targetCountries.length
+      ? allCountryRecs
+          .filter((c) => targetCountries.includes(c.country))
+          .concat(allCountryRecs.filter((c) => !targetCountries.includes(c.country)).slice(0, 1))
+      : allCountryRecs
+  )
+    .slice(0, 3)
+    .map((c) => ({
+      country: c.country,
+      countryName: c.countryName,
+      matchLabel: c.matchLabel,
+      summary: c.reason,
+    }));
 
   const ranked = assessAll(profile, {
     countries: targetCountries.length ? targetCountries : undefined,
     objective: profile.objective || undefined,
   });
-  const topAssessments = ranked.slice(0, 5);
 
-  const possibleOptions = topAssessments
+  // Free report shows only 1 or 2 initial pathway suggestions with a broad eligibility indication.
+  const initialPathways = ranked.slice(0, 2);
+  const possibleOptions = initialPathways
     .map((a) => {
       const p = getPathway(a.pathwaySlug);
       if (!p) return null;
-      const matchLabel = resultLabel(a);
       return {
         pathwaySlug: p.slug,
         pathwayName: p.name,
         country: p.country,
         countryName: countryName(p.country),
-        matchLabel,
-        whyRecommended: explainRecommendation(profile, p.slug, matchLabel),
-        jobOfferNeeded: p.rules.requiresJobOffer ? "Yes, a job offer from an approved employer is required." : "No job offer required before applying.",
-        languageSummary: p.rules.languageNote,
-        officialUrl: p.sources[0]?.url ?? "",
+        matchLabel: resultLabel(a),
+        overview: p.summary,
+        jobOfferNeeded: p.rules.requiresJobOffer
+          ? "Requires a job offer from an approved employer."
+          : p.rules.requiresAdmission
+            ? "Requires an admission offer from an approved school."
+            : "Does not require a job offer up front.",
       };
     })
     .filter((x): x is NonNullable<typeof x> => !!x);
 
-  const costRows = topAssessments
-    .slice(0, 4)
+  // Broad relocation cost range only (no itemised breakdown or savings schedule).
+  const candidatePathways = initialPathways
     .map((a) => getPathway(a.pathwaySlug))
-    .filter((p): p is NonNullable<typeof p> => !!p)
-    .map((p) => {
-      const t = totals(buildCostLines(p, defaultCalculatorState(p, applicants)));
-      return {
-        countryName: countryName(p.country),
-        pathwayName: p.name,
-        spendEstimateNgn: t.spend,
-        heldFundsNgn: t.held,
-      };
-    });
+    .filter((p): p is NonNullable<typeof p> => !!p);
+  const totalsList = candidatePathways.map((p) => totals(buildCostLines(p, defaultCalculatorState(p, applicants))).grand);
+  const lowNgn = totalsList.length ? Math.min(...totalsList) : 0;
+  const highNgn = totalsList.length ? Math.max(...totalsList) : 0;
 
-  const totalsAll = costRows.map((r) => r.spendEstimateNgn + r.heldFundsNgn);
-  const lowNgn = totalsAll.length ? Math.min(...totalsAll) : 0;
-  const highNgn = totalsAll.length ? Math.max(...totalsAll) : 0;
-
-  const docSet = new Set<string>([
-    "Valid international passport (check it has at least 12 months left)",
-    "University degree, diploma or trade certificates and official transcripts",
-    "Updated CV and work reference letters on company letterhead",
-    "Police character certificate from Nigeria (and anywhere else you lived long-term)",
-  ]);
-  if (profile.languageBand === 0) {
-    docSet.add("Approved language test result (such as IELTS, PTE, CELPIP, OET or a German test for Germany)");
-  }
-  for (const opt of possibleOptions.slice(0, 3)) {
-    const p = getPathway(opt.pathwaySlug);
-    if (p) {
-      for (const d of p.documents.slice(0, 3)) docSet.add(d);
-    }
-  }
+  const primaryPathway = candidatePathways[0] ?? pathways[0];
 
   const nextSteps: string[] = [
-    `Shortlist 1 or 2 pathways from ${topCountries.slice(0, 3).map((c) => c.countryName).join(", ")} that fit your budget and timeline.`,
+    `Focus your initial research on ${topCountries.slice(0, 2).map((c) => c.countryName).join(" and ")} before spending money on exams or applications.`,
   ];
   if (profile.languageBand === 0) {
-    nextSteps.push("Book and prepare for your language test early, as most work, study and residence routes need an official result.");
+    nextSteps.push("Check which approved language test your target country accepts so you can prepare early.");
+  } else {
+    nextSteps.push("Check whether your current language test and score meet the exact minimum on the official immigration page.");
   }
-  if (profile.hasJobOffer !== "yes" && possibleOptions.some((o) => o.jobOfferNeeded.startsWith("Yes"))) {
-    nextSteps.push("Update your CV for international employers and search only official sponsor or accredited employer lists.");
-  }
-  nextSteps.push("Start collecting your school transcripts and work reference letters, since Nigerian transcripts can take weeks to arrive.");
-  nextSteps.push("Confirm current government fees and proof-of-funds rules on the official immigration links before paying any third party.");
+  nextSteps.push("Confirm whether your budget covers both government fees and the living funds you may need to show in your bank account.");
 
   const profileSummary: { label: string; value: string }[] = [
     { label: "Countries of interest", value: targetCountries.length ? targetCountries.map((c) => countryName(c)).join(", ") : "Open to all 5 countries" },
@@ -210,15 +177,18 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
     profileSummary,
     countriesWorthExploring: topCountries,
     possibleOptions,
-    estimatedCosts: {
+    costRange: {
       lowNgn,
       highNgn,
-      includesHeldFundsNote:
-        "These rough estimates combine visa fees, tests, flights, initial housing and any required living funds you must show in your bank account. Living funds stay yours to spend after you arrive.",
-      breakdown: costRows,
+      note: "Broad planning range combining typical government fees, tests, flights and any living funds you may need to show. Living funds stay yours to spend after arrival.",
     },
-    documentsNeeded: [...docSet].slice(0, 10),
     nextSteps,
+    lockedPreview: {
+      countriesCompared: countries.length,
+      pathwaysAnalysed: pathways.length,
+      documentItemsCount: primaryPathway.documents.length,
+      roadmapStagesCount: stagesFor(primaryPathway).length,
+    },
     disclaimer: DISCLAIMER,
   };
 }

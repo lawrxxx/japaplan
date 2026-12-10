@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { SectionEyebrow } from "./brand-visuals";
 
 export function PageHeader({
   eyebrow,
@@ -14,11 +15,11 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("border-b bg-surface", className)}>
-      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
-        {eyebrow && <p className="text-sm font-medium text-brand-700">{eyebrow}</p>}
-        <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-navy-950 sm:text-4xl">{title}</h1>
-        {description && <div className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted sm:text-base">{description}</div>}
+    <div className={cn("border-b bg-surface/80", className)}>
+      <div className="mx-auto max-w-6xl px-4 py-11 sm:px-6 sm:py-16">
+        {eyebrow && <SectionEyebrow tone="accent" className="mb-3">{eyebrow}</SectionEyebrow>}
+        <h1 className="font-display text-[30px] font-semibold leading-[1.12] tracking-tight text-navy-950 sm:text-[42px]">{title}</h1>
+        {description && <div className="mt-3.5 max-w-2xl text-[15px] leading-relaxed text-muted sm:text-[17px]">{description}</div>}
         {children && <div className="mt-6">{children}</div>}
       </div>
     </div>
