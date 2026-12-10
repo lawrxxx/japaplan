@@ -1,34 +1,101 @@
-import { validSignature } from "@/lib/server/webhook";
-import { verifyReference } from "@/lib/server/entitlements";
+import { validBachsSignature } from "@/lib/server/webhook";
+import { isValidBachsCheckoutId, verifyReference } from "@/lib/server/entitlements";
+import { BachsConfigError, BachsUnavailableError, normaliseSecret } from "@/lib/server/bachs";
 import { json } from "@/lib/server/http";
-import { normaliseSecret } from "@/lib/server/paystack";
 
 export const runtime = "nodejs";
 
+// Bounded in-memory deduplication set per server instance (events are at-least-once).
+const seenEvents = new Set<string>();
+const MAX_SEEN_EVENTS = 1000;
+
+function markSeen(id: string | undefined) {
+  if (!id) return;
+  if (seenEvents.size >= MAX_SEEN_EVENTS) {
+    const oldest = seenEvents.values().next().value;
+    if (oldest) seenEvents.delete(oldest);
+  }
+  seenEvents.add(id);
+}
+
+interface BachsWebhookEvent {
+  id?: string;
+  type?: string;
+  data?: {
+    checkout_id?: string | null;
+    payment_status?: string | null;
+  };
+}
+
 /**
- * Paystack webhook. The signature (x-paystack-signature) is an HMAC-SHA512 of the raw body
- * using the secret key. Even with a valid signature we never trust the payload: the reference
- * is re-verified with the Paystack API, which checks status, amount, currency and product.
- * Processing is idempotent — the same event can arrive any number of times. Nothing is
- * unlocked here: unlocks always happen when the buyer's browser presents a verified reference.
+ * Bachs webhook endpoint.
+ * Docs:
+ *  - https://docs.bachs.io/guides/webhooks/overview
+ *  - https://docs.bachs.io/guides/webhooks/events/checkout-completed
+ *  - https://docs.bachs.io/guides/webhooks/events/collection-succeeded
+ *  - https://docs.bachs.io/guides/webhooks/events/checkout-expired
+ *
+ * Verifies X-Bachs-Signature-V2 (with X-Bachs-Signature + X-Bachs-Timestamp fallback) over the
+ * raw body. Never trusts the payload directly: always re-verifies the checkout with Bachs API.
+ * Returns 400 for invalid signatures/JSON and 503 when Bachs can't be reached or the checkout
+ * isn't paid yet so Bachs retries. Duplicate event IDs are skipped idempotently.
  */
 export async function POST(req: Request) {
   const raw = await req.text();
   if (raw.length > 100_000) return json({ error: "Too large" }, 413);
-  if (!validSignature(raw, req.headers.get("x-paystack-signature"), normaliseSecret(process.env.PAYSTACK_SECRET_KEY) || undefined)) {
-    return json({ error: "Invalid signature" }, 401);
+
+  const secret = normaliseSecret(process.env.BACHS_WEBHOOK_SECRET) || undefined;
+  const okSig = validBachsSignature(
+    raw,
+    {
+      signatureV2: req.headers.get("x-bachs-signature-v2"),
+      signatureV1: req.headers.get("x-bachs-signature"),
+      timestamp: req.headers.get("x-bachs-timestamp"),
+    },
+    secret,
+  );
+  if (!okSig) {
+    return json({ error: "Invalid signature" }, 400);
   }
-  let event: { event?: string; data?: { reference?: string } };
+
+  let event: BachsWebhookEvent;
   try {
-    event = JSON.parse(raw);
+    event = JSON.parse(raw) as BachsWebhookEvent;
   } catch {
     return json({ error: "Invalid JSON" }, 400);
   }
-  const reference = event.data?.reference;
-  if (event.event === "charge.success" && typeof reference === "string") {
-    // Re-verify with Paystack. A verified result is cached, so later checks by the buyer are fast.
-    const result = await verifyReference(reference).catch(() => null);
-    return json({ received: true, verified: !!result?.ok });
+
+  const eventId = typeof event.id === "string" && event.id.trim() ? event.id.trim() : undefined;
+  if (eventId && seenEvents.has(eventId)) {
+    return json({ received: true, duplicate: true });
   }
+
+  const type = event.type;
+  const checkoutId = event.data?.checkout_id;
+
+  if ((type === "checkout.completed" || type === "collection.succeeded") && isValidBachsCheckoutId(checkoutId)) {
+    // Free checkouts do not exist in JapaPlan; acknowledge without unlocking anything.
+    if (type === "checkout.completed" && event.data?.payment_status === "no_payment_required") {
+      markSeen(eventId);
+      return json({ received: true, verified: false });
+    }
+    try {
+      const result = await verifyReference(checkoutId);
+      if (!result.ok && result.state === "pending") {
+        // Payment not settled/visible yet — return 503 so Bachs retries with backoff.
+        return json({ error: "Payment not yet confirmed" }, 503);
+      }
+      markSeen(eventId);
+      return json({ received: true, verified: result.ok });
+    } catch (err) {
+      if (err instanceof BachsUnavailableError || err instanceof BachsConfigError) {
+        return json({ error: "Temporarily unable to verify payment" }, 503);
+      }
+      console.error("[webhook]", err);
+      return json({ error: "Webhook verification failed" }, 503);
+    }
+  }
+
+  markSeen(eventId);
   return json({ received: true });
 }

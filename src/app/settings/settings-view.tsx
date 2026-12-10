@@ -35,7 +35,7 @@ export function SettingsView() {
       const text = await file.text();
       await repo.importAll(JSON.parse(text));
       await refreshEntitlements(true);
-      setMsg({ kind: "success", text: "Backup restored. Purchases are being re-verified with Paystack." });
+      setMsg({ kind: "success", text: "Backup restored. Purchases are being re-verified with Bachs." });
     } catch (e) {
       setMsg({ kind: "danger", text: e instanceof Error ? e.message : "Could not read this file." });
     }
@@ -96,7 +96,7 @@ export function SettingsView() {
               <DialogContent>
                 <DialogTitle>Reset all data on this device?</DialogTitle>
                 <DialogDescription>
-                  This deletes your profile, progress, saved calculations, reports and saved payment references from this browser. You can still restore paid purchases later with the payment reference from your Paystack receipt email.
+                  This deletes your profile, progress, saved calculations, reports and saved payment IDs from this browser. You can still restore paid purchases later with your payment ID (<span className="font-mono">chk_…</span>).
                 </DialogDescription>
                 <div className="mt-6 flex justify-end gap-2">
                   <DialogClose asChild>

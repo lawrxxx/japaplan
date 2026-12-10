@@ -298,15 +298,21 @@ export interface PurchaseReceipt {
 }
 
 export interface PendingPayment {
+  /** Bachs checkout session ID (chk_…) or legacy Paystack reference (jp_…). */
   reference: string;
   productId: ProductId;
   createdAt: string;
   email: string;
   /** Payment method id the buyer picked (see src/data/payment-methods.ts). */
   method?: string;
+  /** Base product price in NGN (excluding processing fee). */
   amountNgn?: number;
-  /** Details Paystack returned for an in-app bank transfer (one-time account, not sensitive). */
-  transfer?: { accountNumber: string; accountName?: string; bankName: string; expiresAt?: string; displayText?: string };
-  /** Code Paystack returned for an in-app USSD payment. */
-  ussd?: { code: string; displayText?: string };
+  /** Published processing fee in NGN shown to the buyer before redirect. */
+  feeNgn?: number;
+  /** Total in NGN (product price + processing fee). */
+  totalNgn?: number;
+  /** Bachs hosted checkout URL so the buyer can resume an unexpired payment. */
+  checkoutUrl?: string;
+  /** ISO 8601 expiry timestamp returned by Bachs. */
+  expiresAt?: string;
 }

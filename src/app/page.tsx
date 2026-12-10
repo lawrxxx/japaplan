@@ -46,11 +46,11 @@ const faqs = [
   },
   {
     q: "How do payments work?",
-    a: "Premium reports are one-time payments in naira processed by Paystack. There are no subscriptions. Every payment is verified on our server with Paystack before anything is unlocked, and you're never charged twice for something you already own.",
+    a: "Premium reports are one-time payments in naira processed by Bachs (bank transfer or card). There are no subscriptions. The processing fee and total are shown before you pay, every payment is verified on our server with Bachs before anything is unlocked, and you're never charged twice for something you already own.",
   },
   {
     q: "What if I change device or clear my browser?",
-    a: "Go to Data & purchases and enter the payment reference from your Paystack receipt email. Your purchase is unlocked again, and if the new device has no saved answers we bring back the answers you gave when you paid. Rebuilding a report you own is free.",
+    a: "Go to Data & purchases and enter the payment ID from your confirmation page or receipt (it starts with chk_). Your purchase is unlocked again, and if the new device has no saved answers we bring back the answers you gave when you paid. Rebuilding a report you own is free.",
   },
   {
     q: "Are the costs exact?",
@@ -141,7 +141,7 @@ export default function HomePage() {
             ["What is it?", "A free planning tool that explains visa routes, estimates costs and gives you a step-by-step roadmap. It is not a visa agent and can't guarantee a visa."],
             ["Who is it for?", "Nigerians thinking about studying, working or settling in Canada, the UK or Australia — especially if you don't know where to start."],
             ["What's free?", "The eligibility check, pathway guides, cost calculator, roadmap, document checklist and comparisons. No account needed."],
-            ["What's paid?", `Optional one-time reports from ${formatNaira(500)} to ${formatNaira(3000)}, paid in naira through Paystack. No subscriptions.`],
+            ["What's paid?", `Optional one-time reports from ${formatNaira(500)} to ${formatNaira(3000)}, paid in naira through Bachs. No subscriptions.`],
             ["How do I start?", "Answer 4 short sets of questions (about 3 minutes). You'll see which routes may fit you and what to do next."],
           ].map(([q, a]) => (
             <div key={q} className="rounded-2xl border bg-white p-4">

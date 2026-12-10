@@ -1,44 +1,94 @@
 /**
- * Payment methods JapaPlan can offer through Paystack Checkout.
+ * Payment methods JapaPlan offers through Bachs Hosted Checkout (NGN only).
  *
- * `channel` is the value sent in the `channels` array of Paystack's Initialize Transaction API.
- * The built-in identifiers below (bank_transfer, card, ussd, bank) are Paystack's
- * documented channel values. Re-check them against https://paystack.com/docs/api/transaction/
- * when you change Paystack settings.
+ * Corridor names and NGN processing fee rates come directly from the official Bachs docs:
+ *  - Corridors: https://docs.bachs.io/guides/payments/payment-method-support
+ *  - Fees:      https://docs.bachs.io/for-you/fees
  *
- * Opay has NO built-in identifier on purpose: we don't guess one. If Paystack confirms the
- * channel value for your account and NGN, set PAYSTACK_CHANNEL_OPAY and add "opay" to
- * PAYSTACK_PAYMENT_METHODS. Until then it is never shown.
+ * Processing fees are paid by the customer (added by Bachs on top of the product price via
+ * `customer_bears_fee: true`). JapaPlan displays the published fee before redirecting and
+ * never adds the fee to the amount sent to Bachs, so the customer is never charged twice.
  */
-export type PaymentMethodId = "bank_transfer" | "card" | "ussd" | "opay" | "bank";
+export type PaymentMethodId = "bank_transfer" | "card";
+
+export type BachsCorridor = "NGN_BANK_TRANSFER" | "NGN_CARD";
 
 export interface PaymentMethodInfo {
   id: PaymentMethodId;
+  /** Exact Bachs corridor sent in `payment_method_types` and checked in checkout settings. */
+  corridor: BachsCorridor;
   label: string;
   /** One short line shown under the name. */
   hint: string;
-  /** Documented Paystack channel value, or null when it must come from server config. */
-  channel: string | null;
-  /** Env var holding the channel value for methods without a built-in one. */
-  channelEnv?: string;
-  /** Payments that can stay pending for a while (shown to the buyer). */
+  /** Published percentage fee rate as a decimal (e.g. 0.015 = 1.5%). */
+  feeRate: number;
+  /** Optional fee cap in NGN (null = uncapped). */
+  feeCapNgn: number | null;
+  /** Short human-readable fee summary shown on checkout. */
+  feeSummary: string;
+  /** Payments that can take a few minutes to confirm. */
   mayBePending?: boolean;
 }
 
-/** In the order shown at checkout: most familiar to Nigerian buyers first. */
+/** Ordered for Nigerian buyers: bank transfer first, then card. */
 export const PAYMENT_METHODS: PaymentMethodInfo[] = [
-  { id: "bank_transfer", label: "Bank Transfer", hint: "Transfer from any bank app using a temporary account number. No card required.", channel: "bank_transfer", mayBePending: true },
-  { id: "card", label: "Card", hint: "Pay with your Verve, Mastercard or Visa debit card.", channel: "card" },
-  { id: "ussd", label: "USSD", hint: "Pay using your bank's USSD code. Useful when you have limited internet access.", channel: "ussd", mayBePending: true },
-  { id: "opay", label: "Opay", hint: "Pay directly using Opay, if available.", channel: null, channelEnv: "PAYSTACK_CHANNEL_OPAY" },
-  { id: "bank", label: "Bank", hint: "Pay through your bank using Paystack's direct bank payment option.", channel: "bank" },
+  {
+    id: "bank_transfer",
+    corridor: "NGN_BANK_TRANSFER",
+    label: "Bank Transfer",
+    hint: "Transfer from any Nigerian bank app using a one-time account on Bachs. No card required.",
+    feeRate: 0.015,
+    feeCapNgn: 2000,
+    feeSummary: "1.5% processing fee (capped at ₦2,000)",
+    mayBePending: true,
+  },
+  {
+    id: "card",
+    corridor: "NGN_CARD",
+    label: "Card",
+    hint: "Pay with your Nigerian Visa or Mastercard debit card on Bachs.",
+    feeRate: 0.02,
+    feeCapNgn: null,
+    feeSummary: "2% processing fee",
+  },
 ];
 
 export const PAYMENT_METHOD_IDS = PAYMENT_METHODS.map((m) => m.id) as [PaymentMethodId, ...PaymentMethodId[]];
 
-/** Methods enabled when PAYSTACK_PAYMENT_METHODS isn't set. */
-export const DEFAULT_ENABLED: PaymentMethodId[] = ["bank_transfer", "card", "ussd", "bank"];
-
 export function paymentMethod(id: string): PaymentMethodInfo | undefined {
   return PAYMENT_METHODS.find((m) => m.id === id);
+}
+
+export interface FeeBreakdown {
+  priceNgn: number;
+  feeNgn: number;
+  totalNgn: number;
+  priceKobo: number;
+  feeKobo: number;
+  totalKobo: number;
+}
+
+/**
+ * Compute the published Bachs NGN processing fee and total in exact kobo to avoid
+ * floating-point drift. Used for display and the server's `expectedTotalNgn` check;
+ * JapaPlan still sends only `priceNgn` to Bachs with `customer_bears_fee: true`.
+ */
+export function calculateFee(priceNgn: number, methodId: PaymentMethodId): FeeBreakdown {
+  const m = paymentMethod(methodId);
+  const priceKobo = Math.max(0, Math.round(priceNgn * 100));
+  if (!m || priceKobo === 0) {
+    return { priceNgn: priceKobo / 100, feeNgn: 0, totalNgn: priceKobo / 100, priceKobo, feeKobo: 0, totalKobo: priceKobo };
+  }
+  const rawFeeKobo = Math.round(priceKobo * m.feeRate);
+  const capKobo = m.feeCapNgn != null ? Math.round(m.feeCapNgn * 100) : Infinity;
+  const feeKobo = Math.min(rawFeeKobo, capKobo);
+  const totalKobo = priceKobo + feeKobo;
+  return {
+    priceNgn: priceKobo / 100,
+    feeNgn: feeKobo / 100,
+    totalNgn: totalKobo / 100,
+    priceKobo,
+    feeKobo,
+    totalKobo,
+  };
 }

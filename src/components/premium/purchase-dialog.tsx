@@ -47,15 +47,16 @@ export function PurchaseButton({
           ))}
         </ul>
         <div className="mt-5 flex items-baseline justify-between rounded-xl bg-surface p-4">
-          <span className="text-sm text-muted">Total</span>
+          <span className="text-sm text-muted">Report price</span>
           <span className="text-2xl font-semibold">{formatNaira(displayPrice)}</span>
         </div>
+        <p className="mt-2 text-xs text-muted">A small Bachs processing fee is added based on your payment method and shown before you pay.</p>
         {productId === "bundle" && displayPrice < product.priceNgn && (
           <p className="mt-2 text-xs text-muted">Includes credit for reports you already own on this device. Use the same email you paid with before.</p>
         )}
         <ol className="mt-4 space-y-1 text-xs text-muted">
-          <li>1. Choose how to pay (card, bank transfer, USSD and other options available on Paystack).</li>
-          <li>2. We confirm the payment with Paystack before unlocking anything.</li>
+          <li>1. Choose Bank Transfer or Card and see the exact processing fee and total before paying.</li>
+          <li>2. We confirm the payment with Bachs on our server before unlocking anything.</li>
           <li>3. Your report opens straight away and is saved on this device. You can download it as a PDF.</li>
         </ol>
         <Button asChild className="mt-5 w-full" size="lg" variant="brand">
@@ -64,7 +65,7 @@ export function PurchaseButton({
           </Link>
         </Button>
         <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted">
-          <ShieldCheck className="size-3.5" /> Payments are processed securely by Paystack. We never see your card details.
+          <ShieldCheck className="size-3.5" /> Payments are processed securely by Bachs. We never see your card details.
         </p>
       </DialogContent>
     </Dialog>

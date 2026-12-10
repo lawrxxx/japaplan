@@ -135,8 +135,10 @@ const assert = (ok, msg) => { if (!ok) { console.error('FAIL:', msg); process.ex
       await page.getByRole('link', { name: /Choose how to pay · ₦3,000/ }).click();
       await page.getByRole('radio', { name: /^Card/ }).click();
       await page.fill('#pay-email', `rcip${Date.now()}@example.com`);
-      await page.getByRole('button', { name: /Make Payment · ₦3,000/ }).click();
-      await page.waitForURL('**/payment/callback**');
+      await page.getByRole('button', { name: /Make Payment · ₦3,060/ }).click();
+      await page.waitForURL('**/c/chk_**', { timeout: 15000 });
+      await page.getByRole('button', { name: 'Simulate successful payment' }).click();
+      await page.waitForURL('**/payment/callback?checkout_id=**', { timeout: 15000 });
       await page.getByText('Payment confirmed').waitFor({ timeout: 15000 });
       await page.getByRole('button', { name: 'Open my report' }).click();
       await page.waitForURL('**/reports/rpt_**', { timeout: 15000 });

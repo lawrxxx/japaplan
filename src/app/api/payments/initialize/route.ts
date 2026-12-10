@@ -1,29 +1,46 @@
-import { initFailure, initializeTransaction } from "@/lib/server/paystack";
+import { createCheckoutSession, initFailure } from "@/lib/server/bachs";
 import { checkoutBody, preparePurchase } from "@/lib/server/checkout";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { badRequest, handleError, json, readJson } from "@/lib/server/http";
 
 export const runtime = "nodejs";
 
-/** Starts a Paystack hosted checkout restricted to the chosen channel. */
+/** Starts a Bachs hosted checkout session restricted to the buyer's chosen NGN corridor. */
 export async function POST(req: Request) {
-  if (!rateLimit(clientKey(req, "init"), 10)) return json({ error: "Too many attempts. Please wait a minute and try again." }, 429);
+  if (!rateLimit(clientKey(req, "init"), 10)) {
+    return json({ error: "Too many attempts. Please wait a minute and try again." }, 429);
+  }
   const parsed = checkoutBody.safeParse(await readJson(req));
   if (!parsed.success) return json(badRequest(parsed.error.issues), 400);
+
   try {
     const p = await preparePurchase(parsed.data);
     if (!p.ok) return json(p.body, p.status);
-    const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || new URL(req.url).origin;
-    const res = await initializeTransaction({
+
+    const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || new URL(req.url).origin;
+    const res = await createCheckoutSession({
       email: p.email,
+      productName: p.productName,
       amountKobo: p.finalNgn * 100,
+      corridor: p.method.corridor,
       reference: p.reference,
-      callbackUrl: `${origin}/payment/callback`,
-      channels: [p.method.channel],
+      successUrl: `${origin}/payment/callback`,
+      cancelUrl: `${origin}/checkout?product=${encodeURIComponent(p.productId)}&cancelled=1`,
       metadata: p.metadata,
+      idempotencyKey: p.reference,
     });
-    if (!res.ok || !res.body.data) return json(initFailure(res.status, res.body.message), 502);
-    return json({ reference: res.body.data.reference, authorizationUrl: res.body.data.authorization_url, amountNgn: p.finalNgn, receipts: p.provenReceipts });
+    if (!res.ok) return json(initFailure(res.status, res.error), 502);
+
+    return json({
+      checkoutId: res.data.checkout_id,
+      reference: res.data.checkout_id,
+      checkoutUrl: res.data.checkout_url,
+      expiresAt: res.data.expires_at ?? null,
+      priceNgn: p.fee.priceNgn,
+      feeNgn: p.fee.feeNgn,
+      totalNgn: p.fee.totalNgn,
+      receipts: p.provenReceipts,
+    });
   } catch (err) {
     return handleError(err);
   }

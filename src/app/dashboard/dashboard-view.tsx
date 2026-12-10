@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { StorageNotice } from "@/components/site/storage-notice";
 import { LEVEL_STYLE } from "@/components/site/assessment-ui";
 import { useAppState, useHydrated } from "@/lib/storage/local-store";
-import { useEntitlements, verifyPayment, dismissPending } from "@/lib/payments-client";
+import { useEntitlements, verifyPayment, dismissPending, isPendingResumable } from "@/lib/payments-client";
 import { useReports } from "@/lib/hooks";
 import { getPathway } from "@/data/pathways";
 import { countryName } from "@/data/countries";
@@ -67,44 +67,53 @@ export function DashboardView() {
     </Card>
   ) : null;
   const pendingCard = s.pending.length > 0 && (
-        <Card className="border-warn-200">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Clock className="size-4 text-warn-700" /> Payments awaiting confirmation
-            </CardTitle>
-            <CardDescription>Bank transfers and USSD can take a few minutes. Check the status here — nothing unlocks until Paystack confirms the payment. If you didn&apos;t finish paying, you can dismiss it.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {s.pending.map((p) => (
-              <div key={p.reference} className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm font-medium">{products[p.productId].name}</p>
-                  <p className="font-mono text-xs text-muted">{p.reference} · {formatDate(p.createdAt)}</p>
-                  {pendingMsg[p.reference] && <p className="mt-1 text-xs text-navy-700">{pendingMsg[p.reference]}</p>}
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    disabled={checking === p.reference}
-                    onClick={async () => {
-                      setChecking(p.reference);
-                      const r = await verifyPayment(p.reference);
-                      setChecking("");
-                      if (r.status === "success") setConfirmed(`Payment confirmed — ${products[r.receipt.productId].name} is unlocked.`);
-                      else setPendingMsg((m) => ({ ...m, [p.reference]: r.message }));
-                    }}
-                  >
-                    {checking === p.reference && <Loader2 className="animate-spin" />} Check status
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => dismissPending(p.reference)}>
-                    Dismiss
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      );
+    <Card className="border-warn-200">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Clock className="size-4 text-warn-700" /> Payments awaiting confirmation
+        </CardTitle>
+        <CardDescription>
+          Bank transfers can take a few minutes. Check the status here — nothing unlocks until Bachs confirms the payment. If you didn&apos;t finish paying, you can continue or dismiss it.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {s.pending.map((p) => (
+          <div key={p.reference} className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-medium">{products[p.productId].name}</p>
+              <p className="font-mono text-xs text-muted">
+                {p.reference} · {formatDate(p.createdAt)}
+              </p>
+              {pendingMsg[p.reference] && <p className="mt-1 text-xs text-navy-700">{pendingMsg[p.reference]}</p>}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {isPendingResumable(p) && p.checkoutUrl && (
+                <Button asChild size="sm" variant="outline">
+                  <a href={p.checkoutUrl}>Continue payment</a>
+                </Button>
+              )}
+              <Button
+                size="sm"
+                disabled={checking === p.reference}
+                onClick={async () => {
+                  setChecking(p.reference);
+                  const r = await verifyPayment(p.reference);
+                  setChecking("");
+                  if (r.status === "success") setConfirmed(`Payment confirmed — ${products[r.receipt.productId].name} is unlocked.`);
+                  else setPendingMsg((m) => ({ ...m, [p.reference]: r.message }));
+                }}
+              >
+                {checking === p.reference && <Loader2 className="animate-spin" />} Check status
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => dismissPending(p.reference)}>
+                Dismiss
+              </Button>
+            </div>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
 
   if (!s.profile.updatedAt && !s.selectedPathway) {
     return (

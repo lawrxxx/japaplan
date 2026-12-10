@@ -1,154 +1,144 @@
-// Checkout end-to-end test against the Paystack mock (tests/e2e/mock-paystack.mjs).
-// Run the app with PAYSTACK_USSD_BANKS="GTBank:737" so USSD is offered in-app.
-// Covers method order/default, in-app bank transfer (success, pending, expired, resume), in-app USSD,
-// card (declined/cancelled/success), direct bank, hosted fallback, tampering, duplicates and the webhook.
+// Checkout end-to-end test against the Bachs mock (tests/e2e/mock-bachs.mjs).
+// Run mock: MOCK_PORT=4556 npm run e2e:mock
+// Run app:  JAPAPLAN_E2E=1 BACHS_API_KEY=sk_sandbox_e2emock000000000000 BACHS_BASE_URL=http://localhost:4556 BACHS_WEBHOOK_SECRET=whsec_e2e_test_secret npx next start -p 3123
+// Run test: node tests/e2e/checkout.cjs
 const { chromium, devices } = require('playwright');
 const crypto = require('crypto');
+
 const B = process.env.BASE_URL || 'http://localhost:3123';
-const MOCK = process.env.MOCK_URL || 'http://localhost:4555';
-const SECRET = process.env.PAYSTACK_SECRET_KEY || 'sk_test_e2emock000000000000';
-const ok = (label, cond, extra = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + label + (extra ? ' — ' + extra : '')); if (!cond) process.exitCode = 1; };
-const next = (outcome) => fetch(`${MOCK}/__next?outcome=${outcome}`);
-const tx = async (ref) => (await fetch(`${MOCK}/__tx/${encodeURIComponent(ref)}`)).json();
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const receipts = (page) => page.evaluate(() => (JSON.parse(localStorage.getItem('japaplan:state')).receipts || []).length);
-const radio = (page, label) => page.getByRole('radio').filter({ has: page.locator('[data-method-label]', { hasText: new RegExp('^' + label + '$') }) });
-const shownRef = async (page) => (await page.locator('p', { hasText: /^Reference/ }).innerText()).replace('Reference', '').trim();
+const MOCK = process.env.MOCK_URL || 'http://localhost:4556';
+const WEBHOOK_SECRET = process.env.BACHS_WEBHOOK_SECRET || 'whsec_e2e_test_secret';
+
+const ok = (label, cond, extra = '') => {
+  console.log((cond ? 'PASS ' : 'FAIL ') + label + (extra ? ' — ' + extra : ''));
+  if (!cond) process.exitCode = 1;
+};
+const inspectSession = async (id) => (await fetch(`${MOCK}/__session/${encodeURIComponent(id)}`)).json();
+const receipts = (page) => page.evaluate(() => (JSON.parse(localStorage.getItem('japaplan:state') || '{}').receipts || []).length);
+const radio = (page, label) =>
+  page.getByRole('radio').filter({ has: page.locator('[data-method-label]', { hasText: new RegExp('^' + label + '$') }) });
 
 async function open(page, product) {
   await page.goto(B + '/checkout?product=' + product);
   await page.getByRole('radio').first().waitFor();
 }
 
-// Hosted methods: Make Payment → Paystack (mock) → callback
-async function payHosted(page, method, email, product) {
+async function startAndAct(page, method, email, product, mockButtonLabel) {
   await open(page, product);
   await radio(page, method).click();
   await page.fill('#pay-email', email);
   await page.getByRole('button', { name: /Make Payment/ }).click();
-  await page.waitForURL('**/payment/callback**', { timeout: 15000 });
-  return new URL(page.url()).searchParams.get('reference');
-}
-
-async function payTransfer(page, email, product) {
-  await open(page, product);
-  await page.fill('#pay-email', email);
-  await page.getByRole('button', { name: /Make Payment/ }).click();
-  await page.getByText('Account number', { exact: true }).waitFor({ timeout: 15000 });
-  return shownRef(page);
+  await page.waitForURL('**/c/chk_**', { timeout: 15000 });
+  const checkoutId = new URL(page.url()).pathname.split('/').pop();
+  await page.getByRole('button', { name: mockButtonLabel }).click();
+  return checkoutId;
 }
 
 (async () => {
   const browser = await chromium.launch();
-  let first = true;
-  for (const [label, opts] of [['mobile', { ...devices['iPhone 13'], deviceScaleFactor: 1 }], ['desktop', { viewport: { width: 1366, height: 900 } }]]) {
-    if (!first) await sleep(61000); // checkout starts are rate-limited (10/minute per client)
-    first = false;
+  const ips = ['10.10.0.1', '10.10.0.2'];
+  let idx = 0;
+
+  for (const [label, opts] of [
+    ['mobile', { ...devices['iPhone 13'], deviceScaleFactor: 1 }],
+    ['desktop', { viewport: { width: 1366, height: 900 } }],
+  ]) {
     console.log(`--- ${label}`);
-    const ctx = await browser.newContext(opts);
+    const ip = ips[idx++];
+    const ctx = await browser.newContext({ ...opts, extraHTTPHeaders: { 'x-forwarded-for': ip } });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     const EMAIL = `co${label}${Date.now()}@example.com`;
 
-    // 1) selection page
+    // 1) Selection page: Bank Transfer first, then Card; fee & total shown before redirect
     await open(page, 'budget_report');
     await page.getByText('How would you like to pay?').waitFor();
-    ok('subheading', (await page.getByText('Choose the payment method that works best for you.').count()) === 1);
     const names = await page.locator('[data-method-label]').allInnerTexts();
-    ok('methods in Nigerian-first order', JSON.stringify(names) === JSON.stringify(['Bank Transfer', 'Card', 'USSD', 'Bank']), names.join(', '));
-    ok('no Apple Pay / PocketApp / Zap / OPay without config', !names.some((n) => /apple|pocket|zap|opay/i.test(n)));
+    ok('methods ordered Bank Transfer then Card', JSON.stringify(names) === JSON.stringify(['Bank Transfer', 'Card']), names.join(', '));
     ok('bank transfer selected by default', (await radio(page, 'Bank Transfer').getAttribute('aria-checked')) === 'true');
-    ok('amount shown in naira', (await page.getByText('₦500').count()) > 0);
-    ok('Make Payment disabled until a valid email is entered', await page.getByRole('button', { name: /Make Payment · ₦500/ }).isDisabled());
+    ok('shows price, fee (₦7.50), and total (₦507.50) for Bank Transfer',
+      (await page.locator('[data-fee-amount]').innerText()) === '₦7.50' &&
+      (await page.locator('[data-total-amount]').innerText()) === '₦507.50');
+    ok('Make Payment button shows total ₦507.50 and is disabled without email',
+      await page.getByRole('button', { name: /Make Payment · ₦507\.50/ }).isDisabled());
+    ok('sandbox mode notice shown', (await page.getByText(/Sandbox mode/).count()) === 1);
+
+    await radio(page, 'Card').click();
+    ok('switching to Card updates fee (₦10) and total (₦510)',
+      (await page.locator('[data-fee-amount]').innerText()) === '₦10' &&
+      (await page.locator('[data-total-amount]').innerText()) === '₦510');
+
+    await radio(page, 'Bank Transfer').click();
     await page.fill('#pay-email', 'not-an-email');
     await page.locator('#pay-email').blur();
     ok('invalid email explained inline', (await page.getByText(/doesn.t look right/).count()) === 1);
-    ok('Make Payment still disabled for an invalid email', await page.getByRole('button', { name: /Make Payment · ₦500/ }).isDisabled());
     await page.fill('#pay-email', EMAIL);
-    ok('Make Payment enabled for default method once email is valid', await page.getByRole('button', { name: /Make Payment · ₦500/ }).isEnabled());
-    ok('test-mode notice shown with test keys', (await page.getByText(/Test mode/).count()) === 1);
-    ok('transfer vs direct bank explained', (await page.getByText(/Not the same as/).count()) === 1);
-    await radio(page, 'USSD').click();
-    ok('selected state moves', (await radio(page, 'USSD').getAttribute('aria-checked')) === 'true' && (await radio(page, 'Bank Transfer').getAttribute('aria-checked')) === 'false');
-    ok('USSD needs a bank before paying', await page.getByRole('button', { name: /Make Payment/ }).isDisabled());
-    await page.selectOption('#ussd-bank', '737');
-    ok('Make Payment enabled once bank chosen', await page.getByRole('button', { name: /Make Payment/ }).isEnabled());
+    ok('Make Payment enabled once email is valid', await page.getByRole('button', { name: /Make Payment · ₦507\.50/ }).isEnabled());
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     ok('no horizontal overflow', !overflow);
 
-    // 2) in-app bank transfer: details shown, pending until verified, unlocks automatically after settlement
-    const refT = await payTransfer(page, EMAIL, 'budget_report');
-    ok('account details from Paystack shown', (await page.getByText('1234567890').count()) === 1 && (await page.getByText('Test Bank').count()) === 1 && (await page.getByText('PAYSTACK CHECKOUT').count()) === 1);
-    ok('one-time account explained', (await page.getByText(/only for this payment/).count()) === 1);
-    ok('expiry countdown shown', (await page.getByText(/Make the transfer within \d+:\d\d/).count()) === 1);
-    const t1 = await tx(refT);
-    ok('Paystack charged the amount set by the server', t1.amount === 50000 && t1.currency === 'NGN' && t1.metadata.payment_method === 'bank_transfer', `${t1.amount} ${t1.currency}`);
-    await page.getByRole('button', { name: /check status/ }).click();
-    await page.getByText(/hasn't confirmed|haven't received/).waitFor({ timeout: 10000 });
-    ok('pending transfer not unlocked', (await receipts(page)) === 0);
-    await fetch(`${MOCK}/__settle/${refT}`);
-    await page.getByRole('heading', { name: 'Payment confirmed' }).waitFor({ timeout: 20000 });
-    ok('transfer unlocks automatically once Paystack confirms', (await receipts(page)) === 1);
+    // 2) Pending bank transfer: not unlocked while open; dashboard shows Continue payment; settles after mock completes
+    const pendingId = await startAndAct(page, 'Bank Transfer', EMAIL, 'budget_report', 'Leave payment pending');
+    await page.waitForURL('**/payment/callback?checkout_id=**', { timeout: 15000 });
+    await page.getByRole('heading', { name: 'Still confirming your payment' }).waitFor({ timeout: 15000 });
+    ok('pending payment does not unlock anything', (await receipts(page)) === 0);
 
-    // 3) expired transfer
-    await next('expired');
-    await payTransfer(page, EMAIL.replace('@', '+x@'), 'eligibility_report');
-    await page.getByText(/payment window has expired/).waitFor();
-    ok('expired transfer offers a new payment', (await page.getByRole('button', { name: 'Start a new payment' }).count()) === 1);
-    await page.getByRole('button', { name: 'Start a new payment' }).click();
-    await page.getByText('How would you like to pay?').waitFor();
-    ok('back to method choice after expiry', true);
+    const s1 = await inspectSession(pendingId);
+    ok('Bachs received base price only (500.00) with customer_bears_fee=true and NGN_BANK_TRANSFER',
+      s1.request.pricing.amount === '500.00' &&
+      s1.request.pricing.currency === 'NGN' &&
+      s1.request.customer_bears_fee === true &&
+      JSON.stringify(s1.request.payment_method_types) === '["NGN_BANK_TRANSFER"]',
+      JSON.stringify(s1.request.pricing));
 
-    // 4) duplicate attempt: reopening checkout resumes the same transfer instead of creating another
-    const refR = await payTransfer(page, EMAIL.replace('@', '+r@'), 'roadmap');
-    await page.goto(B + '/checkout?product=roadmap');
-    await page.getByText('Account number', { exact: true }).waitFor({ timeout: 10000 });
-    const refR2 = await shownRef(page);
-    ok('reopening checkout resumes the pending transfer', refR === refR2, `${refR} / ${refR2}`);
-    await page.getByRole('button', { name: 'Use a different payment method' }).click();
-    await page.getByText('How would you like to pay?').waitFor();
+    // Reopening checkout resumes the same pending checkout URL instead of creating a duplicate
+    await page.goto(B + '/checkout?product=budget_report');
+    await page.getByText(/unfinished payment/).waitFor({ timeout: 10000 });
+    ok('checkout shows resume banner with Continue payment link', (await page.getByRole('link', { name: /Continue payment/ }).count()) === 1);
+    await page.goto(B + '/dashboard');
+    await page.getByRole('link', { name: /Continue payment/ }).waitFor({ timeout: 10000 });
+    ok('dashboard shows Continue payment link for open checkout', (await page.getByRole('link', { name: /Continue payment/ }).count()) === 1);
 
-    // 5) in-app USSD, then failed verification
-    await open(page, 'eligibility_report');
-    await radio(page, 'USSD').click();
-    await page.selectOption('#ussd-bank', '737');
-    await page.fill('#pay-email', EMAIL.replace('@', '+u@'));
-    await page.getByRole('button', { name: /Make Payment/ }).click();
-    await page.getByText('*737*000*1234#').waitFor({ timeout: 15000 });
-    ok('USSD code from Paystack shown', true);
-    ok('dial link encodes #', (await page.getByRole('link', { name: /Dial now/ }).getAttribute('href')) === 'tel:*737*000*1234%23');
-    const refU = await shownRef(page);
-    ok('USSD charged through Paystack', (await tx(refU)).channels[0] === 'ussd');
-    await fetch(`${MOCK}/__fail?ref=${encodeURIComponent(refU)}`);
-    await page.getByRole('button', { name: /check status/ }).click();
-    await page.getByRole('button', { name: 'Try again' }).waitFor({ timeout: 10000 });
-    ok('failed verification shows Try again, nothing new unlocked', (await receipts(page)) === 1);
-    await page.getByRole('button', { name: 'Try again' }).click();
+    // Clicking Make Payment again with same product/method/email reopens same checkout_url
+    await open(page, 'budget_report');
+    await page.getByRole('button', { name: /Make Payment · ₦507\.50/ }).click();
+    await page.waitForURL(`**/c/${pendingId}`, { timeout: 15000 });
+    ok('retrying same product+method+email resumes exact same checkout session', page.url().endsWith(`/c/${pendingId}`));
 
-    // 6) declined card
-    await next('fail');
-    await payHosted(page, 'Card', EMAIL.replace('@', '+f@'), 'eligibility_report');
+    // Now complete that pending payment
+    await page.getByRole('button', { name: 'Simulate successful payment' }).click();
+    await page.waitForURL(`**/payment/callback?checkout_id=${pendingId}`, { timeout: 15000 });
+    await page.getByRole('heading', { name: 'Payment confirmed' }).waitFor({ timeout: 15000 });
+    ok('completed bank transfer unlocks budget report', (await receipts(page)) === 1);
+
+    // 3) Failed, underpaid, expired, cancelled card checkouts never unlock
+    await startAndAct(page, 'Card', EMAIL, 'eligibility_report', 'Simulate failed payment');
+    await page.waitForURL('**/payment/callback?checkout_id=**', { timeout: 15000 });
     await page.getByRole('heading', { name: 'Payment failed' }).waitFor({ timeout: 15000 });
-    ok('declined card shows Try again', (await page.getByRole('link', { name: 'Try again' }).count()) === 1);
-    ok('declined card shows clear guidance', (await page.getByText(/enabled for online payments/).count()) === 1);
+    ok('failed card payment does not unlock', (await receipts(page)) === 1);
 
-    // 7) cancelled card
-    await next('cancel');
-    await payHosted(page, 'Card', EMAIL.replace('@', '+c@'), 'eligibility_report');
-    await page.getByRole('heading', { name: 'Payment not completed' }).waitFor({ timeout: 15000 });
-    ok('cancelled payment offers check again', (await page.getByRole('button', { name: /Check again/ }).count()) === 1);
+    await startAndAct(page, 'Card', EMAIL, 'eligibility_report', 'Simulate underpaid payment');
+    await page.waitForURL('**/payment/callback?checkout_id=**', { timeout: 15000 });
+    await page.getByRole('heading', { name: 'Payment was underpaid' }).waitFor({ timeout: 15000 });
+    ok('underpaid payment does not unlock', (await receipts(page)) === 1);
 
-    // 8) successful card
-    await next('success');
-    const refC = await payHosted(page, 'Card', EMAIL.replace('@', '+s@'), 'eligibility_report');
+    await startAndAct(page, 'Bank Transfer', EMAIL, 'eligibility_report', 'Simulate expired checkout');
+    await page.waitForURL('**/payment/callback?checkout_id=**', { timeout: 15000 });
+    await page.getByRole('heading', { name: 'Payment expired' }).waitFor({ timeout: 15000 });
+    ok('expired checkout does not unlock', (await receipts(page)) === 1);
+
+    await startAndAct(page, 'Card', EMAIL, 'eligibility_report', 'Cancel checkout');
+    await page.waitForURL('**/checkout?product=eligibility_report&cancelled=1', { timeout: 15000 });
+    ok('cancelled checkout returns to checkout with notice and unlocks nothing', (await receipts(page)) === 1);
+
+    // 4) Successful card checkout and owned-product guard
+    const cardId = await startAndAct(page, 'Card', EMAIL, 'roadmap', 'Simulate successful payment');
+    await page.waitForURL(`**/payment/callback?checkout_id=${cardId}`, { timeout: 15000 });
     await page.getByRole('heading', { name: 'Payment confirmed' }).waitFor({ timeout: 15000 });
-    ok('card success; Paystack restricted to card', JSON.stringify((await tx(refC)).channels) === '["card"]');
-
-    // 9) direct bank success, then owned guard
-    const refB = await payHosted(page, 'Bank', EMAIL.replace('@', '+b@'), 'roadmap');
-    await page.getByRole('heading', { name: 'Payment confirmed' }).waitFor({ timeout: 15000 });
-    ok('direct bank success; Paystack restricted to bank', JSON.stringify((await tx(refB)).channels) === '["bank"]');
+    const sCard = await inspectSession(cardId);
+    ok('card checkout restricted to NGN_CARD with base amount 1500.00',
+      JSON.stringify(sCard.request.payment_method_types) === '["NGN_CARD"]' && sCard.request.pricing.amount === '1500.00');
     await page.goto(B + '/checkout?product=roadmap');
     await page.getByText('You already own this.').waitFor();
     ok('owned product cannot be paid for again', (await page.getByRole('radio').count()) === 0);
@@ -156,38 +146,68 @@ async function payTransfer(page, email, product) {
     await ctx.close();
   }
 
-  // 10) server-side protections
-  await sleep(61000);
-  const post = (path, body) => fetch(B + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  // 5) Server-side protections & webhook verification
+  const post = (path, body, ip = '10.10.0.99') =>
+    fetch(B + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+      body: JSON.stringify(body),
+    });
   const base = { productId: 'roadmap', email: `t${Date.now()}@example.com`, clientId: 'jp_dddddddddddddddddddddddd', ownedReferences: [] };
-  ok('disabled method refused', (await post('/api/payments/initialize', { ...base, method: 'opay' })).status === 400);
-  ok('removed method refused', (await post('/api/payments/initialize', { ...base, method: 'apple_pay' })).status === 400);
-  ok('missing method refused', (await post('/api/payments/initialize', base)).status === 400);
-  ok('USSD with unlisted bank refused', (await post('/api/payments/charge', { ...base, method: 'ussd', ussdType: '999' })).status === 400);
-  const ct = await (await post('/api/payments/charge', { ...base, method: 'bank_transfer', amount: 1, amountKobo: 100 })).json();
-  ok('in-app transfer amount set by server', ct.mode === 'transfer' && (await tx(ct.reference)).amount === 150000, JSON.stringify(ct).slice(0, 120));
-  const v1 = await (await post('/api/payments/verify', { reference: ct.reference })).json();
-  ok('unpaid transfer does not verify', v1.status === 'pending' && !v1.receipt, JSON.stringify(v1).slice(0, 120));
-  await next('nofields');
-  const fb = await (await post('/api/payments/charge', { ...base, email: 'fb' + base.email, method: 'bank_transfer' })).json();
-  ok('missing account details fall back to hosted transfer', fb.mode === 'redirect' && JSON.stringify((await tx(fb.reference)).channels) === '["bank_transfer"]', JSON.stringify(fb).slice(0, 160));
-  await next('success');
-  const r = await post('/api/payments/initialize', { ...base, method: 'card', amount: 1, amountKobo: 100 });
-  const d = await r.json();
-  if (!d.reference) console.log('init response', r.status, JSON.stringify(d));
-  ok('browser cannot change the amount', (await tx(d.reference)).amount === 150000);
 
-  // 11) webhook
-  const body = JSON.stringify({ event: 'charge.success', data: { reference: d.reference } });
-  const sig = crypto.createHmac('sha512', SECRET).update(body).digest('hex');
-  const wh = (s) => fetch(B + '/api/payments/webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'x-paystack-signature': s }, body });
-  ok('webhook rejects bad signature', (await wh('bad')).status === 401);
-  const good = await (await wh(sig)).json();
-  ok('webhook re-verifies: unpaid transaction not verified', good.received === true && good.verified === false);
-  await fetch(`${MOCK}/__settle/${d.reference}`);
-  const again = await (await wh(sig)).json();
-  const again2 = await (await wh(sig)).json();
-  ok('webhook verifies paid transaction, idempotent on repeat', again.verified === true && again2.verified === true);
+  ok('unknown/removed method refused', (await post('/api/payments/initialize', { ...base, method: 'ussd' })).status === 400);
+  ok('missing method refused', (await post('/api/payments/initialize', base)).status === 400);
+
+  const staleRes = await post('/api/payments/initialize', { ...base, method: 'bank_transfer', expectedTotalNgn: 1500 });
+  const staleData = await staleRes.json();
+  ok('stale expectedTotalNgn returns 409 total_changed', staleRes.status === 409 && staleData.code === 'total_changed', JSON.stringify(staleData));
+
+  const initRes = await post('/api/payments/initialize', { ...base, method: 'card', expectedTotalNgn: 1530, amount: 1 });
+  const initData = await initRes.json();
+  const sInit = await inspectSession(initData.checkoutId);
+  ok('browser cannot change base amount (server sends 1500.00)', sInit.request.pricing.amount === '1500.00' && initData.totalNgn === 1530);
+
+  // Webhook V2 checks
+  const nowSec = Math.floor(Date.now() / 1000);
+  const signV2 = (raw, ts = nowSec) => {
+    const sig = crypto.createHmac('sha256', WEBHOOK_SECRET).update(`${ts}.${raw}`, 'utf8').digest('hex');
+    return `t=${ts},v1=${sig}`;
+  };
+  const evtBody = JSON.stringify({ id: `evt_${Date.now()}`, type: 'collection.succeeded', data: { checkout_id: initData.checkoutId } });
+
+  const badSig = await fetch(B + '/api/payments/webhook', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-bachs-signature-v2': `t=${nowSec},v1=deadbeef` },
+    body: evtBody,
+  });
+  ok('webhook rejects bad V2 signature with 400', badSig.status === 400);
+
+  const unpaidWh = await fetch(B + '/api/payments/webhook', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-bachs-signature-v2': signV2(evtBody) },
+    body: evtBody,
+  });
+  ok('webhook returns 503 when checkout is still unpaid (so Bachs retries)', unpaidWh.status === 503);
+
+  await fetch(`${MOCK}/__settle/${initData.checkoutId}`);
+  const paidWh1 = await fetch(B + '/api/payments/webhook', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-bachs-signature-v2': signV2(evtBody) },
+    body: evtBody,
+  });
+  const paidBody1 = await paidWh1.json();
+  const paidWh2 = await fetch(B + '/api/payments/webhook', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-bachs-signature-v2': signV2(evtBody) },
+    body: evtBody,
+  });
+  const paidBody2 = await paidWh2.json();
+  ok('webhook verifies paid checkout (200) and deduplicates repeat event IDs',
+    paidWh1.status === 200 && paidBody1.verified === true && paidWh2.status === 200 && paidBody2.duplicate === true,
+    JSON.stringify([paidBody1, paidBody2]));
 
   await browser.close();
-})().catch((e) => { console.error('FAIL', e); process.exit(1); });
+})().catch((e) => {
+  console.error('FAIL', e);
+  process.exit(1);
+});

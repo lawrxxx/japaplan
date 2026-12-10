@@ -20,10 +20,10 @@ export default function TermsPage() {
           <p>Eligibility results, points estimates, cost estimates and timelines are based only on the answers you provide and on general rules. They are not official decisions and are not guarantees.</p>
           <h2>Payments</h2>
           <ul>
-            <li>Premium reports are one-time payments in Nigerian naira processed by Paystack. There are no subscriptions.</li>
-            <li>Access is unlocked only after our server verifies your payment with Paystack.</li>
+            <li>Premium reports are one-time payments in Nigerian naira processed by Bachs. Processing fees are borne by the customer and shown before checkout. There are no subscriptions.</li>
+            <li>Access is unlocked only after our server verifies your payment with Bachs.</li>
             <li>We will not charge you again for a report you already own. Regenerating a purchased report is free.</li>
-            <li>If you were charged but did not receive access, use your payment reference on the Data &amp; purchases page or contact us.</li>
+            <li>If you were charged but did not receive access, use your payment ID on the Data &amp; purchases page or contact us.</li>
           </ul>
           <h2>Your data</h2>
           <p>Your plan is stored in your browser. We are not responsible for data lost because browser storage was cleared; please export backups.</p>

@@ -1,5 +1,7 @@
 # JapaPlan product and usability audit — December 2026
 
+> **Historical note:** This audit was conducted prior to the Paystack → Bachs migration. Live payments now use Bachs Hosted Checkout (see `README.md`).
+
 This audit covers the deployed app (japaplan.vercel.app). The live site and the official government sites (gov.uk, canada.ca, homeaffairs.gov.au) were **not reachable from the audit environment**. So every check below was run against a local production build (`next build && next start`) of the same code, with payments going to a Paystack mock (`tests/e2e/mock-paystack.mjs`).
 
 ## 1. Problems found in the existing app
