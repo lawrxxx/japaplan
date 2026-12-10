@@ -98,3 +98,30 @@ export function parseMetadata(m: unknown): Record<string, unknown> {
   }
   return typeof m === "object" ? (m as Record<string, unknown>) : {};
 }
+
+/**
+ * Paystack Charge API, used for in-app bank transfer ("Pay with Transfer") and USSD so the
+ * buyer sees the account number or USSD code inside JapaPlan. The response shape is read
+ * defensively by the caller; anything missing makes it fall back to the hosted checkout.
+ */
+export async function chargeTransaction(input: {
+  email: string;
+  amountKobo: number;
+  reference: string;
+  metadata: Record<string, unknown>;
+  bankTransfer?: boolean;
+  ussdType?: string;
+}) {
+  return call<Record<string, unknown>>("/charge", {
+    method: "POST",
+    body: JSON.stringify({
+      email: input.email,
+      amount: input.amountKobo,
+      currency: "NGN",
+      reference: input.reference,
+      metadata: input.metadata,
+      ...(input.bankTransfer ? { bank_transfer: {} } : {}),
+      ...(input.ussdType ? { ussd: { type: input.ussdType } } : {}),
+    }),
+  });
+}

@@ -234,4 +234,11 @@ export interface PendingPayment {
   productId: ProductId;
   createdAt: string;
   email: string;
+  /** Payment method id the buyer picked (see src/data/payment-methods.ts). */
+  method?: string;
+  amountNgn?: number;
+  /** Details Paystack returned for an in-app bank transfer (one-time account, not sensitive). */
+  transfer?: { accountNumber: string; accountName?: string; bankName: string; expiresAt?: string; displayText?: string };
+  /** Code Paystack returned for an in-app USSD payment. */
+  ussd?: { code: string; displayText?: string };
 }

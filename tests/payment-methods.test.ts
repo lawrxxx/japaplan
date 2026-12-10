@@ -1,32 +1,40 @@
 import { describe, expect, it } from "vitest";
 import { createHmac } from "node:crypto";
-import { enabledMethods, enabledMethod } from "@/lib/server/payment-methods";
+import { enabledMethods, enabledMethod, ussdBanks } from "@/lib/server/payment-methods";
 import { validSignature } from "@/lib/server/webhook";
 
 describe("payment methods", () => {
-  it("defaults to documented channels only, without Apple Pay", () => {
+  it("defaults to documented channels in Nigerian priority order", () => {
     expect(enabledMethods({}).map((m) => [m.id, m.channel])).toEqual([
-      ["card", "card"],
       ["bank_transfer", "bank_transfer"],
-      ["bank", "bank"],
+      ["card", "card"],
       ["ussd", "ussd"],
+      ["bank", "bank"],
     ]);
   });
 
-  it("never shows Opay, PocketApp or Zap without a configured channel value", () => {
-    const env = { PAYSTACK_PAYMENT_METHODS: "card,opay,pocketapp,zap,apple_pay" };
-    expect(enabledMethods(env).map((m) => m.id)).toEqual(["card", "apple_pay"]);
+  it("never shows Opay without a configured channel value, and drops unknown ids", () => {
+    const env = { PAYSTACK_PAYMENT_METHODS: "card,opay,apple_pay,zap,pocketapp" };
+    expect(enabledMethods(env).map((m) => m.id)).toEqual(["card"]);
   });
 
-  it("shows a partner method once its channel value is configured, and rejects malformed values", () => {
-    const env = { PAYSTACK_PAYMENT_METHODS: "opay,zap", PAYSTACK_CHANNEL_OPAY: "opay", PAYSTACK_CHANNEL_ZAP: "bad value!" };
-    expect(enabledMethods(env).map((m) => [m.id, m.channel])).toEqual([["opay", "opay"]]);
+  it("shows Opay once its channel value is configured, and rejects malformed values", () => {
+    expect(enabledMethods({ PAYSTACK_PAYMENT_METHODS: "opay", PAYSTACK_CHANNEL_OPAY: "opay" }).map((m) => m.id)).toEqual(["opay"]);
+    expect(enabledMethods({ PAYSTACK_PAYMENT_METHODS: "opay", PAYSTACK_CHANNEL_OPAY: "bad value!" })).toEqual([]);
   });
 
   it("only lets enabled methods be used at checkout", () => {
     expect(enabledMethod("ussd", {})?.channel).toBe("ussd");
     expect(enabledMethod("apple_pay", {})).toBeUndefined();
-    expect(enabledMethod("not-a-method", {})).toBeUndefined();
+    expect(enabledMethod("opay", {})).toBeUndefined();
+  });
+
+  it("parses in-app USSD banks and ignores bad entries", () => {
+    expect(ussdBanks({ PAYSTACK_USSD_BANKS: "GTBank:737, UBA:919,Bad:12x,:999" })).toEqual([
+      { name: "GTBank", type: "737" },
+      { name: "UBA", type: "919" },
+    ]);
+    expect(ussdBanks({})).toEqual([]);
   });
 });
 

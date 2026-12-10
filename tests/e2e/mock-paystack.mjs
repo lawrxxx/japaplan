@@ -15,6 +15,18 @@ http.createServer(async (req, res) => {
     txs.set(b.reference, { id: nextId++, status: "abandoned", reference: b.reference, amount: b.amount, currency: b.currency, paid_at: null, customer: { email: b.email, id: customers.get(b.email) }, metadata: b.metadata, callback: b.callback_url, channels: b.channels });
     return send(res, 200, { status: true, message: "ok", data: { authorization_url: `http://localhost:${process.env.MOCK_PORT}/checkout/${b.reference}`, access_code: "x", reference: b.reference } });
   }
+  if (req.method === "POST" && url.pathname === "/charge") {
+    // Mirrors the fields our charge route reads; outcomes: expired (window already closed), nofields (forces hosted fallback)
+    const b = JSON.parse(body);
+    if (!customers.has(b.email)) customers.set(b.email, nextId++);
+    const outcome = nextOutcome; nextOutcome = "success";
+    txs.set(b.reference, { id: nextId++, status: "pending", reference: b.reference, amount: b.amount, currency: b.currency, paid_at: null, customer: { email: b.email, id: customers.get(b.email) }, metadata: b.metadata, channels: [b.bank_transfer ? "bank_transfer" : "ussd"] });
+    if (outcome === "nofields") return send(res, 200, { status: true, message: "Charge attempted", data: { reference: b.reference, status: "pending" } });
+    if (b.ussd) return send(res, 200, { status: true, message: "Charge attempted", data: { reference: b.reference, status: "pay_offline", display_text: "Please dial the code below to complete the payment", ussd_code: `*${b.ussd.type}*000*1234#` } });
+    const expires = new Date(Date.now() + (outcome === "expired" ? -60000 : 30 * 60000)).toISOString();
+    return send(res, 200, { status: true, message: "Charge attempted", data: { reference: b.reference, status: "pending_bank_transfer", display_text: "Please make a transfer to the account specified", account_name: "PAYSTACK CHECKOUT", account_number: "1234567890", bank: { slug: "test-bank", name: "Test Bank", id: 1 }, account_expires_at: expires } });
+  }
+  if (url.pathname === "/__fail") { const tx = txs.get(url.searchParams.get("ref")); tx.status = "failed"; return send(res, 200, { ok: true }); }
   if (url.pathname === "/__next") { nextOutcome = url.searchParams.get("outcome") || "success"; return send(res, 200, { ok: true, nextOutcome }); }
   const peek = url.pathname.match(/^\/__tx\/(.+)$/);
   if (peek) return send(res, 200, txs.get(decodeURIComponent(peek[1])) ?? null);

@@ -32,7 +32,7 @@ const { chromium, devices } = require('playwright');
   console.log('2: discounted bundle button visible:', await bundleBtn.count());
   await bundleBtn.first().click();
   await page.getByRole('link', { name: /Choose how to pay · ₦2,000/ }).click();
-  await page.getByRole('radio', { name: /^Bank Transfer/ }).click();
+  await page.getByRole('radio', { name: /^Card/ }).click();
   await page.getByRole('button', { name: /Make Payment · ₦2,000/ }).click();
   await page.waitForURL('**/payment/callback**');
   await page.getByText('Payment confirmed').waitFor({ timeout: 15000 });

@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import type { PaymentMethodId } from "@/data/payment-methods";
-import type { MigrationProfile, ProductId, PurchaseReceipt } from "./types";
+import type { MigrationProfile, PendingPayment, ProductId, PurchaseReceipt } from "./types";
 import type { PremiumReport } from "./report-types";
 import { getState, update } from "./storage/local-store";
 import { repo } from "./storage/repository";
@@ -100,6 +100,10 @@ export function useEntitlements() {
 
 export type CheckoutResult =
   | { kind: "redirect" }
+  /** In-app bank transfer: show the one-time account Paystack returned. */
+  | { kind: "transfer"; pending: PendingPayment }
+  /** In-app USSD: show the code Paystack returned. */
+  | { kind: "ussd"; pending: PendingPayment }
   | { kind: "already-owned"; message: string }
   /** This email has purchases this browser hasn't restored. creditAvailable: they could get bundle credit. */
   | { kind: "needs-reference"; message: string; creditAvailable: boolean }
@@ -109,33 +113,55 @@ export interface AvailableMethod {
   id: PaymentMethodId;
   label: string;
   hint: string;
-  needsApplePay: boolean;
   mayBePending: boolean;
 }
 
-/** Payment methods the server says are enabled. Apple Pay is dropped where the browser can't use it. */
-export async function fetchPaymentMethods(): Promise<{ ok: true; configured: boolean; methods: AvailableMethod[] } | { ok: false; message: string }> {
+export interface MethodsInfo {
+  configured: boolean;
+  methods: AvailableMethod[];
+  inApp: { transfer: boolean; ussdBanks: { name: string; type: string }[] };
+}
+
+/** Payment methods the server says are enabled, in display order. */
+export async function fetchPaymentMethods(): Promise<({ ok: true } & MethodsInfo) | { ok: false; message: string }> {
   try {
     const res = await fetch("/api/payments/methods", { cache: "no-store" });
     if (!res.ok) return { ok: false, message: "We couldn't load payment options. Check your connection and try again." };
-    const data = (await res.json()) as { configured: boolean; methods: AvailableMethod[] };
-    const w = window as unknown as { ApplePaySession?: { canMakePayments?: () => boolean } };
-    let applePay = false;
-    try {
-      applePay = !!w.ApplePaySession?.canMakePayments?.();
-    } catch {
-      applePay = false;
-    }
-    return { ok: true, configured: data.configured, methods: data.methods.filter((m) => !m.needsApplePay || applePay) };
+    const data = (await res.json()) as MethodsInfo;
+    return { ok: true, configured: data.configured, methods: data.methods, inApp: data.inApp ?? { transfer: false, ussdBanks: [] } };
   } catch {
     return { ok: false, message: "We couldn't load payment options. Check your connection and try again." };
   }
 }
 
+interface CheckoutResponse {
+  mode?: "transfer" | "ussd" | "redirect";
+  reference?: string;
+  authorizationUrl?: string;
+  amountNgn?: number;
+  accountNumber?: string;
+  accountName?: string;
+  bankName?: string;
+  expiresAt?: string;
+  displayText?: string;
+  ussdCode?: string;
+  receipts?: PurchaseReceipt[];
+  alreadyOwned?: boolean;
+  needsReference?: boolean;
+  creditAvailable?: boolean;
+  message?: string;
+  error?: string;
+}
+
+/**
+ * Start paying for a product. Bank transfer and USSD go through `/api/payments/charge` (details shown
+ * in JapaPlan, with a hosted-page fallback); other methods open Paystack's hosted checkout.
+ * The server sets the price — the browser never sends an amount.
+ */
 export async function startCheckout(
   productId: ProductId,
   email: string,
-  opts: { acceptFullPrice?: boolean; method: PaymentMethodId },
+  opts: { acceptFullPrice?: boolean; method: PaymentMethodId; inApp?: boolean; ussdType?: string },
 ): Promise<CheckoutResult> {
   const s = getState();
   update((st) => ({ ...st, preferences: { ...st.preferences, email } }));
@@ -143,24 +169,16 @@ export async function startCheckout(
   const snapshot = s.profile.updatedAt
     ? { profile: { ...s.profile, fullName: "", occupationTitle: s.profile.occupationTitle ?? "" }, pathwaySlug: s.selectedPathway }
     : null;
-  let res: Awaited<ReturnType<typeof post<{
-    reference?: string;
-    authorizationUrl?: string;
-    receipts?: PurchaseReceipt[];
-    alreadyOwned?: boolean;
-    needsReference?: boolean;
-    creditAvailable?: boolean;
-    message?: string;
-    error?: string;
-  }>>>;
+  let res: Awaited<ReturnType<typeof post<CheckoutResponse>>>;
   try {
-    res = await post("/api/payments/initialize", {
+    res = await post(opts.inApp ? "/api/payments/charge" : "/api/payments/initialize", {
       productId,
       email,
       clientId: s.clientId,
       ownedReferences: s.receipts.map((r) => r.reference).slice(0, 12),
       acceptFullPrice: !!opts.acceptFullPrice,
       method: opts.method,
+      ...(opts.ussdType ? { ussdType: opts.ussdType } : {}),
       snapshot,
     });
   } catch {
@@ -176,17 +194,27 @@ export async function startCheckout(
     await refreshEntitlements(true);
     return { kind: "already-owned", message: data.message ?? "You already own this." };
   }
-  if (status >= 400 || !data.authorizationUrl || !data.reference) {
+  if (status >= 400 || !data.reference) {
     return { kind: "error", message: data.error ?? "We couldn't start the payment. Please try again." };
   }
   mergeReceipts(data.receipts ?? []);
-  update((st) => ({
-    ...st,
-    pending: [
-      ...st.pending.filter((p) => p.reference !== data.reference),
-      { reference: data.reference!, productId, email, createdAt: new Date().toISOString() },
-    ],
-  }));
+  const pending: PendingPayment = {
+    reference: data.reference,
+    productId,
+    email,
+    createdAt: new Date().toISOString(),
+    method: opts.method,
+    amountNgn: data.amountNgn,
+    ...(data.mode === "transfer" && data.accountNumber && data.bankName
+      ? { transfer: { accountNumber: data.accountNumber, accountName: data.accountName, bankName: data.bankName, expiresAt: data.expiresAt, displayText: data.displayText } }
+      : {}),
+    ...(data.mode === "ussd" && data.ussdCode ? { ussd: { code: data.ussdCode, displayText: data.displayText } } : {}),
+  };
+  update((st) => ({ ...st, pending: [...st.pending.filter((p) => p.reference !== pending.reference), pending] }));
+
+  if (pending.transfer) return { kind: "transfer", pending };
+  if (pending.ussd) return { kind: "ussd", pending };
+  if (!data.authorizationUrl) return { kind: "error", message: data.error ?? "We couldn't start the payment. Please try again." };
   window.location.assign(data.authorizationUrl);
   return { kind: "redirect" };
 }

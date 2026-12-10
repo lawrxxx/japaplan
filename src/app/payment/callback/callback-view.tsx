@@ -25,11 +25,15 @@ export function CallbackView() {
   const [genMsg, setGenMsg] = useState("");
   const attempts = useRef(0);
   // Remember which product this was, even after a failed attempt is cleared from the pending list.
-  const pendingProduct = useAppState((s) => s.pending.find((p) => p.reference === reference)?.productId);
+  const pendingEntry = useAppState((s) => s.pending.find((p) => p.reference === reference));
+  const pendingProduct = pendingEntry?.productId;
+  const pendingMethod = pendingEntry?.method;
   const [productId, setProductId] = useState(pendingProduct);
+  const [method, setMethod] = useState(pendingMethod);
   useEffect(() => {
     if (pendingProduct) setProductId(pendingProduct);
-  }, [pendingProduct]);
+    if (pendingMethod) setMethod(pendingMethod);
+  }, [pendingProduct, pendingMethod]);
 
   const check = useCallback(async () => {
     if (!reference) {
@@ -130,6 +134,13 @@ export function CallbackView() {
         )}
         {(result?.status === "abandoned" || result?.status === "failed") && (
           <p className="text-sm text-muted">Your report has not been unlocked. You can try again with any payment method.</p>
+        )}
+        {result?.status === "failed" && method === "card" && (
+          <ul className="list-disc space-y-1 pl-5 text-left text-sm text-muted">
+            <li>Check that your card is enabled for online payments and has enough balance.</li>
+            <li>Enter the OTP your bank sends you before it expires.</li>
+            <li>If your card keeps being declined, try Bank Transfer — no card needed.</li>
+          </ul>
         )}
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
           {(pending || unreachable || result?.status === "abandoned") && (

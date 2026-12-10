@@ -32,3 +32,23 @@ export function enabledMethods(env: Record<string, string | undefined> = process
 export function enabledMethod(id: string, env?: Record<string, string | undefined>): EnabledMethod | undefined {
   return enabledMethods(env).find((m) => m.id === (id as PaymentMethodId));
 }
+
+/**
+ * Banks offered for in-app USSD, from PAYSTACK_USSD_BANKS, e.g. "GTBank:737,UBA:919".
+ * Only list banks Paystack confirms for your account. Empty = USSD uses Paystack's hosted page,
+ * which shows its own bank list and code.
+ */
+export function ussdBanks(env: Record<string, string | undefined> = process.env): { name: string; type: string }[] {
+  return (env.PAYSTACK_USSD_BANKS ?? "")
+    .split(",")
+    .map((pair) => {
+      const i = pair.lastIndexOf(":");
+      return { name: pair.slice(0, i).trim().slice(0, 40), type: pair.slice(i + 1).trim() };
+    })
+    .filter((b) => b.name && /^\d{3}$/.test(b.type));
+}
+
+/** Whether bank transfer should be shown in-app (Charge API). Set PAYSTACK_INAPP_TRANSFER=0 to always use the hosted page. */
+export function inAppTransfer(env: Record<string, string | undefined> = process.env): boolean {
+  return env.PAYSTACK_INAPP_TRANSFER !== "0";
+}
