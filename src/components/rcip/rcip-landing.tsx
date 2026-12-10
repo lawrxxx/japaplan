@@ -43,7 +43,7 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
   const fullReport = products.bundle;
   return (
     <>
-      <PageHeader eyebrow="Canada · Rural Community Immigration Program" title={RCIP_COPY.heading} description={RCIP_COPY.subheading}>
+      <PageHeader eyebrow="Canada · Rural Community Immigration Program" eyebrowAccent="location" title={RCIP_COPY.heading} description={RCIP_COPY.subheading}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
           <Button asChild size="lg">
             <Link href={ELIGIBILITY_HREF}>

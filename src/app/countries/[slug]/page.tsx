@@ -156,7 +156,7 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
         <div className="space-y-10">
           {country.slug === "canada" && (
             <div className="rounded-2xl border border-brand-200 bg-brand-50/70 p-6">
-              <SectionEyebrow tone="brand">Community route</SectionEyebrow>
+              <SectionEyebrow tone="brand" accent="location">Community route</SectionEyebrow>
               <h2 className="font-display mt-2 text-2xl font-semibold text-navy-950">
                 Move to a smaller Canadian community (RCIP)
               </h2>
@@ -180,7 +180,7 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
 
           {/* Key things to know */}
           <div>
-            <SectionEyebrow>Destination overview</SectionEyebrow>
+            <SectionEyebrow accent="dot">Destination overview</SectionEyebrow>
             <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-navy-950 sm:text-3xl">
               What to know before choosing {country.name}
             </h2>
@@ -198,7 +198,7 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
 
           {/* Visa Pathways */}
           <div>
-            <SectionEyebrow tone="brand">Migration options</SectionEyebrow>
+            <SectionEyebrow tone="brand" accent="pathway">Migration options</SectionEyebrow>
             <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-navy-950 sm:text-3xl">
               Visa pathways in {country.name}
             </h2>
@@ -317,7 +317,7 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
         {/* Sticky Sidebar */}
         <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-2xl bg-navy-950 p-6 text-white shadow-[var(--shadow-raised)]">
-            <SectionEyebrow tone="light">Personalised check</SectionEyebrow>
+            <SectionEyebrow tone="light" accent="eligibility">Personalised check</SectionEyebrow>
             <h3 className="font-display mt-2 text-xl font-semibold">Is {country.name} realistic for you?</h3>
             <p className="mt-2 text-sm leading-relaxed text-white/75">
               Answer a few simple questions to see how {country.name} compares with our other four countries for your profile and budget.

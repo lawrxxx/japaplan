@@ -113,7 +113,7 @@ export default function HomePage() {
       <section className="relative overflow-hidden border-b bg-background">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.08fr_1fr] lg:items-center lg:py-20">
           <div>
-            <SectionEyebrow>Canada · UK · Australia · New Zealand · Germany</SectionEyebrow>
+            <SectionEyebrow accent="destinations">Canada · UK · Australia · New Zealand · Germany</SectionEyebrow>
             <h1 className="font-display mt-5 text-[38px] font-semibold leading-[1.06] tracking-tight text-navy-950 sm:text-[54px]">
               Your move abroad starts with a plan.
             </h1>
@@ -195,7 +195,7 @@ export default function HomePage() {
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
         <div className="grid gap-10 lg:grid-cols-[0.95fr_1.05fr] lg:items-center">
           <div className="space-y-5">
-            <SectionEyebrow tone="brand">How it works</SectionEyebrow>
+            <SectionEyebrow tone="brand" accent="number" marker="01">How it works</SectionEyebrow>
             <h2 className="font-display text-3xl font-semibold tracking-tight text-navy-950 sm:text-4xl">
               Three clear steps from curiosity to a real plan.
             </h2>
@@ -236,7 +236,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div className="max-w-2xl">
-              <SectionEyebrow>Destinations</SectionEyebrow>
+              <SectionEyebrow accent="location">Destinations</SectionEyebrow>
               <h2 className="font-display mt-3 text-3xl font-semibold tracking-tight text-navy-950 sm:text-4xl">
                 Five countries, explained clearly.
               </h2>
@@ -271,7 +271,7 @@ export default function HomePage() {
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="max-w-2xl">
-            <SectionEyebrow tone="brand">Popular pathways</SectionEyebrow>
+            <SectionEyebrow tone="brand" accent="pathway">Popular pathways</SectionEyebrow>
             <h2 className="font-display mt-3 text-3xl font-semibold tracking-tight text-navy-950">
               One standout route in each country
             </h2>
@@ -325,7 +325,7 @@ export default function HomePage() {
       <section className="border-y bg-surface py-16 sm:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="max-w-2xl">
-            <SectionEyebrow>Two simple options</SectionEyebrow>
+            <SectionEyebrow accent="cost">Two simple options</SectionEyebrow>
             <h2 className="font-display mt-3 text-3xl font-semibold tracking-tight text-navy-950 sm:text-4xl">
               Start free. Upgrade only if you want the full plan.
             </h2>
@@ -406,7 +406,7 @@ export default function HomePage() {
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
         <div className="grid gap-8 lg:grid-cols-[1fr_1.55fr]">
           <div>
-            <SectionEyebrow tone="brand">Common questions</SectionEyebrow>
+            <SectionEyebrow tone="brand" accent="dot">Common questions</SectionEyebrow>
             <h2 className="font-display mt-3 text-3xl font-semibold tracking-tight text-navy-950">
               Straight answers before you start
             </h2>
@@ -442,7 +442,7 @@ export default function HomePage() {
         <div className="relative overflow-hidden rounded-2xl bg-navy-950 p-8 text-white shadow-[var(--shadow-elevated)] sm:p-12">
           <div className="relative z-10 flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center">
             <div className="max-w-xl">
-              <SectionEyebrow tone="light">Ready to see where you stand?</SectionEyebrow>
+              <SectionEyebrow tone="light" accent="none">Ready to see where you stand?</SectionEyebrow>
               <h2 className="font-display mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
                 Get a clear starting point in three minutes.
               </h2>

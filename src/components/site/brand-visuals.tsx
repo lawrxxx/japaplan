@@ -1,23 +1,63 @@
-import { Compass, MapPin } from "lucide-react";
+import { CheckCircle2, Compass, FileText, Flag, MapPin, Route, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** Editorial section eyebrow with warm terracotta or forest emerald accent line. */
+export type SectionAccent =
+  | "dot"
+  | "number"
+  | "destinations"
+  | "location"
+  | "pathway"
+  | "cost"
+  | "eligibility"
+  | "document"
+  | "roadmap"
+  | "none";
+
+const ACCENT_ICON: Partial<Record<SectionAccent, React.ComponentType<{ className?: string }>>> = {
+  destinations: Compass,
+  location: MapPin,
+  pathway: Route,
+  cost: Wallet,
+  eligibility: CheckCircle2,
+  document: FileText,
+  roadmap: Flag,
+};
+
+/**
+ * Editorial section label with a small, content-matched visual accent.
+ * Varies naturally by section meaning (compass, route, wallet, check-circle, file, flag,
+ * small green/terracotta dot, monospace number marker, or pure typography).
+ */
 export function SectionEyebrow({
   children,
   tone = "accent",
+  accent = "dot",
+  marker,
   className,
 }: {
   children: React.ReactNode;
   tone?: "accent" | "brand" | "light";
+  accent?: SectionAccent;
+  marker?: string;
   className?: string;
 }) {
-  const line =
+  const dotColor =
     tone === "light" ? "bg-accent-200" : tone === "brand" ? "bg-brand-600" : "bg-accent-500";
-  const text =
+  const textColor =
     tone === "light" ? "text-accent-100" : tone === "brand" ? "text-brand-700" : "text-accent-600";
+  const iconColor =
+    tone === "light" ? "text-accent-200" : tone === "brand" ? "text-brand-600" : "text-accent-600";
+  const Icon = ACCENT_ICON[accent];
+
   return (
-    <p className={cn("inline-flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.14em]", text, className)}>
-      <span className={cn("h-px w-6 shrink-0", line)} aria-hidden />
+    <p className={cn("inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.13em]", textColor, className)}>
+      {accent === "dot" && <span className={cn("size-1.5 shrink-0 rounded-full", dotColor)} aria-hidden />}
+      {accent === "number" && marker && (
+        <span className={cn("font-mono text-[11px] font-semibold tracking-normal opacity-80", iconColor)} aria-hidden>
+          {marker}
+        </span>
+      )}
+      {Icon && <Icon className={cn("size-3.5 shrink-0", iconColor)} aria-hidden />}
       <span>{children}</span>
     </p>
   );

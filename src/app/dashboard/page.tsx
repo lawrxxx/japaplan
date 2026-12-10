@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Dashboard" };
 export default function DashboardPage() {
   return (
     <>
-      <PageHeader eyebrow="Dashboard" title="Your relocation plan at a glance" />
+      <PageHeader eyebrow="Dashboard" eyebrowAccent="dot" eyebrowTone="brand" title="Your relocation plan at a glance" />
       <Section>
         <DashboardView />
       </Section>

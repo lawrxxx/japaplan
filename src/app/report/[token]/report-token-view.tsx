@@ -232,7 +232,7 @@ export function ReportTokenView({ token }: { token: string }) {
         <div className="relative overflow-hidden rounded-2xl bg-navy-950 p-6 text-white shadow-[var(--shadow-elevated)] sm:p-8">
           <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <SectionEyebrow tone="light">Full Migration Report · Unlocked</SectionEyebrow>
+              <SectionEyebrow tone="light" accent="eligibility">Full Migration Report · Unlocked</SectionEyebrow>
               <h2 className="font-display mt-2 text-2xl font-semibold text-white sm:text-3xl">
                 Hi {data.firstName}, your complete plan is ready.
               </h2>
@@ -304,7 +304,7 @@ export function ReportTokenView({ token }: { token: string }) {
         </div>
         <div className="relative flex flex-col gap-5 p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
           <div className="max-w-xl">
-            <SectionEyebrow tone="light">Free Migration Report · Starting point</SectionEyebrow>
+            <SectionEyebrow tone="light" accent="document">Free Migration Report · Starting point</SectionEyebrow>
             <h2 className="font-display mt-2.5 text-2xl font-semibold text-white sm:text-3xl">
               Hi {r.firstName}, here is your starting point.
             </h2>
@@ -529,7 +529,7 @@ export function ReportTokenView({ token }: { token: string }) {
       <section className="space-y-4 pt-2" aria-label="Locked full report sections">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <SectionEyebrow>Inside your Full Migration Report</SectionEyebrow>
+            <SectionEyebrow accent="dot">Inside your Full Migration Report</SectionEyebrow>
             <h3 className="font-display mt-1.5 text-2xl font-semibold text-navy-950">
               Locked sections ready to unlock
             </h3>
@@ -564,7 +564,7 @@ export function ReportTokenView({ token }: { token: string }) {
       <div className="overflow-hidden rounded-2xl bg-navy-950 text-white shadow-[var(--shadow-elevated)]">
         <div className="grid md:grid-cols-[1.35fr_1fr]">
           <div className="p-6 sm:p-8">
-            <SectionEyebrow tone="light">Full Migration Report</SectionEyebrow>
+            <SectionEyebrow tone="light" accent="roadmap">Full Migration Report</SectionEyebrow>
             <h2 className="font-display mt-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
               You have a starting point. Now get a plan.
             </h2>

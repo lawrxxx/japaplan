@@ -27,6 +27,7 @@ export default function CountriesPage() {
     <>
       <PageHeader
         eyebrow="5 destination guides"
+        eyebrowAccent="destinations"
         title="Where would you like to move?"
         description="Explore Canada, the United Kingdom, Australia, New Zealand and Germany. Compare real visa options, language expectations, government fees and living funds in naira."
       >
@@ -55,7 +56,7 @@ export default function CountriesPage() {
         {/* Pathway Directory Table by Country */}
         <div className="space-y-6 pt-4">
           <div className="max-w-2xl">
-            <SectionEyebrow tone="brand">At-a-glance comparison</SectionEyebrow>
+            <SectionEyebrow tone="brand" accent="pathway">At-a-glance comparison</SectionEyebrow>
             <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-navy-950 sm:text-3xl">
               Visa routes and official fees across all five countries
             </h2>

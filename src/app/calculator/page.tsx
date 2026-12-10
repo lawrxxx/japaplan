@@ -11,6 +11,7 @@ export default function CalculatorPage() {
     <>
       <PageHeader
         eyebrow="Free cost calculator"
+        eyebrowAccent="cost"
         title="How much might your move cost?"
         description="See official visa fees, tests, flights and living funds in naira across Canada, the UK, Australia, New Zealand and Germany. Adjust any number to match your own quotes."
       />

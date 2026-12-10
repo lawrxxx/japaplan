@@ -77,7 +77,7 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
 
   return (
     <>
-      <PageHeader eyebrow={country.name} title={p.name} description={p.summary}>
+      <PageHeader eyebrow={country.name} eyebrowAccent="pathway" eyebrowTone="brand" title={p.name} description={p.summary}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <SelectPathwayButton slug={p.slug} country={p.country} />
           <OfficialSourceNote />

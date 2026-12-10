@@ -12,6 +12,8 @@ export default function GlossaryPage() {
     <>
       <PageHeader
         eyebrow="Glossary"
+        eyebrowAccent="dot"
+        eyebrowTone="brand"
         title="Immigration terms, in plain English"
         description="Official guidance uses a lot of jargon. Here is what the common terms mean. These are general explanations, not legal definitions."
       />

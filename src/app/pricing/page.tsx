@@ -123,6 +123,7 @@ export default function PricingPage() {
     <>
       <PageHeader
         eyebrow="Simple pricing"
+        eyebrowAccent="cost"
         title="Start free. Unlock the full report for ₦3,000 once."
         description="JapaPlan has only two options. Get your Free Migration Report at ₦0, and pay ₦3,000 once only if you want the complete 5-country analysis, checklist, roadmap and PDF."
       />
@@ -190,7 +191,7 @@ export default function PricingPage() {
         </div>
 
         <div>
-          <SectionEyebrow tone="brand">Sample preview</SectionEyebrow>
+          <SectionEyebrow tone="brand" accent="document">Sample preview</SectionEyebrow>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <h2 className="font-display text-2xl font-semibold tracking-tight text-navy-950">
               Inside the Full Migration Report

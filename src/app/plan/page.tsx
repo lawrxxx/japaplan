@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Your plan" };
 export default function PlanPage() {
   return (
     <>
-      <PageHeader eyebrow="Your plan" title="Personalised plan preview" description="See where you stand for your chosen pathway, then unlock the full report when you're ready." />
+      <PageHeader eyebrow="Your plan" eyebrowAccent="roadmap" eyebrowTone="brand" title="Personalised plan preview" description="See where you stand for your chosen pathway, then unlock the full report when you're ready." />
       <Section>
         <PlanView />
       </Section>

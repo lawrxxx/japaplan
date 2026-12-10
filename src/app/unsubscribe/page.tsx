@@ -66,6 +66,7 @@ export default function UnsubscribePage() {
     <>
       <PageHeader
         eyebrow="Communication preferences"
+        eyebrowAccent="none"
         title="Manage your JapaPlan updates"
         description="Stop marketing emails or WhatsApp messages at any time."
       />

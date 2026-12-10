@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Compare destinations" };
 export default function ComparePage() {
   return (
     <>
-      <PageHeader eyebrow="Compare" title="Compare two destinations" description="A quick side-by-side of the routes and official fees in JapaPlan." />
+      <PageHeader eyebrow="Compare" eyebrowAccent="destinations" title="Compare two destinations" description="A quick side-by-side of the routes and official fees in JapaPlan." />
       <Section className="max-w-5xl">
         <CompareView />
       </Section>

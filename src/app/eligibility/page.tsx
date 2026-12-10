@@ -10,6 +10,8 @@ export default function EligibilityPage() {
     <>
       <PageHeader
         eyebrow="Free migration report"
+        eyebrowAccent="eligibility"
+        eyebrowTone="brand"
         title="See which countries and visa options may suit you"
         description="Answer a few short questions in plain English. We will build your free migration report and email you a saved link so you can return to it any time."
       />

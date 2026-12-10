@@ -10,6 +10,7 @@ export default async function SavedReportPage({ params }: { params: Promise<{ to
     <>
       <PageHeader
         eyebrow="Saved migration report"
+        eyebrowAccent="document"
         title="Your JapaPlan migration report"
         description="Bookmark this page or use the link emailed to you so you can return to your report on any device."
       />

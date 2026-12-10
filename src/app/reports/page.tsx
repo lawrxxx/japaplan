@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Reports" };
 export default function ReportsPage() {
   return (
     <>
-      <PageHeader eyebrow="Reports" title="Your reports" description="Reports you've generated are saved on this device. Download them as PDF to keep a copy anywhere." />
+      <PageHeader eyebrow="Reports" eyebrowAccent="document" title="Your reports" description="Reports you've generated are saved on this device. Download them as PDF to keep a copy anywhere." />
       <Section>
         <ReportsList />
       </Section>
