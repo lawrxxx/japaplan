@@ -89,7 +89,7 @@ export async function downloadTokenReportPdf(
   ref?: string | null,
   generatedAt?: string,
 ): Promise<PdfDownloadResult> {
-  const { downloadUrl, inlineUrl } = tokenReportPdfUrls(token, ref);
+  const { downloadUrl } = tokenReportPdfUrls(token, ref);
 
   try {
     const res = await fetch(downloadUrl, {
@@ -105,12 +105,9 @@ export async function downloadTokenReportPdf(
     }
 
     if (isIosOrInAppBrowser()) {
-      // iOS Safari, iOS Chrome and in-app WebViews ignore synthetic <a download="blob:...">.
-      // Navigating to the verified HTTP application/pdf endpoint lets the OS handle Save/Share natively.
-      const opened = window.open(inlineUrl, "_blank", "noopener,noreferrer");
-      if (opened) {
-        return { ok: true, filename: verified.filename, mode: "tab" };
-      }
+      // iOS Safari, iOS Chrome and mobile in-app browsers block synthetic <a download="blob:...">.
+      // Navigating to the verified attachment endpoint is never blocked by Safari's popup blocker
+      // and keeps the current report page open while triggering the native OS PDF download.
       window.location.assign(downloadUrl);
       return { ok: true, filename: verified.filename, mode: "download" };
     }
