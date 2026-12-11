@@ -12,6 +12,7 @@ import {
   Compass,
   Copy,
   Download,
+  ExternalLink,
   FileCheck2,
   Globe2,
   GraduationCap,
@@ -37,7 +38,7 @@ import { DestinationStamp, SectionEyebrow } from "@/components/site/brand-visual
 import { COUNTRY_MEDIA } from "@/data/country-media";
 import type { FreeReport, PremiumReport } from "@/lib/report-types";
 import { products } from "@/data/products";
-import { downloadReportPdf } from "@/lib/pdf";
+import { downloadTokenReportPdf, tokenReportPdfUrls } from "@/lib/pdf";
 import { cn, formatDate, formatNaira } from "@/lib/utils";
 import { update } from "@/lib/storage/local-store";
 import type { MigrationProfile } from "@/lib/types";
@@ -145,6 +146,10 @@ export function ReportTokenView({ token }: { token: string }) {
   const [copied, setCopied] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendFeedback, setResendFeedback] = useState<string>("");
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState("");
+  const [pdfError, setPdfError] = useState("");
+  const [queryRef, setQueryRef] = useState("");
   const [finalCtaVisible, setFinalCtaVisible] = useState(false);
   const finalCtaRef = useRef<HTMLDivElement | null>(null);
 
@@ -152,6 +157,7 @@ export function ReportTokenView({ token }: { token: string }) {
     let active = true;
     const qs = new URLSearchParams(window.location.search);
     const refParam = qs.get("ref") || "";
+    setQueryRef(refParam);
     const accessUrl = `/api/reports/access/${encodeURIComponent(token)}${refParam ? `?ref=${encodeURIComponent(refParam)}` : ""}`;
     fetch(accessUrl, { cache: "no-store" })
       .then(async (res) => {
@@ -289,8 +295,29 @@ export function ReportTokenView({ token }: { token: string }) {
   const topMedia = COUNTRY_MEDIA[topCountrySlug];
   const emailInfo = emailStatusCopy(data.emailDeliveryStatus ?? null, data.email, data.emailDeliveryError);
 
-  // Full Migration Report (server-verified Bachs purchase; zero upgrade cards or sticky bars)
+  // Full Migration Report (server-verified purchase; zero upgrade cards or sticky bars)
   if (data.unlocked && data.fullReport) {
+    const activeRef = data.unlockedReference || queryRef || undefined;
+    const { inlineUrl } = tokenReportPdfUrls(data.token, activeRef);
+
+    const handleDownloadPdf = async () => {
+      if (pdfBusy) return;
+      setPdfBusy(true);
+      setPdfError("");
+      setPdfNotice("");
+      const result = await downloadTokenReportPdf(data.token, activeRef, data.fullReport?.generatedAt);
+      setPdfBusy(false);
+      if (result.ok) {
+        setPdfNotice(
+          result.mode === "tab"
+            ? "Your PDF opened in a new tab. Use your browser menu to save or share it."
+            : `Your PDF is downloading (${result.filename}).`,
+        );
+      } else {
+        setPdfError(result.message);
+      }
+    };
+
     return (
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="relative overflow-hidden rounded-2xl bg-navy-950 p-6 text-white shadow-[var(--shadow-elevated)] sm:p-8">
@@ -305,8 +332,18 @@ export function ReportTokenView({ token }: { token: string }) {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="accent" onClick={() => downloadReportPdf(data.fullReport!)}>
-                <Download /> Download PDF
+              <Button variant="accent" onClick={handleDownloadPdf} disabled={pdfBusy}>
+                {pdfBusy ? <Loader2 className="animate-spin" /> : <Download />}
+                {pdfBusy ? "Preparing PDF..." : "Download PDF"}
+              </Button>
+              <Button
+                asChild
+                variant="outline"
+                className="border-white/25 bg-white/10 text-white hover:bg-white/20"
+              >
+                <a href={inlineUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink /> Open PDF
+                </a>
               </Button>
               <Button
                 variant="outline"
@@ -318,6 +355,28 @@ export function ReportTokenView({ token }: { token: string }) {
             </div>
           </div>
         </div>
+        {pdfError && (
+          <Alert variant="warn" role="alert">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p>{pdfError}</p>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={handleDownloadPdf} disabled={pdfBusy} className="bg-white">
+                  <RefreshCw /> Try again
+                </Button>
+                <Button asChild size="sm" variant="ghost">
+                  <a href={inlineUrl} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink /> Open in new tab
+                  </a>
+                </Button>
+              </div>
+            </div>
+          </Alert>
+        )}
+        {pdfNotice && !pdfError && (
+          <Alert variant="success" role="status">
+            <p>{pdfNotice}</p>
+          </Alert>
+        )}
         <ReportContent report={data.fullReport} />
       </div>
     );

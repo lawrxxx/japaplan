@@ -20,6 +20,8 @@ export function ReportPage({ id }: { id: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"" | "pdf" | "regen">("");
   const [msg, setMsg] = useState("");
+  const [pdfNotice, setPdfNotice] = useState("");
+  const [pdfError, setPdfError] = useState("");
 
   useEffect(() => {
     repo.getReport(id).then((r) => setReport(r ?? null)).catch(() => setReport(null));
@@ -57,6 +59,23 @@ export function ReportPage({ id }: { id: string }) {
     );
   }
 
+  const handleDownloadPdf = async () => {
+    setBusy("pdf");
+    setPdfError("");
+    setPdfNotice("");
+    const result = await downloadReportPdf(report);
+    setBusy("");
+    if (result.ok) {
+      setPdfNotice(
+        result.mode === "tab"
+          ? "Your PDF opened in a new tab. Use your browser menu to save or share it."
+          : `Downloaded ${result.filename}.`,
+      );
+    } else {
+      setPdfError(result.message);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -64,18 +83,9 @@ export function ReportPage({ id }: { id: string }) {
           <ChevronLeft className="size-4" /> All reports
         </Link>
         <div className="flex flex-wrap gap-2">
-          <Button
-            onClick={async () => {
-              setBusy("pdf");
-              try {
-                await downloadReportPdf(report);
-              } finally {
-                setBusy("");
-              }
-            }}
-            disabled={!!busy}
-          >
-            {busy === "pdf" ? <Loader2 className="animate-spin" /> : <Download />} Download PDF
+          <Button onClick={handleDownloadPdf} disabled={!!busy}>
+            {busy === "pdf" ? <Loader2 className="animate-spin" /> : <Download />}
+            {busy === "pdf" ? "Preparing PDF..." : "Download PDF"}
           </Button>
           <Button variant="outline" onClick={() => window.print()}>
             <Printer /> Print
@@ -107,6 +117,21 @@ export function ReportPage({ id }: { id: string }) {
           </Button>
         </div>
       </div>
+      {pdfError && (
+        <Alert variant="warn" role="alert">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p>{pdfError}</p>
+            <Button size="sm" variant="outline" onClick={handleDownloadPdf} disabled={!!busy} className="shrink-0 bg-white">
+              <RefreshCw /> Try again
+            </Button>
+          </div>
+        </Alert>
+      )}
+      {pdfNotice && !pdfError && (
+        <Alert variant="success" role="status">
+          <p>{pdfNotice}</p>
+        </Alert>
+      )}
       {msg && <Alert variant="danger"><p>{msg}</p></Alert>}
       <div>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{countryName(report.destination)} migration report</h1>
