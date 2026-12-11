@@ -236,7 +236,7 @@ describe("Independent EVM receipt verification (Ethereum, Base, BNB Chain)", () 
       }).status,
     ).toBe("underpaid");
 
-    // Overpayment (3.00 USDC) -> overpaid (manual review)
+    // Paying more than quoted is accepted by the receipt check (ownership is decided by the order's unique amount)
     expect(
       evaluateEvmReceipt({
         network: "base",
@@ -251,7 +251,7 @@ describe("Independent EVM receipt verification (Ethereum, Base, BNB Chain)", () 
         quoteCreatedAtIso: createdIso,
         quoteExpiresAtIso: expiresIso,
       }).status,
-    ).toBe("overpaid");
+    ).toBe("verified");
 
     // Insufficient confirmations -> confirming (never unlocks)
     expect(
@@ -270,13 +270,13 @@ describe("Independent EVM receipt verification (Ethereum, Base, BNB Chain)", () 
       }).status,
     ).toBe("confirming");
 
-    // Late payment after expiry -> manual_review
+    // Payment more than a day after expiry can no longer be matched automatically
     expect(
       evaluateEvmReceipt({
         network: "base",
         receipt: makeReceipt({}),
         latestBlockNumber: 0x120,
-        blockTimestampSec: nowSec + 1500,
+        blockTimestampSec: nowSec + 2 * 24 * 60 * 60,
         expectedContract: baseUsdc.contractOrMint,
         expectedRecipient: TEST_EVM_RECEIVER,
         expectedAmountAtomic: "2500000",
@@ -420,7 +420,7 @@ describe("Independent Solana mainnet SPL verification", () => {
       }).status,
     ).toBe("underpaid");
 
-    // Overpayment (received 3.00 instead of 2.50)
+    // Overpayment (received 3.00 instead of 2.50) is accepted by the transaction check
     expect(
       evaluateSolanaTransaction({
         tx: makeSolTx({ preAmount: "1000000", postAmount: "4000000" }),
@@ -432,7 +432,7 @@ describe("Independent Solana mainnet SPL verification", () => {
         quoteCreatedAtIso: createdIso,
         quoteExpiresAtIso: expiresIso,
       }).status,
-    ).toBe("overpaid");
+    ).toBe("verified");
   });
 });
 
@@ -482,8 +482,10 @@ describe("End-to-end crypto order lifecycle, replay protection, kill switch, and
       network: "base",
       tokenSymbol: "USDC",
     });
-    expect(order1.expectedAmountDisplay).toBe("2.50");
-    expect(order1.expectedAmountAtomic).toBe("2500000");
+    // Each order gets its own exact amount between 2.500001 and 2.509999
+    expect(order1.expectedAmountDisplay).toMatch(/^2\.50\d{1,4}$/);
+    expect(BigInt(order1.expectedAmountAtomic) > BigInt(2500000)).toBe(true);
+    expect(BigInt(order1.expectedAmountAtomic) < BigInt(2510000)).toBe(true);
     expect(order1.paymentStatus).toBe("awaiting_payment");
 
     // Unpaid order MUST NOT unlock entitlements
@@ -514,7 +516,7 @@ describe("End-to-end crypto order lifecycle, replay protection, kill switch, and
                 {
                   address: baseUsdc.contractOrMint,
                   topics: [ERC20_TRANSFER_TOPIC, padTopicAddr(TEST_EVM_SENDER), padTopicAddr(TEST_EVM_RECEIVER)],
-                  data: uint256Hex(BigInt(2500000)),
+                  data: uint256Hex(BigInt(order1.expectedAmountAtomic)),
                 },
               ],
             },

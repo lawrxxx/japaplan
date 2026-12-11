@@ -6,11 +6,13 @@ import {
   CRYPTO_NETWORKS,
   CRYPTO_NETWORK_IDS,
   CRYPTO_PRICE_DISPLAY,
+  CRYPTO_AMOUNT_TAG_MAX,
   CRYPTO_QUOTE_TTL_MS,
   OFFICIAL_CRYPTO_TOKENS,
-  fixedCryptoAmountAtomic,
+  formatAtomicAmount,
   getOfficialTokenSpec,
   isValidReceivingAddress,
+  uniqueCryptoAmountAtomic,
   type CryptoIssuerStatus,
   type CryptoNetworkId,
   type CryptoPaymentStatus,
@@ -669,6 +671,48 @@ export async function updateCryptoTokenEnabled(input: {
 
 // ==================== Orders & Replay-Protected Transactions ====================
 
+/** How long an amount tag stays reserved for its order, so late payments still match only that order. */
+export const CRYPTO_AMOUNT_TAG_RESERVE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Orders in the same network/token corridor created since `sinceIso` (any status). */
+export async function listCorridorOrdersSince(
+  network: CryptoNetworkId,
+  tokenSymbol: CryptoTokenSymbol,
+  sinceIso: string,
+): Promise<CryptoPaymentOrderRecord[]> {
+  if (!isNeonConfigured()) {
+    return [...memState.orders.values()]
+      .filter((o) => o.network === network && o.tokenSymbol === tokenSymbol && o.createdAt >= sinceIso)
+      .map((o) => ({ ...o }));
+  }
+  const sql = getSql();
+  const rows = await sql`
+    SELECT * FROM crypto_payment_orders
+    WHERE network = ${network}
+      AND token_symbol = ${tokenSymbol}
+      AND created_at >= ${sinceIso}
+    ORDER BY created_at DESC
+    LIMIT 5000
+  `;
+  return rows.map((r) => mapOrderRow(r as Record<string, unknown>));
+}
+
+/** Picks $2.50 plus a random tag that no other recent order in this corridor is using. */
+async function pickUniqueExpectedAmount(
+  network: CryptoNetworkId,
+  tokenSymbol: CryptoTokenSymbol,
+  decimals: number,
+): Promise<string> {
+  const since = new Date(Date.now() - CRYPTO_AMOUNT_TAG_RESERVE_MS).toISOString();
+  const used = new Set((await listCorridorOrdersSince(network, tokenSymbol, since)).map((o) => o.expectedAmountAtomic));
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const tag = crypto.randomInt(1, CRYPTO_AMOUNT_TAG_MAX + 1);
+    const amount = uniqueCryptoAmountAtomic(decimals, tag).toString();
+    if (!used.has(amount)) return amount;
+  }
+  throw new Error("Crypto checkout is busy right now. Please try again in a minute.");
+}
+
 export async function createCryptoOrderRecord(input: {
   buyerEmail: string;
   reportToken?: string | null;
@@ -703,7 +747,8 @@ export async function createCryptoOrderRecord(input: {
 
   const id = newId("cord");
   const uniqueReference = newCryptoReference();
-  const expectedAmountAtomic = fixedCryptoAmountAtomic(official.decimals).toString();
+  const expectedAmountAtomic = await pickUniqueExpectedAmount(input.network, input.tokenSymbol, official.decimals);
+  const expectedAmountDisplay = formatAtomicAmount(expectedAmountAtomic, official.decimals);
   const solanaReferencePubkey =
     input.network === "solana" ? Keypair.generate().publicKey.toBase58() : null;
   const now = new Date();
@@ -744,7 +789,7 @@ export async function createCryptoOrderRecord(input: {
       ) VALUES (
         ${id}, ${customerId}, ${assessmentId}, ${reportId}, ${input.reportToken ?? null}, ${email},
         'crypto', ${input.network}, ${netCfg.chainIdOrCluster}, ${input.tokenSymbol}, ${official.contractOrMint},
-        ${official.decimals}, ${expectedAmountAtomic}, ${CRYPTO_PRICE_DISPLAY}, 'USD',
+        ${official.decimals}, ${expectedAmountAtomic}, ${expectedAmountDisplay}, 'USD',
         ${netCfg.receivingAddress}, ${uniqueReference}, ${solanaReferencePubkey}, ${expiresAt.toISOString()},
         'awaiting_payment', 'unconfirmed', 0, ${netCfg.confirmationThreshold}
       )
@@ -764,7 +809,7 @@ export async function createCryptoOrderRecord(input: {
           chainIdOrCluster: netCfg.chainIdOrCluster,
           tokenSymbol: input.tokenSymbol,
           tokenContractOrMint: official.contractOrMint,
-          expectedAmountDisplay: CRYPTO_PRICE_DISPLAY,
+          expectedAmountDisplay,
           expectedAmountAtomic,
           receivingAddress: netCfg.receivingAddress,
           quoteExpiresAt: expiresAt.toISOString(),
@@ -790,7 +835,7 @@ export async function createCryptoOrderRecord(input: {
     tokenContractOrMint: official.contractOrMint,
     tokenDecimals: official.decimals,
     expectedAmountAtomic,
-    expectedAmountDisplay: CRYPTO_PRICE_DISPLAY,
+    expectedAmountDisplay,
     expectedCurrency: "USD",
     receivingAddress: netCfg.receivingAddress,
     uniqueReference,
@@ -855,6 +900,25 @@ export async function listOpenCryptoOrders(): Promise<CryptoPaymentOrderRecord[]
   const rows = await sql`
     SELECT * FROM crypto_payment_orders
     WHERE payment_status IN ('created', 'awaiting_payment', 'detecting', 'confirming')
+    ORDER BY created_at ASC
+    LIMIT 100
+  `;
+  return rows.map((r) => mapOrderRow(r as Record<string, unknown>));
+}
+
+/** Expired orders created since `sinceIso` that never had a transaction attached (re-checked by monitoring). */
+export async function listRecentlyExpiredCryptoOrders(sinceIso: string): Promise<CryptoPaymentOrderRecord[]> {
+  if (!isNeonConfigured()) {
+    return [...memState.orders.values()].filter(
+      (o) => o.paymentStatus === "expired" && !o.transactionHash && o.createdAt >= sinceIso,
+    );
+  }
+  const sql = getSql();
+  const rows = await sql`
+    SELECT * FROM crypto_payment_orders
+    WHERE payment_status = 'expired'
+      AND transaction_hash IS NULL
+      AND created_at >= ${sinceIso}
     ORDER BY created_at ASC
     LIMIT 100
   `;

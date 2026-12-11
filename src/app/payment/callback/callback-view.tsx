@@ -72,7 +72,8 @@ export function CallbackView() {
   };
 
   const isPaystackRef = reference.startsWith("jp-ps-") || reference.startsWith("jp_");
-  const providerLabel = isPaystackRef ? "Paystack" : "Bachs";
+  const isCryptoRef = reference.startsWith("jp-cry-");
+  const providerLabel = isCryptoRef ? "the blockchain network" : isPaystackRef ? "Paystack" : "Bachs";
   const alternateProvider = isPaystackRef ? "bachs" : "paystack";
   const alternateProviderLabel = isPaystackRef ? "Bachs" : "Paystack";
 
@@ -96,7 +97,8 @@ export function CallbackView() {
           <CheckCircle2 className="mx-auto size-10 text-brand-600" />
           <CardTitle className="mt-3 text-xl">Payment confirmed</CardTitle>
           <CardDescription>
-            {p.name} · {formatNairaExact(result.receipt.amountKobo / 100)}
+            {p.name} ·{" "}
+            {isCryptoRef ? `$${(result.receipt.amountKobo / 100).toFixed(2)} in crypto` : formatNairaExact(result.receipt.amountKobo / 100)}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
