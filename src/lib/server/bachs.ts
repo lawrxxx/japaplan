@@ -221,7 +221,7 @@ async function call<T>(
     throw new BachsUnavailableError(timeout ? "timeout" : "network", route);
   }
 
-  const requestId = res.headers.get("x-request-id") ?? "";
+  const requestId = res.headers.get("x-request-id") ?? res.headers.get("x-railway-request-id") ?? "";
   let body: unknown = null;
   try {
     body = await res.json();
@@ -232,22 +232,48 @@ async function call<T>(
   if (res.status === 401 || res.status === 403) {
     rejectedAt = Date.now();
     const errBody = (body && typeof body === "object" ? body : {}) as BachsErrorBody;
-    console.error(`[bachs] ${route}: ${res.status} (${errBody.error_code ?? "auth"}) ${errBody.detail ?? ""} ${requestId ? `req=${requestId}` : ""}`.trim());
+    console.error(
+      `[bachs] ${new Date().toISOString()} ${route}: ${res.status} (${errBody.error_code ?? "auth"}) ${errBody.detail ?? ""} ${requestId ? `req=${requestId}` : ""}`.trim(),
+    );
     throw new BachsConfigError("rejected");
   }
   if (res.status >= 500) {
     const errBody = (body && typeof body === "object" ? body : {}) as BachsErrorBody;
-    console.error(`[bachs] ${route}: ${res.status} ${errBody.error_code ?? ""} ${errBody.detail ?? ""} ${requestId ? `req=${requestId}` : ""}`.trim());
+    console.error(
+      `[bachs] ${new Date().toISOString()} ${route}: ${res.status} ${errBody.error_code ?? ""} ${errBody.detail ?? ""} ${requestId ? `req=${requestId}` : ""}`.trim(),
+    );
     throw new BachsUnavailableError("outage", `${route} ${res.status}`);
   }
   if (!res.ok) {
     const errBody = (body && typeof body === "object" ? body : { detail: `Unexpected response from Bachs (${res.status})` }) as BachsErrorBody;
     if (res.status !== 404) {
-      console.error(`[bachs] ${route}: ${res.status} ${errBody.error_code ?? ""} ${errBody.detail ?? ""} ${requestId ? `req=${requestId}` : ""}`.trim());
+      console.error(
+        `[bachs] ${new Date().toISOString()} ${route}: ${res.status} ${errBody.error_code ?? ""} ${errBody.detail ?? ""} ${requestId ? `req=${requestId}` : ""}`.trim(),
+      );
     }
     return { ok: false, status: res.status, error: errBody };
   }
   return { ok: true, status: res.status, data: body as T };
+}
+
+/**
+ * Bachs rejects `cancel_url` / `success_url` strings longer than ~500 chars with HTTP 500 INTERNAL_ERROR.
+ * Ensure every redirect URL sent to Bachs stays safely under 450 characters by dropping bulky query params
+ * (such as stateless `rpt_s_...` report tokens, which are carried safely inside `metadata.report_token`).
+ */
+export const MAX_BACHS_REDIRECT_URL_LENGTH = 450;
+
+export function safeBachsRedirectUrl(rawUrl: string): string {
+  if (rawUrl.length <= MAX_BACHS_REDIRECT_URL_LENGTH) return rawUrl;
+  try {
+    const u = new URL(rawUrl);
+    u.searchParams.delete("report");
+    if (u.toString().length <= MAX_BACHS_REDIRECT_URL_LENGTH) return u.toString();
+    u.search = "";
+    return u.toString().slice(0, MAX_BACHS_REDIRECT_URL_LENGTH);
+  } catch {
+    return rawUrl.slice(0, MAX_BACHS_REDIRECT_URL_LENGTH);
+  }
 }
 
 /**
@@ -281,8 +307,8 @@ export async function createCheckoutSession(input: {
       customer: { email: input.email },
       payment_method_types: [input.corridor],
       customer_bears_fee: true,
-      success_url: input.successUrl,
-      cancel_url: input.cancelUrl,
+      success_url: safeBachsRedirectUrl(input.successUrl),
+      cancel_url: safeBachsRedirectUrl(input.cancelUrl),
       reference: input.reference,
       metadata: input.metadata,
     }),

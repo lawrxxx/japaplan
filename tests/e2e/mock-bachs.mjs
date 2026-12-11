@@ -5,6 +5,8 @@ import crypto from "node:crypto";
 
 const PORT = Number(process.env.MOCK_PORT || 4556);
 const sessions = new Map();
+const idempotencyMap = new Map();
+let nextCreateFailure = null;
 let settings = {
   organization_id: "acct_mock_japaplan",
   enabled_payment_methods: {
@@ -96,6 +98,8 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, settings);
   }
   if (p === "/__reset") {
+    idempotencyMap.clear();
+    nextCreateFailure = null;
     settings = {
       organization_id: "acct_mock_japaplan",
       enabled_payment_methods: {
@@ -106,6 +110,11 @@ const server = http.createServer(async (req, res) => {
       fee_preference: "customer_pays",
     };
     return sendJson(res, 200, { ok: true });
+  }
+  if (p === "/__fail") {
+    const mode = url.searchParams.get("mode");
+    nextCreateFailure = mode === "500" || mode === "timeout" ? mode : null;
+    return sendJson(res, 200, { ok: true, mode: nextCreateFailure });
   }
 
   // Hosted mock checkout page
@@ -225,12 +234,30 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (p === "/v1/checkout-sessions" && req.method === "POST") {
+    if (nextCreateFailure === "500") {
+      nextCreateFailure = null;
+      return sendJson(res, 500, { detail: "An internal error occurred. Please try again later.", error_code: "INTERNAL_ERROR" });
+    }
+    if (nextCreateFailure === "timeout") {
+      nextCreateFailure = null;
+      // Hold connection past client timeout
+      await new Promise((r) => setTimeout(r, 25_000));
+      return sendJson(res, 504, { detail: "Gateway timeout", error_code: "GATEWAY_TIMEOUT" });
+    }
     const raw = await readBody(req);
     let body;
     try {
       body = JSON.parse(raw);
     } catch {
       return sendJson(res, 400, { detail: "Invalid JSON", error_code: "VALIDATION_ERROR" });
+    }
+    // Mirror live Bachs backend behavior: cancel_url / success_url > 500 chars triggers HTTP 500 INTERNAL_ERROR.
+    if ((typeof body.cancel_url === "string" && body.cancel_url.length > 500) || (typeof body.success_url === "string" && body.success_url.length > 500)) {
+      return sendJson(res, 500, { detail: "An internal error occurred. Please try again later.", error_code: "INTERNAL_ERROR" });
+    }
+    const idemKey = String(req.headers["idempotency-key"] || "").trim();
+    if (idemKey && idempotencyMap.has(idemKey)) {
+      return sendJson(res, 201, idempotencyMap.get(idemKey));
     }
     const corridor = Array.isArray(body.payment_method_types) ? body.payment_method_types[0] : "";
     if (!corridor || !settings.enabled_payment_methods[corridor]?.enabled) {
@@ -266,15 +293,17 @@ const server = http.createServer(async (req, res) => {
       completed_at: null,
       updated_at: now.toISOString(),
     };
-    sessions.set(id, { request: body, corridor, feeDecimal, totalDecimal, api });
-    return sendJson(res, 201, {
+    const responsePayload = {
       checkout_id: id,
       checkout_url: `http://localhost:${PORT}/c/${id}`,
       status: "open",
       expires_at: expiresAt,
       created_at: now.toISOString(),
       reference: body.reference ?? null,
-    });
+    };
+    sessions.set(id, { request: body, corridor, feeDecimal, totalDecimal, api });
+    if (idemKey) idempotencyMap.set(idemKey, responsePayload);
+    return sendJson(res, 201, responsePayload);
   }
 
   if (p.startsWith("/v1/checkout-sessions/") && req.method === "GET") {

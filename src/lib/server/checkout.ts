@@ -21,6 +21,8 @@ export const checkoutBody = z.object({
   expectedTotalNgn: z.number().positive().max(1e9).optional(),
   /** Optional saved free report token to unlock once payment is verified. */
   reportToken: z.string().regex(REPORT_TOKEN_RE).optional(),
+  /** Optional client attempt ID reused across timeout retries so Bachs Idempotency-Key prevents duplicate sessions. */
+  attemptId: z.string().regex(/^jp_att_[a-f0-9]{16,32}$/).optional(),
   snapshot: z.object({ profile: profileSchema, pathwaySlug: z.string().max(80) }).nullable().optional().default(null),
 });
 export type CheckoutBody = z.infer<typeof checkoutBody>;
@@ -68,7 +70,7 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
     };
   }
 
-  const { email, clientId, ownedReferences, expectedTotalNgn, reportToken, snapshot } = input;
+  const { email, clientId, ownedReferences, expectedTotalNgn, reportToken, attemptId, snapshot } = input;
 
   // 1. Verify purchases this browser can prove with Bachs (and legacy Paystack if configured).
   const proven = await entitlementsFor(ownedReferences);
@@ -106,7 +108,7 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
     };
   }
 
-  const reference = `jp_${Date.now().toString(36)}_${randomId().slice(0, 16)}`;
+  const reference = attemptId || `jp_${Date.now().toString(36)}_${randomId().slice(0, 16)}`;
   const planSnapshot = snapshot ? JSON.stringify(snapshot) : "";
   const metadata: Record<string, unknown> = {
     app: APP_TAG,

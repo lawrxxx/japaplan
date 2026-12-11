@@ -16,9 +16,16 @@ export function handleError(err: unknown) {
   if (err instanceof BachsUnavailableError) {
     const error =
       err.kind === "outage"
-        ? "Bachs is having a temporary problem. Your money hasn't been taken. Please try again in a few minutes."
-        : "We couldn't reach Bachs just now. Please check your connection and try again.";
-    return json({ error, code: err.kind === "outage" ? "bachs_outage" : "bachs_unreachable", retryable: true }, 503);
+        ? "We could not start your payment because Bachs had a temporary problem. No payment has been confirmed. Please try again shortly."
+        : "We could not reach Bachs just now. No payment has been confirmed. Please check your connection and try again.";
+    return json(
+      {
+        error,
+        code: err.kind === "outage" ? "bachs_outage" : err.kind === "timeout" ? "bachs_timeout" : "bachs_unreachable",
+        retryable: true,
+      },
+      503,
+    );
   }
   console.error("[api]", err);
   return json({ error: "Something went wrong. Please try again." }, 500);

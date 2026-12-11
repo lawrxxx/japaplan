@@ -109,9 +109,16 @@ export function CallbackView() {
             Open my Full Migration Report
           </Button>
           {genMsg && (
-            <p className="text-sm text-muted" role="status">
-              {genMsg}
-            </p>
+            <div className="space-y-1.5 rounded-xl border bg-surface p-3 text-left text-xs text-muted" role="status">
+              <p>{genMsg}</p>
+              <p>
+                Your payment is confirmed. If your report does not open automatically, copy your payment ID above and{" "}
+                <Link href="/dashboard#restore" className="font-medium text-brand-700 underline">
+                  restore access from your dashboard
+                </Link>
+                .
+              </p>
+            </div>
           )}
           <Button asChild variant="ghost" className="w-full">
             <Link href="/dashboard">Go to dashboard</Link>

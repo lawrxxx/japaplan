@@ -19,7 +19,7 @@ import {
   verifyPayment,
   type MethodsInfo,
 } from "@/lib/payments-client";
-import { useAppState, useHydrated } from "@/lib/storage/local-store";
+import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
 import { cn, formatNairaExact } from "@/lib/utils";
 import type { ProductId } from "@/lib/types";
 
@@ -85,6 +85,12 @@ export function CheckoutView() {
   useEffect(() => {
     if (hydrated) setEmail((e) => e || savedEmail);
   }, [hydrated, savedEmail]);
+
+  useEffect(() => {
+    if (hydrated && reportTokenParam && reportTokenParam !== savedReportToken) {
+      update((s) => ({ ...s, latestReportToken: reportTokenParam }));
+    }
+  }, [hydrated, reportTokenParam, savedReportToken]);
 
   const wasDiscontinuedIndividual = INDIVIDUAL_PRODUCTS.includes(rawProductParam as ProductId);
   const isValidOrMigrated = isPurchasableProductId(rawProductParam) || wasDiscontinuedIndividual || rawProductParam === "";
@@ -190,24 +196,33 @@ export function CheckoutView() {
           </div>
 
           {hydrated && breakdown && chosen && (
-            <dl className="mt-3 space-y-1.5 border-t pt-3 text-sm">
-              <div className="flex items-center justify-between text-muted">
-                <dt>Report price</dt>
-                <dd className="tabular-nums">{formatNairaExact(breakdown.priceNgn)}</dd>
-              </div>
-              <div className="flex items-center justify-between text-muted">
-                <dt>Processing fee ({chosen.label})</dt>
-                <dd className="tabular-nums" data-fee-amount>
-                  {formatNairaExact(breakdown.feeNgn)}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between border-t pt-2 font-semibold text-navy-950">
-                <dt>Total to pay</dt>
-                <dd className="text-xl tabular-nums" data-total-amount>
-                  {formatNairaExact(breakdown.totalNgn)}
-                </dd>
-              </div>
-            </dl>
+            <div className="mt-3 border-t pt-3">
+              <dl className="space-y-1.5 text-sm">
+                <div className="flex items-center justify-between text-muted">
+                  <dt>Report price</dt>
+                  <dd className="tabular-nums">{formatNairaExact(breakdown.priceNgn)}</dd>
+                </div>
+                <div className="flex items-center justify-between text-muted">
+                  <dt>
+                    Bachs processing fee ({chosen.label} · {chosen.id === "bank_transfer" ? "1.5%" : "2%"})
+                  </dt>
+                  <dd className="tabular-nums" data-fee-amount>
+                    {formatNairaExact(breakdown.feeNgn)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between border-t pt-2 font-semibold text-navy-950">
+                  <dt>Total to pay</dt>
+                  <dd className="text-xl tabular-nums" data-total-amount>
+                    {formatNairaExact(breakdown.totalNgn)}
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-2 text-xs text-muted">
+                {chosen.id === "bank_transfer"
+                  ? `Bachs charges a 1.5% processing fee on Nigerian bank transfers (capped at ₦2,000). JapaPlan receives ${formatNairaExact(breakdown.priceNgn)} for your report.`
+                  : `Bachs charges a 2% processing fee on Nigerian debit cards. JapaPlan receives ${formatNairaExact(breakdown.priceNgn)} for your report.`}
+              </p>
+            </div>
           )}
         </div>
 
@@ -254,7 +269,7 @@ export function CheckoutView() {
                   </p>
                   <p className="text-xs">
                     Payment ID <span className="font-mono">{resumable.reference}</span>
-                    {resumable.totalNgn ? ` · ${formatNairaExact(resumable.totalNgn)}` : ""}. Continue on Bachs instead of starting a second one, or check if your transfer already arrived.
+                    {resumable.totalNgn ? ` · ${formatNairaExact(resumable.totalNgn)}` : ""}. If you already sent a transfer, wait a few minutes and click Check status instead of starting a second payment.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button asChild size="sm">
@@ -276,7 +291,7 @@ export function CheckoutView() {
 
           <div className="mt-5 bg-surface px-4 py-4 sm:px-6">
             <h2 className="text-lg font-semibold text-navy-950">How would you like to pay?</h2>
-            <p className="text-sm text-muted">Choose a payment method. Bachs adds the processing fee shown above on top of the report price.</p>
+            <p className="text-sm text-muted">Choose a payment method. Bachs adds its processing fee on top of the report price.</p>
           </div>
 
           {methods === null ? (
@@ -439,7 +454,11 @@ export function CheckoutView() {
               <ShieldCheck className="mt-px size-3.5 shrink-0" /> Payments are processed by Bachs. We confirm every payment with Bachs on our server before anything unlocks, and we never see your card or bank login.
             </p>
             <p className="text-center text-xs text-muted">
-              Your plan answers (not your name) are saved with the payment so you can restore the report on another device.{" "}
+              Already paid?{" "}
+              <Link href="/dashboard#restore" className="font-medium text-brand-700 underline">
+                Restore access with your payment ID
+              </Link>
+              . Your plan answers (not your name) are saved with the payment so you can restore the report on another device.{" "}
               <Link href="/privacy" className="underline">
                 Privacy
               </Link>

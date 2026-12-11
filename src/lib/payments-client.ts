@@ -183,10 +183,24 @@ interface CheckoutResponse {
   retryable?: boolean;
 }
 
+let lastAttempt: { key: string; attemptId: string } | null = null;
+
+function createAttemptId(): string {
+  const bytes = new Uint8Array(12);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return `jp_att_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /**
  * Start a Bachs hosted checkout session.
  * If an unexpired pending checkout already exists for the same product, method, email and total,
  * reopens the same `checkoutUrl` instead of creating a duplicate session.
+ * If a previous attempt timed out or failed over the network, reuses the same `attemptId`
+ * (sent as Bachs `Idempotency-Key`) so Bachs returns the existing session instead of creating a second one.
  * The server sets the base price and Bachs adds the processing fee (`customer_bears_fee: true`).
  */
 export async function startCheckout(
@@ -196,7 +210,11 @@ export async function startCheckout(
 ): Promise<CheckoutResult> {
   const s = getState();
   const normalizedEmail = email.trim().toLowerCase();
-  update((st) => ({ ...st, preferences: { ...st.preferences, email: normalizedEmail } }));
+  update((st) => ({
+    ...st,
+    preferences: { ...st.preferences, email: normalizedEmail },
+    ...(opts.reportToken ? { latestReportToken: opts.reportToken } : {}),
+  }));
 
   const existing = s.pending.find(
     (p) =>
@@ -210,6 +228,12 @@ export async function startCheckout(
     window.location.assign(existing.checkoutUrl);
     return { kind: "redirect", resumed: true };
   }
+
+  const attemptKey = `${productId}:${opts.method}:${normalizedEmail}:${Math.round(opts.expectedTotalNgn * 100)}`;
+  if (!lastAttempt || lastAttempt.key !== attemptKey) {
+    lastAttempt = { key: attemptKey, attemptId: createAttemptId() };
+  }
+  const attemptId = lastAttempt.attemptId;
 
   // The plan answers travel with the payment so the report can be rebuilt on another device.
   const snapshot = s.profile.updatedAt
@@ -225,20 +249,24 @@ export async function startCheckout(
       ownedReferences: s.receipts.map((r) => r.reference).slice(0, 12),
       method: opts.method,
       expectedTotalNgn: opts.expectedTotalNgn,
+      attemptId,
       ...(opts.reportToken || s.latestReportToken ? { reportToken: opts.reportToken || s.latestReportToken } : {}),
       snapshot,
     });
   } catch {
-    return { kind: "error", message: "We could not reach the payment service. Check your internet connection and try again." };
+    // Keep lastAttempt intact so retrying after a dropped connection sends the same Idempotency-Key.
+    return { kind: "error", message: "We could not reach the payment service. No payment has been confirmed. Please check your connection and try again." };
   }
   const { status, data } = res;
 
   if (status === 409 && data.alreadyOwned) {
+    lastAttempt = null;
     mergeReceipts(data.receipts ?? []);
     await refreshEntitlements(true);
     return { kind: "already-owned", message: data.message ?? "You already own this." };
   }
   if (status === 409 && data.code === "total_changed") {
+    lastAttempt = null;
     mergeReceipts(data.receipts ?? []);
     await refreshEntitlements(true);
     return {
@@ -251,14 +279,18 @@ export async function startCheckout(
   }
   const checkoutId = data.checkoutId || data.reference;
   if (status >= 400 || !checkoutId || !data.checkoutUrl) {
+    // Keep the same attemptId ONLY on uncertain timeout/network errors so Bachs replays any session created before timeout.
+    const uncertainOutcome = data.code === "bachs_timeout" || data.code === "bachs_unreachable";
+    if (!uncertainOutcome) lastAttempt = null;
     return {
       kind: "error",
-      message: data.error ?? (status >= 500 ? "Our payment service had a temporary problem. Nothing was charged. Please try again." : "We could not start the payment. Please try again."),
+      message: data.error ?? (status >= 500 ? "We could not start your payment. No payment has been confirmed. Please try again shortly." : "We could not start the payment. Please try again."),
       code: data.code,
       retryable: data.retryable ?? true,
     };
   }
 
+  lastAttempt = null;
   mergeReceipts(data.receipts ?? []);
   const pending: PendingPayment = {
     reference: checkoutId,
