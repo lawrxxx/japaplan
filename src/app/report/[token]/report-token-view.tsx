@@ -1,5 +1,6 @@
 "use client";
 
+import { CostFigures } from "@/components/site/cost-figures";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -824,6 +825,22 @@ export function ReportTokenView({ token }: { token: string }) {
                       Exact government fees, proof-of-funds separation, contingency reserve and a monthly savings target are broken down line by line in your Full Migration Report.
                     </p>
                   </div>
+                  {r.costRange.primary && (
+                    <div className="rounded-xl border p-5">
+                      <p className="mb-3 text-sm font-medium text-navy-950">Your three money figures for {r.costRange.primary.pathwayName}</p>
+                      <CostFigures
+                        totals={{
+                          spend: r.costRange.primary.expensesNgn,
+                          held: r.costRange.primary.proofOfFundsNgn,
+                          overlap: r.costRange.primary.overlapNgn,
+                          target: r.costRange.primary.targetNgn,
+                          unconfirmedCount: r.costRange.primary.unconfirmedCount,
+                        }}
+                        fundsStatus={r.costRange.primary.fundsStatus}
+                        householdLabel={r.costRange.primary.householdLabel}
+                      />
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 

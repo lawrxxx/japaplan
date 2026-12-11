@@ -12,7 +12,7 @@ import type {
 } from "./types";
 import { isPathwayRecommendable, pathways, pathwayStatusOf, PROGRAM_STATUS_LABEL } from "@/data/pathways";
 import { DEFAULT_RATES } from "./rates";
-import { minimumOfficialNgn } from "./costs";
+import { householdFromProfile, minimumOfficialNgn } from "./costs";
 import { assessRcip } from "./rcip-assessment";
 import {
   EDUCATION_LABEL,
@@ -774,8 +774,8 @@ export function assessPathway(profile: MigrationProfile, pathway: Pathway): Path
   if (profile.budgetNgn == null || profile.budgetNgn <= 0) {
     checks.push({ factor: "Budget", outcome: "unknown", detail: "Add your estimated savings so we can compare them with typical minimum costs." });
   } else {
-    const applicants = 1 + (profile.dependants ?? 0);
-    const need = minimumOfficialNgn(pathway, DEFAULT_RATES, applicants);
+    const household = householdFromProfile(profile);
+    const need = minimumOfficialNgn(pathway, DEFAULT_RATES, 1, household);
     const hasPublishedFunds = Boolean(pathway.proofOfFunds && !pathway.proofOfFunds.amountUnverified);
     if (need <= 0 || (!hasPublishedFunds && pathway.fees.every((f) => f.amountUnverified))) {
       checks.push({

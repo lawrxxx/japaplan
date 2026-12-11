@@ -158,8 +158,34 @@ export interface Fee {
    * official page. `amount` is then 0 and the UI asks the user to enter it from the fee list.
    */
   amountUnverified?: boolean;
+  /**
+   * What an accompanying partner pays for this fee. Omit to use `amount` when `perPerson` is set,
+   * otherwise the partner's charge is shown as "requires confirmation". `null` = applies but unconfirmed.
+   */
+  partnerAmount?: number | null;
+  /** Same as `partnerAmount`, for each dependent child. */
+  childAmount?: number | null;
+  /** true when one fee covers the whole family (no extra charge for family members). */
+  coversFamily?: boolean;
+  /** Maximum total for a family applying together (e.g. IRCC biometrics). */
+  familyCap?: number;
+  /** Defaults to "mandatory". */
+  necessity?: CostNecessity;
+  /** Plain-English condition for conditional or optional fees. */
+  condition?: string;
   status: InfoStatus;
   sourceUrl: string;
+}
+
+/** How essential a cost is: always paid, paid only in some circumstances, or the applicant's choice. */
+export type CostNecessity = "mandatory" | "conditional" | "optional";
+/** When the money is used: before you travel, or after you arrive. */
+export type CostPhase = "before" | "after";
+
+/** Who is moving. The main applicant is always included. */
+export interface Household {
+  partner: boolean;
+  children: number;
 }
 
 export interface FundsRequirement {
@@ -170,6 +196,18 @@ export interface FundsRequirement {
   perAdditionalPerson?: number;
   /** true when funds may be required but the current amount has not been confirmed (amount is 0). */
   amountUnverified?: boolean;
+  /** Official table by family size: index 0 = 1 person, index 1 = 2 people, and so on. */
+  familyTable?: number[];
+  /** Amount per extra family member beyond the last row of `familyTable`. */
+  familyTableExtra?: number;
+  /** Extra amount for an accompanying partner, where published. */
+  perPartner?: number;
+  /** Extra amount for each dependent child, where published. */
+  perChild?: number;
+  /** Extra amount for the first child when it differs from later children (e.g. UK Skilled Worker). */
+  perFirstChild?: number;
+  /** Who does not need to show these funds (makes the requirement conditional). */
+  exemption?: string;
   status: InfoStatus;
   sourceUrl: string;
 }
@@ -219,6 +257,11 @@ export interface Pathway {
   roadmapStages?: RoadmapStage[];
   fees: Fee[];
   proofOfFunds?: FundsRequirement;
+  /**
+   * Non-government estimate ids that do not apply to this pathway, with the reason
+   * (for example routes you apply for from inside the country, where no relocation flight is needed).
+   */
+  excludeEstimates?: { ids: string[]; reason: string };
   /** Typical visa length in years used for per-year charges (user can change it in the calculator). */
   defaultVisaYears: number;
   /** JapaPlan planning estimate of total preparation time, NOT an official processing time. */
@@ -401,8 +444,17 @@ export interface CostLine {
     | "accommodation"
     | "settlement"
     | "contingency"
+    | "tuition"
     | "funds";
   kind: "official" | "estimate" | "variable";
+  /** mandatory, conditional or optional (older saved reports may not have it). */
+  necessity?: CostNecessity;
+  /** When it applies, for conditional and optional costs. */
+  condition?: string;
+  /** Paid before travel or after arrival. Used to avoid counting arrival costs twice against proof of funds. */
+  phase?: CostPhase;
+  /** Plain-English explanation of how the figure was worked out. */
+  basis?: string;
   amountNgn: number;
   /** true when the user replaced the default amount */
   edited?: boolean;
@@ -424,6 +476,8 @@ export interface CalculatorState {
   /** user-entered overrides by line id (naira) */
   overrides: Record<string, number>;
   includeProofOfFunds: boolean;
+  /** Partner and children moving with the main applicant. When absent, derived from `applicants`. */
+  household?: Household;
   updatedAt: string;
 }
 

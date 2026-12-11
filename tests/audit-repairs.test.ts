@@ -190,7 +190,8 @@ describe("Priority 3: Central cost calculation consistency and Pricing math", ()
     expect(summary.proofOfFundsNgn).toBe(rawTotals.held);
     expect(summary.spendTotalNgn).toBe(rawTotals.spend);
     expect(summary.grandTotalNgn).toBe(rawTotals.grand);
-    expect(summary.spendTotalNgn + summary.proofOfFundsNgn).toBe(summary.grandTotalNgn);
+    // Target = expenses + proof of funds − arrival costs the funds already cover (counted once)
+    expect(summary.spendTotalNgn + summary.proofOfFundsNgn - summary.overlapNgn).toBe(summary.grandTotalNgn);
     expect(summary.proofOfFundsNgn).toBeGreaterThan(20_000_000);
   });
 
@@ -202,7 +203,7 @@ describe("Priority 3: Central cost calculation consistency and Pricing math", ()
     ).reduce((a, b) => a + b, 0);
 
     expect(groupSum).toBe(cost.spendTotalNgn);
-    expect(groupSum + cost.proofOfFundsNgn).toBe(cost.grandTotalNgn);
+    expect(groupSum + cost.proofOfFundsNgn - cost.overlapNgn).toBe(cost.grandTotalNgn);
 
     const gap = evaluateBudgetGap(6_000_000, cost);
     expect(gap.hasBudget).toBe(true);

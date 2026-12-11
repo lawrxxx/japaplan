@@ -14,7 +14,7 @@ import {
   SETTLEMENT_BY_COUNTRY,
 } from "@/data/immigration-knowledge";
 import { assessAll, assessPathway, DETAILED_STATUS_LABEL, LEVEL_LABEL, pointsFor, resultLabel } from "@/lib/eligibility";
-import { buildCostLines, defaultCalculatorState, totals } from "@/lib/costs";
+import { buildCostLines, defaultCalculatorState, describeHousehold, householdFromApplicants, householdFromProfile, householdSize, totals } from "@/lib/costs";
 import { mapStage, stagesFor, standardTasks } from "@/lib/roadmap";
 import { COMMUNITY_STATUS_LABEL, RCIP_COMMUNITIES, RCIP_LINKS, RCIP_REQUIREMENTS, RCIP_TRANSITION, getCommunity } from "@/data/rcip";
 import { RCIP_FACTORS, emptyRcipAnswers } from "@/lib/rcip-assessment";
@@ -172,22 +172,27 @@ function monthsBetween(months: number) {
 
 function buildBudget(profile: MigrationProfile, pathway: Pathway, calc: CalculatorState | null): BudgetSection {
   const state: CalculatorState =
-    calc && calc.pathwaySlug === pathway.slug ? calc : defaultCalculatorState(pathway, 1 + (profile.dependants || 0));
+    calc && calc.pathwaySlug === pathway.slug
+      ? { ...calc, household: calc.household ?? householdFromApplicants(calc.applicants) }
+      : defaultCalculatorState(pathway, 1, householdFromProfile(profile));
+  const household = state.household!;
   const lines = buildCostLines(pathway, state);
   const t = totals(lines);
   const budget = profile.budgetNgn ?? null;
-  const shortfall = Math.max(0, t.grand - (budget ?? 0));
+  // Shortfall is measured against the total financial preparation target (expenses + proof of funds, arrival costs counted once)
+  const shortfall = Math.max(0, t.target - (budget ?? 0));
   const months = monthsBetween(profile.targetMonths || 12);
   const notes = [
     "Government fees are converted to naira using the planning exchange rates shown and their date. Bank transfer rates move daily.",
-    "Money you must pay (government fees, tests, flights and relocation) is separated from proof of living funds, which stay in your account to support you on arrival.",
-    "Variable, relocation and contingency lines are planning estimates you can adjust to your own quotes.",
+    "Estimated expenses (money you spend) are kept separate from proof of funds (money you must show, which stays yours).",
+    "Your total financial preparation target counts your first weeks' rent and living costs only once, because you live on the money you showed as proof of funds.",
+    "Tests, documents, flights, rent and settling-in lines are JapaPlan planning estimates. Replace them with your own quotes.",
   ];
-  if (pathway.fees.some((f) => f.amountUnverified) || pathway.proofOfFunds?.amountUnverified) {
-    notes.unshift("One or more fees for this pathway vary by province, stream or family size and are marked 'Confirm on official site' rather than NGN 0. Confirm the current figure on the official link and add it to your total.");
+  if (t.unconfirmedCount > 0) {
+    notes.unshift(`${t.unconfirmedCount} item(s) are marked 'requires confirmation' because we could not confirm the current figure. They are not in the totals yet. Confirm the current figure on the official link and add it to your total.`);
   }
-  if ((profile.dependants ?? 0) > 0) {
-    notes.push(`Estimates are scaled for ${state.applicants} applicant(s). Always confirm exact dependant fees and living-fund tables on the official immigration website.`);
+  if (householdSize(household) > 1) {
+    notes.push(`Figures are worked out for ${describeHousehold(household)}, using the official family rule for each fee and funds table where one is published.`);
   }
   if (profile.financialDetails?.sourceOfFunds === "family-sponsor") {
     notes.push("Because you indicated a family sponsor, check whether your chosen route accepts third-party sponsors (many skilled PR routes require unencumbered funds held in the main applicant's or spouse's own name).");
@@ -195,7 +200,8 @@ function buildBudget(profile: MigrationProfile, pathway: Pathway, calc: Calculat
   return {
     pathwaySlug: pathway.slug,
     pathwayName: pathway.name,
-    applicants: state.applicants,
+    applicants: householdSize(household),
+    household,
     visaYears: state.visaYears,
     rates: { ...DEFAULT_RATES, ...(state.rates ?? {}) },
     rateSourceNote: RATE_SOURCE_NOTE,

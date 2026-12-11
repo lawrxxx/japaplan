@@ -363,25 +363,22 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
                           </ul>
                           <div className="mt-3 space-y-1 border-t pt-2.5 text-xs text-muted">
                             <p className="flex justify-between gap-2">
-                              <span>Official fees (1 adult)</span>
+                              <span>Estimated expenses (1 adult)</span>
+                              <strong className="tabular-nums text-navy-950">{formatNaira(cost.expensesNgn)}</strong>
+                            </p>
+                            <p className="flex justify-between gap-2">
+                              <span>Required proof of funds</span>
                               <strong className="tabular-nums text-navy-950">
-                                {cost.officialFeesNgn > 0 ? formatNaira(cost.officialFeesNgn) : "Confirm on official site"}
+                                {cost.fundsStatus === "known" ? formatNaira(cost.proofOfFundsNgn) : cost.fundsStatus === "unconfirmed" ? "Requires confirmation" : "Not required"}
                               </strong>
                             </p>
-                            {cost.hasProofOfFunds && (
-                              <p className="flex justify-between gap-2">
-                                <span>Proof of funds (held)</span>
-                                <strong className="tabular-nums text-navy-950">{formatNaira(cost.proofOfFundsNgn)}</strong>
-                              </p>
-                            )}
                             <p className="flex justify-between gap-2">
-                              <span>Full relocation estimate</span>
-                              <strong className="tabular-nums text-navy-950">
-                                {cost.grandTotalNgn > 0 ? formatNaira(cost.grandTotalNgn) : "Confirm on official site"}
-                              </strong>
+                              <span>Total preparation target</span>
+                              <strong className="tabular-nums text-navy-950">{formatNaira(cost.targetNgn)}</strong>
                             </p>
                             <p className="pt-0.5 text-[11px]">
-                              Includes fees, tests, flights{cost.hasProofOfFunds ? " & held living funds" : ""} (rates dated {formatDate(cost.ratesDate)}).
+                              Government fees {cost.officialFeesNgn > 0 ? formatNaira(cost.officialFeesNgn) : "to confirm"}
+                              {cost.unconfirmedCount > 0 ? ` · ${cost.unconfirmedCount} item(s) still to confirm` : ""} · rates dated {formatDate(cost.ratesDate)}.
                             </p>
                           </div>
                         </div>

@@ -533,13 +533,14 @@ export function PathwaysExplorer() {
                       </div>
                       <div>
                         <p className="inline-flex items-center gap-1 text-muted">
-                          <Wallet className="size-3" /> Full relocation est.
+                          <Wallet className="size-3" /> Preparation target
                         </p>
                         <p className="mt-0.5 font-semibold tabular-nums text-navy-950">
                           {cost.grandTotalNgn > 0 ? formatNaira(cost.grandTotalNgn) : "Confirm on official site"}
                         </p>
                         <p className="text-[10px] text-muted">
-                          {cost.hasProofOfFunds ? "Incl. held living funds" : "Fees + relocation est."}
+                          {cost.hasProofOfFunds ? "Expenses + proof of funds" : "Estimated expenses"}
+                          {cost.unconfirmedCount > 0 ? " · some items to confirm" : ""}
                         </p>
                       </div>
                     </div>
