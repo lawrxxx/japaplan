@@ -98,11 +98,13 @@ export async function POST(req: Request) {
       if (result.ok) {
         const recorded = await recordVerifiedPurchase({
           reference: result.receipt.reference,
+          provider: "bachs",
           email: result.receipt.email,
           productId: result.receipt.productId,
           amountNgn: Math.round(result.receipt.amountKobo / 100),
           paidAt: result.receipt.paidAt,
           reportToken: result.reportToken,
+          providerMetadata: result.providerMetadata,
         }).catch((err) => {
           console.error("[webhook] Failed to persist verified purchase", err);
           return { duplicate: false, reportToken: result.reportToken };
@@ -114,7 +116,12 @@ export async function POST(req: Request) {
           reference: result.receipt.reference,
           origin,
         }).catch((err) => console.error("[webhook] Full report email error", err));
-      } else if (result.state === "failed" || result.state === "expired" || result.state === "underpaid") {
+      } else if (
+        result.state === "failed" ||
+        result.state === "expired" ||
+        result.state === "underpaid" ||
+        result.state === "refunded"
+      ) {
         await updatePurchaseStatus(checkoutId, result.state).catch((err) =>
           console.error("[webhook] Failed to persist failure status", err),
         );

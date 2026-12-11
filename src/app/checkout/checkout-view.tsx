@@ -3,13 +3,30 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowLeftRight, Check, Clock, CreditCard, ExternalLink, Loader2, Lock, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Building2,
+  Check,
+  Clock,
+  CreditCard,
+  ExternalLink,
+  Loader2,
+  Lock,
+  ShieldCheck,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
 import { FULL_REPORT_PRODUCT_ID, INDIVIDUAL_PRODUCTS, isPurchasableProductId, priceFor, products } from "@/data/products";
-import { calculateFee, type PaymentMethodId } from "@/data/payment-methods";
+import {
+  PAYMENT_PROVIDERS,
+  calculateFee,
+  calculateProviderFee,
+  type PaymentMethodId,
+  type PaymentProvider,
+} from "@/data/payment-methods";
 import {
   dismissPending,
   fetchPaymentMethods,
@@ -17,6 +34,7 @@ import {
   startCheckout,
   useEntitlements,
   verifyPayment,
+  type AvailableProvider,
   type MethodsInfo,
 } from "@/lib/payments-client";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
@@ -30,17 +48,30 @@ function MethodIcon({ id }: { id: PaymentMethodId }) {
   return id === "bank_transfer" ? <ArrowLeftRight className={cls} /> : <CreditCard className={cls} />;
 }
 
-type Msg = { kind: "danger" | "warn" | "info" | "success"; text: string; retry?: boolean };
+function ProviderIcon({ id }: { id: PaymentProvider }) {
+  const cls = "size-5 text-brand-700";
+  return id === "paystack" ? <CreditCard className={cls} /> : <Building2 className={cls} />;
+}
+
+type Msg = {
+  kind: "danger" | "warn" | "info" | "success";
+  text: string;
+  retry?: boolean;
+  switchTo?: PaymentProvider;
+};
 
 /** Honest messages when checkout is switched off. Never reveals secrets. */
 const UNAVAILABLE_TEXT: Record<string, string> = {
   missing: "Online payment is switched off because of a setup problem on our side, not anything you did.",
   invalid_format: "Online payment is switched off because of a setup problem on our side, not anything you did.",
   sandbox_in_production: "Online payment is switched off because of a setup problem on our side, not anything you did.",
+  test_in_production: "Online payment is switched off because of a setup problem on our side, not anything you did.",
   invalid_base_url: "Online payment is switched off because of a setup problem on our side, not anything you did.",
   mode_mismatch: "Online payment is switched off because of a setup problem on our side, not anything you did.",
   rejected: "Our payment provider did not accept our account details just now, so online payment is paused. This is on our side, not yours.",
   no_methods: "No payment methods are switched on for this site right now.",
+  outage: "Our payment providers are experiencing a temporary problem right now.",
+  unreachable: "We could not reach our payment providers right now.",
 };
 
 export function CheckoutView() {
@@ -49,6 +80,9 @@ export function CheckoutView() {
   const params = useSearchParams();
   const rawProductParam = params.get("product") ?? FULL_REPORT_PRODUCT_ID;
   const reportTokenParam = params.get("report") ?? "";
+  const providerParamRaw = params.get("provider");
+  const requestedProvider: PaymentProvider | null =
+    providerParamRaw === "paystack" || providerParamRaw === "bachs" ? providerParamRaw : null;
   const cancelled = params.get("cancelled") === "1";
   const ent = useEntitlements();
   const savedEmail = useAppState((s) => s.preferences.email);
@@ -57,6 +91,7 @@ export function CheckoutView() {
 
   const [info, setInfo] = useState<MethodsInfo | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [provider, setProvider] = useState<PaymentProvider | "">("");
   const [selected, setSelected] = useState<PaymentMethodId | "">("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -71,15 +106,34 @@ export function CheckoutView() {
     const r = await fetchPaymentMethods();
     if (!r.ok) {
       setLoadError(r.message);
-      setInfo({ configured: true, methods: [] });
+      setInfo({ configured: true, methods: [], providers: [] });
       return;
     }
     setInfo(r);
-    setSelected((cur) => cur || (r.methods.find((m) => m.id === "bank_transfer") ?? r.methods[0])?.id || "");
+    const providersList = r.providers ?? [];
+    const paystackEntry = providersList.find((p) => p.id === "paystack");
+    const bachsEntry = providersList.find((p) => p.id === "bachs");
+
+    const preferredMethod = (r.methods.find((m) => m.id === "bank_transfer") ?? r.methods[0])?.id || "";
+    setSelected((cur) => cur || preferredMethod);
+
+    setProvider((cur) => {
+      if (cur) {
+        const curAvail = providersList.find((p) => p.id === cur)?.available;
+        if (curAvail) return cur;
+      }
+      if (requestedProvider && providersList.find((p) => p.id === requestedProvider)?.available) {
+        return requestedProvider;
+      }
+      if (paystackEntry?.available) return "paystack";
+      if (bachsEntry?.available || r.methods.length > 0) return "bachs";
+      return "";
+    });
   };
 
   useEffect(() => {
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -110,10 +164,57 @@ export function CheckoutView() {
   const owned = ent.has(product.id);
   const baseAmount = priceFor(product.id, ent.grants);
   const methods = info?.methods ?? null;
-  const chosen = methods?.find((m) => m.id === selected);
-  const breakdown = chosen ? calculateFee(baseAmount, chosen.id) : null;
+
+  const providersList: AvailableProvider[] =
+    info?.providers && info.providers.length > 0
+      ? info.providers
+      : [
+          {
+            ...PAYMENT_PROVIDERS.paystack,
+            available: false,
+            mode: null,
+            reason: "missing",
+            feeNgn: 0,
+            feeSummary: "No extra processing fee added",
+          },
+          {
+            ...PAYMENT_PROVIDERS.bachs,
+            available: (methods?.length ?? 0) > 0,
+            mode: info?.mode ?? null,
+            reason: info?.reason ?? null,
+            methods: methods ?? [],
+          },
+        ];
+
+  const paystackProvider = providersList.find((p) => p.id === "paystack");
+  const bachsProvider = providersList.find((p) => p.id === "bachs");
+  const anyProviderAvailable = providersList.some((p) => p.available);
+  const activeProvider: PaymentProvider | "" =
+    provider && providersList.find((p) => p.id === provider)?.available ? provider : "";
+  const activeProviderObj = activeProvider ? providersList.find((p) => p.id === activeProvider) : undefined;
+  const fallbackProvider: PaymentProvider | undefined =
+    activeProvider === "paystack" && bachsProvider?.available
+      ? "bachs"
+      : activeProvider === "bachs" && paystackProvider?.available
+        ? "paystack"
+        : undefined;
+
+  const chosenBachsMethod = methods?.find((m) => m.id === selected);
+  const breakdown =
+    activeProvider === "paystack"
+      ? calculateProviderFee(baseAmount, "paystack")
+      : activeProvider === "bachs" && chosenBachsMethod
+        ? calculateProviderFee(baseAmount, "bachs", chosenBachsMethod.id)
+        : null;
+
   const emailValid = EMAIL_RE.test(email.trim());
-  const canPay = !!chosen && !!breakdown && emailValid && hydrated && !busy;
+  const canPay =
+    !!activeProvider &&
+    (activeProvider === "paystack" || !!chosenBachsMethod) &&
+    !!breakdown &&
+    emailValid &&
+    hydrated &&
+    !busy;
   const effectiveReportToken = reportTokenParam || savedReportToken || undefined;
 
   const resumable = hydrated
@@ -121,6 +222,11 @@ export function CheckoutView() {
     : undefined;
 
   const back = () => (window.history.length > 1 ? router.back() : router.push("/pricing"));
+
+  const switchProvider = (next: PaymentProvider) => {
+    setProvider(next);
+    setMsg(null);
+  };
 
   const checkResumable = async () => {
     if (!resumable) return;
@@ -135,7 +241,8 @@ export function CheckoutView() {
   };
 
   const pay = async () => {
-    if (!chosen || !breakdown || inFlight.current) return;
+    if (!activeProvider || !breakdown || inFlight.current) return;
+    if (activeProvider === "bachs" && !chosenBachsMethod) return;
     const e = email.trim().toLowerCase();
     if (!EMAIL_RE.test(e)) {
       setEmailTouched(true);
@@ -146,7 +253,8 @@ export function CheckoutView() {
     setBusy(true);
     setMsg(null);
     const r = await startCheckout(product.id, e, {
-      method: chosen.id,
+      provider: activeProvider,
+      method: activeProvider === "bachs" ? chosenBachsMethod?.id : undefined,
       expectedTotalNgn: breakdown.totalNgn,
       reportToken: effectiveReportToken,
     });
@@ -158,10 +266,17 @@ export function CheckoutView() {
     } else if (r.kind === "total-changed") {
       setMsg({ kind: "warn", text: r.message, retry: true });
     } else {
-      setMsg({ kind: "danger", text: r.message, retry: r.retryable !== false });
+      setMsg({
+        kind: "danger",
+        text: r.message,
+        retry: r.retryable !== false,
+        switchTo: fallbackProvider,
+      });
       if (r.code === "not_configured") void load();
     }
   };
+
+  const isTestOrSandbox = activeProviderObj?.mode === "test" || activeProviderObj?.mode === "sandbox";
 
   return (
     <div className="mx-auto max-w-xl pb-10">
@@ -182,6 +297,7 @@ export function CheckoutView() {
         </div>
       )}
 
+      {/* Product & live price breakdown */}
       <div className="px-4 pt-5 sm:px-6">
         <div className="rounded-2xl border bg-white p-4">
           <div className="flex items-start justify-between gap-4">
@@ -195,7 +311,7 @@ export function CheckoutView() {
             </div>
           </div>
 
-          {hydrated && breakdown && chosen && (
+          {hydrated && breakdown && activeProvider && (
             <div className="mt-3 border-t pt-3">
               <dl className="space-y-1.5 text-sm">
                 <div className="flex items-center justify-between text-muted">
@@ -204,7 +320,9 @@ export function CheckoutView() {
                 </div>
                 <div className="flex items-center justify-between text-muted">
                   <dt>
-                    Bachs processing fee ({chosen.label} · {chosen.id === "bank_transfer" ? "1.5%" : "2%"})
+                    {activeProvider === "paystack"
+                      ? "Processing fee (Paystack)"
+                      : `Bachs processing fee (${chosenBachsMethod?.label ?? "Bank Transfer"} · ${chosenBachsMethod?.id === "bank_transfer" ? "1.5%" : "2%"})`}
                   </dt>
                   <dd className="tabular-nums" data-fee-amount>
                     {formatNairaExact(breakdown.feeNgn)}
@@ -218,9 +336,11 @@ export function CheckoutView() {
                 </div>
               </dl>
               <p className="mt-2 text-xs text-muted">
-                {chosen.id === "bank_transfer"
-                  ? `Bachs charges a 1.5% processing fee on Nigerian bank transfers (capped at ₦2,000). JapaPlan receives ${formatNairaExact(breakdown.priceNgn)} for your report.`
-                  : `Bachs charges a 2% processing fee on Nigerian debit cards. JapaPlan receives ${formatNairaExact(breakdown.priceNgn)} for your report.`}
+                {activeProvider === "paystack"
+                  ? `No extra processing fee is added when you pay with Paystack. You pay ${formatNairaExact(breakdown.totalNgn)} in total.`
+                  : chosenBachsMethod?.id === "bank_transfer"
+                    ? `Bachs charges a 1.5% processing fee on Nigerian bank transfers (capped at ₦2,000). JapaPlan receives ${formatNairaExact(breakdown.priceNgn)} for your report.`
+                    : `Bachs charges a 2% processing fee on Nigerian debit cards. JapaPlan receives ${formatNairaExact(breakdown.priceNgn)} for your report.`}
               </p>
             </div>
           )}
@@ -255,7 +375,9 @@ export function CheckoutView() {
           {cancelled && !msg && (
             <div className="px-4 pt-4 sm:px-6">
               <Alert variant="info" role="status">
-                <p>You returned from Bachs before completing payment. Nothing unlocks unless payment is confirmed. You can try again below or resume an open payment.</p>
+                <p>
+                  You returned before completing payment. Nothing unlocks unless payment is confirmed. You can try again below, resume an open payment, or switch payment providers.
+                </p>
               </Alert>
             </div>
           )}
@@ -268,8 +390,9 @@ export function CheckoutView() {
                     <Clock className="size-4 shrink-0" /> You have an unfinished payment for this report
                   </p>
                   <p className="text-xs">
-                    Payment ID <span className="font-mono">{resumable.reference}</span>
-                    {resumable.totalNgn ? ` · ${formatNairaExact(resumable.totalNgn)}` : ""}. If you already sent a transfer, wait a few minutes and click Check status instead of starting a second payment.
+                    Reference <span className="font-mono">{resumable.reference}</span>
+                    {resumable.provider ? ` (${resumable.provider === "paystack" ? "Paystack" : "Bachs"})` : ""}
+                    {resumable.totalNgn ? ` · ${formatNairaExact(resumable.totalNgn)}` : ""}. If you already paid, wait a few minutes and click Check status instead of starting a second payment.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button asChild size="sm">
@@ -289,15 +412,18 @@ export function CheckoutView() {
             </div>
           )}
 
+          {/* Provider selection section */}
           <div className="mt-5 bg-surface px-4 py-4 sm:px-6">
             <h2 className="text-lg font-semibold text-navy-950">How would you like to pay?</h2>
-            <p className="text-sm text-muted">Choose a payment method. Bachs adds its processing fee on top of the report price.</p>
+            <p className="text-sm text-muted">
+              Both options unlock the exact same Full Migration Report. You can switch providers at any time before paying.
+            </p>
           </div>
 
-          {methods === null ? (
+          {info === null ? (
             <div aria-busy="true" aria-label="Loading payment options">
               {[0, 1].map((i) => (
-                <div key={i} className="h-[76px] animate-pulse border-b bg-white" />
+                <div key={i} className="h-[80px] animate-pulse border-b bg-white" />
               ))}
             </div>
           ) : loadError ? (
@@ -311,13 +437,13 @@ export function CheckoutView() {
                 </div>
               </Alert>
             </div>
-          ) : !info?.configured || methods.length === 0 ? (
+          ) : !anyProviderAvailable ? (
             <div className="px-4 py-5 sm:px-6">
               <Alert variant="warn" role="status" data-unavailable-reason={info?.reason ?? "unknown"}>
                 <div>
                   <p className="font-medium">Online payment is temporarily unavailable</p>
                   <p className="mt-1">
-                    {UNAVAILABLE_TEXT[info?.reason ?? ""] ?? "Online payment is not available right now."} Nothing has been charged. All free planning tools still work, and you can check again at any time.
+                    {UNAVAILABLE_TEXT[info?.reason ?? ""] ?? "Online payment is not available right now."} All free planning tools still work, and you can check again at any time.
                   </p>
                   <Button size="sm" variant="outline" className="mt-3" onClick={load}>
                     Check again
@@ -326,54 +452,136 @@ export function CheckoutView() {
               </Alert>
             </div>
           ) : (
-            <div role="radiogroup" aria-label="Payment method">
-              {methods.map((m, i) => {
-                const on = selected === m.id;
-                const methodFee = calculateFee(baseAmount, m.id);
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => {
-                      setSelected(m.id);
-                      setMsg(null);
-                    }}
-                    disabled={busy}
-                    className={cn(
-                      "flex min-h-[76px] w-full items-center gap-4 border-b px-4 py-3 text-left transition-colors sm:px-6",
-                      on ? "bg-brand-50 shadow-[inset_3px_0_0_var(--color-brand-600)]" : "bg-white hover:bg-surface",
-                    )}
-                  >
-                    <span className="grid w-8 shrink-0 place-items-center">
-                      <MethodIcon id={m.id} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span data-method-label className="text-[17px] text-navy-950">
-                          {m.label}
-                        </span>
-                        {i === 0 && m.id === "bank_transfer" && (
-                          <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-medium text-brand-800">Most popular</span>
-                        )}
-                        {hydrated && (
-                          <span className="text-xs font-medium text-muted">
-                            +{formatNairaExact(methodFee.feeNgn)} fee
-                          </span>
-                        )}
-                      </span>
-                      <span className="block text-xs leading-snug text-muted">{m.hint}</span>
-                    </span>
-                    <span
-                      className={cn("grid size-6 shrink-0 place-items-center rounded-full border-2", on ? "border-brand-600 bg-brand-600 text-white" : "border-navy-950/70")}
-                      aria-hidden
+            <div className="space-y-4">
+              {/* Two-provider selector: Paystack (recommended) and Bachs */}
+              <div role="radiogroup" aria-label="Payment provider" className="divide-y border-b bg-white">
+                {providersList.map((prov) => {
+                  const isSelected = activeProvider === prov.id;
+                  const disabled = busy || !prov.available;
+                  const provFee =
+                    prov.id === "paystack"
+                      ? calculateProviderFee(baseAmount, "paystack")
+                      : calculateProviderFee(baseAmount, "bachs", chosenBachsMethod?.id ?? "bank_transfer");
+                  return (
+                    <button
+                      key={prov.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      disabled={disabled}
+                      data-provider-option={prov.id}
+                      onClick={() => switchProvider(prov.id)}
+                      className={cn(
+                        "flex min-h-[82px] w-full items-center gap-4 px-4 py-3.5 text-left transition-colors sm:px-6",
+                        isSelected
+                          ? "bg-brand-50 shadow-[inset_3px_0_0_var(--color-brand-600)]"
+                          : prov.available
+                            ? "bg-white hover:bg-surface"
+                            : "cursor-not-allowed bg-surface/50 opacity-60",
+                      )}
                     >
-                      {on && <Check className="size-3.5" strokeWidth={3} />}
-                    </span>
-                  </button>
-                );
-              })}
+                      <span className="grid size-10 shrink-0 place-items-center rounded-xl border bg-white">
+                        <ProviderIcon id={prov.id} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span data-provider-label className="text-[17px] font-medium text-navy-950">
+                            {prov.label}
+                          </span>
+                          {prov.recommended && prov.available && (
+                            <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-medium text-brand-800">
+                              Recommended
+                            </span>
+                          )}
+                          {!prov.available && (
+                            <span className="rounded-full bg-navy-100 px-2 py-0.5 text-[11px] font-medium text-muted">
+                              Unavailable right now
+                            </span>
+                          )}
+                          {hydrated && prov.available && (
+                            <span className="text-xs font-medium text-muted">
+                              {prov.id === "paystack"
+                                ? `${formatNairaExact(provFee.totalNgn)} total`
+                                : `+${formatNairaExact(provFee.feeNgn)} fee`}
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-snug text-muted">{prov.description}</span>
+                      </span>
+                      <span
+                        className={cn(
+                          "grid size-6 shrink-0 place-items-center rounded-full border-2",
+                          isSelected ? "border-brand-600 bg-brand-600 text-white" : "border-navy-950/60",
+                        )}
+                        aria-hidden
+                      >
+                        {isSelected && <Check className="size-3.5" strokeWidth={3} />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Bachs corridor selector when Bachs is active */}
+              {activeProvider === "bachs" && methods && methods.length > 0 && (
+                <div>
+                  <div className="bg-surface/70 px-4 py-2.5 sm:px-6">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted">Bachs payment method</p>
+                  </div>
+                  <div role="radiogroup" aria-label="Payment method">
+                    {methods.map((m, i) => {
+                      const on = selected === m.id;
+                      const methodFee = calculateFee(baseAmount, m.id);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          onClick={() => {
+                            setSelected(m.id);
+                            setMsg(null);
+                          }}
+                          disabled={busy}
+                          className={cn(
+                            "flex min-h-[76px] w-full items-center gap-4 border-b px-4 py-3 text-left transition-colors sm:px-6",
+                            on ? "bg-brand-50 shadow-[inset_3px_0_0_var(--color-brand-600)]" : "bg-white hover:bg-surface",
+                          )}
+                        >
+                          <span className="grid w-8 shrink-0 place-items-center">
+                            <MethodIcon id={m.id} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex flex-wrap items-center gap-2">
+                              <span data-method-label className="text-[17px] text-navy-950">
+                                {m.label}
+                              </span>
+                              {i === 0 && m.id === "bank_transfer" && (
+                                <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-medium text-brand-800">Most popular</span>
+                              )}
+                              {hydrated && (
+                                <span className="text-xs font-medium text-muted">
+                                  +{formatNairaExact(methodFee.feeNgn)} fee
+                                </span>
+                              )}
+                            </span>
+                            <span className="block text-xs leading-snug text-muted">{m.hint}</span>
+                          </span>
+                          <span
+                            className={cn(
+                              "grid size-6 shrink-0 place-items-center rounded-full border-2",
+                              on ? "border-brand-600 bg-brand-600 text-white" : "border-navy-950/70",
+                            )}
+                            aria-hidden
+                          >
+                            {on && <Check className="size-3.5" strokeWidth={3} />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -394,20 +602,27 @@ export function CheckoutView() {
               />
               {emailTouched && !emailValid && (
                 <p className="text-xs text-danger-600" role="alert">
-                  {email.trim() ? "That email address does not look right. Check it for typos." : "Enter your email address so Bachs can send your receipt."}
+                  {email.trim()
+                    ? "That email address does not look right. Check it for typos."
+                    : "Enter your email address so your payment receipt can be sent."}
                 </p>
               )}
               <p id="pay-email-help" className="text-xs text-muted">
-                Bachs sends your receipt here. Keep your payment ID (<span className="font-mono">chk_...</span>) from the confirmation page to restore your purchase on another device.
+                Your receipt is sent here. Keep your payment reference from the confirmation page to restore your report on another device.
               </p>
             </div>
 
-            {selected === "bank_transfer" && (
+            {activeProvider === "paystack" && (
+              <p className="rounded-xl bg-info-50 px-3 py-2 text-xs text-info-700">
+                You will be taken to Paystack&apos;s secure checkout to pay ₦{baseAmount.toLocaleString("en-NG")} using your debit card, bank transfer, or USSD.
+              </p>
+            )}
+            {activeProvider === "bachs" && selected === "bank_transfer" && (
               <p className="rounded-xl bg-info-50 px-3 py-2 text-xs text-info-700">
                 Bachs will show you a one-time Nigerian bank account number. Transfer the exact total shown on Bachs from any bank app.
               </p>
             )}
-            {selected === "card" && (
+            {activeProvider === "bachs" && selected === "card" && (
               <p className="rounded-xl bg-info-50 px-3 py-2 text-xs text-info-700">
                 Pay securely on Bachs with your Nigerian card. Your bank may send an OTP to approve the payment.
               </p>
@@ -417,16 +632,23 @@ export function CheckoutView() {
               <Alert variant={msg.kind} role="status">
                 <div className="space-y-2">
                   <p>{msg.text}</p>
-                  {msg.retry && (
-                    <Button size="sm" variant="outline" onClick={pay} disabled={!canPay}>
-                      Try again
-                    </Button>
-                  )}
-                  {msg.kind === "success" && (
-                    <Button asChild size="sm">
-                      <Link href={effectiveReportToken ? `/report/${effectiveReportToken}` : "/reports"}>Open my report</Link>
-                    </Button>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {msg.retry && (
+                      <Button size="sm" variant="outline" onClick={pay} disabled={!canPay}>
+                        Try again
+                      </Button>
+                    )}
+                    {msg.switchTo && (
+                      <Button size="sm" variant="brand" onClick={() => switchProvider(msg.switchTo!)}>
+                        Switch to {msg.switchTo === "paystack" ? "Paystack" : "Bachs"}
+                      </Button>
+                    )}
+                    {msg.kind === "success" && (
+                      <Button asChild size="sm">
+                        <Link href={effectiveReportToken ? `/report/${effectiveReportToken}` : "/reports"}>Open my report</Link>
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </Alert>
             )}
@@ -434,7 +656,7 @@ export function CheckoutView() {
             <Button size="lg" variant="brand" className="h-14 w-full text-base" onClick={pay} disabled={!canPay}>
               {busy ? (
                 <>
-                  <Loader2 className="animate-spin" /> Taking you to Bachs...
+                  <Loader2 className="animate-spin" /> Taking you to {activeProvider === "paystack" ? "Paystack" : "Bachs"}...
                 </>
               ) : (
                 <>
@@ -442,21 +664,32 @@ export function CheckoutView() {
                 </>
               )}
             </Button>
-            {!chosen && methods && methods.length > 0 && <p className="text-center text-xs text-muted">Choose a payment method to continue.</p>}
-            {chosen && !emailValid && <p className="text-center text-xs text-muted">Enter your email address to continue.</p>}
-            {info?.mode === "sandbox" && methods && methods.length > 0 && (
+            {activeProvider && (
+              <p className="text-center text-xs text-muted">
+                Selected provider: <span className="font-medium text-navy-950">{activeProvider === "paystack" ? "Paystack" : "Bachs"}</span>
+              </p>
+            )}
+            {!activeProvider && anyProviderAvailable && (
+              <p className="text-center text-xs text-muted">Choose a payment provider to continue.</p>
+            )}
+            {activeProvider && !emailValid && (
+              <p className="text-center text-xs text-muted">Enter your email address to continue.</p>
+            )}
+            {isTestOrSandbox && anyProviderAvailable && (
               <p className="rounded-xl bg-warn-50 px-3 py-2 text-center text-xs text-warn-700">
-                Sandbox mode: this site is using Bachs sandbox keys, so no real money will move.
+                {activeProvider === "paystack"
+                  ? "Test mode: Paystack is running with test keys, so no real money will move."
+                  : "Sandbox mode: this site is using Bachs sandbox keys, so no real money will move."}
               </p>
             )}
 
             <p className="flex items-start justify-center gap-1.5 text-center text-xs text-muted">
-              <ShieldCheck className="mt-px size-3.5 shrink-0" /> Payments are processed by Bachs. We confirm every payment with Bachs on our server before anything unlocks, and we never see your card or bank login.
+              <ShieldCheck className="mt-px size-3.5 shrink-0" /> We verify every payment directly with {activeProvider === "paystack" ? "Paystack" : "Bachs"} on our server before unlocking your report, and we never see your card or bank login.
             </p>
             <p className="text-center text-xs text-muted">
               Already paid?{" "}
               <Link href="/dashboard#restore" className="font-medium text-brand-700 underline">
-                Restore access with your payment ID
+                Restore access with your payment reference
               </Link>
               . Your plan answers (not your name) are saved with the payment so you can restore the report on another device.{" "}
               <Link href="/privacy" className="underline">

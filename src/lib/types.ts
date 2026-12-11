@@ -431,8 +431,11 @@ export type DocumentStatus = "not-started" | "in-progress" | "ready";
 
 export type ProductId = "eligibility_report" | "budget_report" | "roadmap" | "bundle";
 
+export type PaymentProviderName = "paystack" | "bachs";
+
 export interface PurchaseReceipt {
   reference: string;
+  provider?: PaymentProviderName;
   productId: ProductId;
   amountKobo: number;
   currency: "NGN";
@@ -444,8 +447,9 @@ export interface PurchaseReceipt {
 }
 
 export interface PendingPayment {
-  /** Bachs checkout session ID (chk_…) or legacy Paystack reference (jp_…). */
+  /** Bachs checkout session ID (chk_...) or Paystack reference (jp-ps-... / jp_...). */
   reference: string;
+  provider?: PaymentProviderName;
   productId: ProductId;
   createdAt: string;
   email: string;
@@ -457,8 +461,8 @@ export interface PendingPayment {
   feeNgn?: number;
   /** Total in NGN (product price + processing fee). */
   totalNgn?: number;
-  /** Bachs hosted checkout URL so the buyer can resume an unexpired payment. */
+  /** Hosted checkout URL so the buyer can resume an unexpired payment. */
   checkoutUrl?: string;
-  /** ISO 8601 expiry timestamp returned by Bachs. */
+  /** ISO 8601 expiry timestamp returned by the provider. */
   expiresAt?: string;
 }

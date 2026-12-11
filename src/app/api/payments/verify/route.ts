@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 const body = z.object({ reference: z.string().max(100) });
 
 function mapFailureStatus(state: string): Exclude<PurchaseStatus, "verified"> | null {
-  if (state === "failed" || state === "expired" || state === "underpaid") return state;
+  if (state === "failed" || state === "expired" || state === "underpaid" || state === "refunded") return state;
   if (state === "abandoned") return "cancelled";
   return null;
 }
@@ -25,11 +25,13 @@ export async function POST(req: Request) {
     if (result.ok) {
       const recorded = await recordVerifiedPurchase({
         reference: result.receipt.reference,
+        provider: result.receipt.provider,
         email: result.receipt.email,
         productId: result.receipt.productId,
         amountNgn: Math.round(result.receipt.amountKobo / 100),
         paidAt: result.receipt.paidAt,
         reportToken: result.reportToken,
+        providerMetadata: result.providerMetadata,
       }).catch((err) => {
         console.error("[verify] Failed to persist verified purchase", err);
         return { duplicate: false, reportToken: result.reportToken };
@@ -42,7 +44,12 @@ export async function POST(req: Request) {
         reference: result.receipt.reference,
         origin,
       }).catch((err) => console.error("[verify] Full report email error", err));
-      return json({ status: "success", receipt: result.receipt, reportToken: reportToken ?? null });
+      return json({
+        status: "success",
+        provider: result.receipt.provider ?? "bachs",
+        receipt: result.receipt,
+        reportToken: reportToken ?? null,
+      });
     }
     const mappedStatus = mapFailureStatus(result.state);
     if (mappedStatus) {

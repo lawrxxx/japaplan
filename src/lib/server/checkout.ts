@@ -2,7 +2,13 @@ import "server-only";
 
 import { z } from "zod";
 import { INDIVIDUAL_PRODUCTS, isPurchasableProductId, priceFor, products } from "@/data/products";
-import { PAYMENT_METHOD_IDS, calculateFee, type FeeBreakdown } from "@/data/payment-methods";
+import {
+  PAYMENT_METHOD_IDS,
+  PAYMENT_PROVIDER_IDS,
+  calculateProviderFee,
+  type FeeBreakdown,
+  type PaymentProvider,
+} from "@/data/payment-methods";
 import type { ProductId, PurchaseReceipt } from "@/lib/types";
 import { emailSchema, profileSchema, referenceList } from "@/lib/validation";
 import { APP_TAG, entitlementsFor } from "./entitlements";
@@ -15,14 +21,16 @@ export const checkoutBody = z.object({
   email: emailSchema,
   clientId: z.string().regex(/^jp_[a-f0-9]{24}$/),
   ownedReferences: referenceList.optional().default([]),
-  /** The payment method the buyer picked. Must be enabled on the Bachs account. */
-  method: z.enum(PAYMENT_METHOD_IDS),
-  /** The total (product price + published processing fee) shown to the buyer before redirect. */
+  /** Payment provider: Paystack or Bachs. Defaults to "bachs" when only a Bachs method is passed for backwards compatibility. */
+  provider: z.enum(PAYMENT_PROVIDER_IDS).optional(),
+  /** Required when provider is "bachs". Optional when provider is "paystack". */
+  method: z.enum(PAYMENT_METHOD_IDS).optional(),
+  /** The total (product price + applicable fee) shown to the buyer before redirect. */
   expectedTotalNgn: z.number().positive().max(1e9).optional(),
   /** Optional saved free report token to unlock once payment is verified. */
   reportToken: z.string().regex(REPORT_TOKEN_RE).optional(),
-  /** Optional client attempt ID reused across timeout retries so Bachs Idempotency-Key prevents duplicate sessions. */
-  attemptId: z.string().regex(/^jp_att_[a-f0-9]{16,32}$/).optional(),
+  /** Optional client attempt ID reused across timeout retries so duplicate sessions are prevented. */
+  attemptId: z.string().regex(/^(?:jp_att_[a-f0-9]{16,32}|jp-ps-[a-z0-9-]{12,64})$/).optional(),
   snapshot: z.object({ profile: profileSchema, pathwaySlug: z.string().max(80) }).nullable().optional().default(null),
 });
 export type CheckoutBody = z.infer<typeof checkoutBody>;
@@ -31,22 +39,25 @@ export type Prepared =
   | { ok: false; status: number; body: Record<string, unknown> }
   | {
       ok: true;
+      provider: PaymentProvider;
       productId: ProductId;
       productName: string;
       email: string;
-      method: EnabledMethod;
+      method: EnabledMethod | null;
       finalNgn: number;
       fee: FeeBreakdown;
       reference: string;
+      idempotencyKey: string;
       reportToken?: string;
       metadata: Record<string, unknown>;
       provenReceipts: PurchaseReceipt[];
     };
 
 /**
- * Everything that must be true before creating a Bachs checkout session.
+ * Shared checkout preparation for both Paystack and Bachs.
  * The price always comes from the server catalogue; the browser never sets the charge amount.
- * The processing fee is added by Bachs (`customer_bears_fee: true`), never added to `finalNgn`.
+ * - Paystack: charges exact report price in kobo (`finalNgn * 100`, 0 added customer fee).
+ * - Bachs: sends `finalNgn` with `customer_bears_fee: true` so Bachs adds its published NGN fee once.
  */
 export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
   if (!isPurchasableProductId(input.productId)) {
@@ -61,18 +72,31 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
     };
   }
   const productId = input.productId as ProductId;
-  const method = await enabledMethod(input.method);
-  if (!method) {
-    return {
-      ok: false,
-      status: 400,
-      body: { error: "That payment method is not available right now. Please choose another one.", code: "unsupported_method", retryable: true },
-    };
+  const provider: PaymentProvider = input.provider ?? "bachs";
+
+  let method: EnabledMethod | null = null;
+  if (provider === "bachs") {
+    if (!input.method) {
+      return {
+        ok: false,
+        status: 400,
+        body: { error: "Choose a Bachs payment method to continue.", code: "unsupported_method", retryable: true },
+      };
+    }
+    const found = await enabledMethod(input.method);
+    if (!found) {
+      return {
+        ok: false,
+        status: 400,
+        body: { error: "That payment method is not available right now. Please choose another one or try Paystack.", code: "unsupported_method", retryable: true },
+      };
+    }
+    method = found;
   }
 
   const { email, clientId, ownedReferences, expectedTotalNgn, reportToken, attemptId, snapshot } = input;
 
-  // 1. Verify purchases this browser can prove with Bachs (and legacy Paystack if configured).
+  // 1. Verify purchases this browser can prove with either provider.
   const proven = await entitlementsFor(ownedReferences);
   const provenProducts = proven.receipts.map((r) => r.productId);
   if (priceFor(productId, provenProducts) === 0) {
@@ -90,9 +114,9 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
       : [];
   const creditedProducts = proven.receipts.filter((r) => credited.includes(r.reference)).map((r) => r.productId);
   const finalNgn = priceFor(productId, productId === "bundle" ? creditedProducts : []);
-  const fee = calculateFee(finalNgn, method.id);
+  const fee = calculateProviderFee(finalNgn, provider, method?.id);
 
-  // 3. Guard against stale totals (e.g. upgrade credit changed or price mismatch on screen).
+  // 3. Guard against stale totals (e.g. upgrade credit changed or price/provider mismatch on screen).
   if (expectedTotalNgn !== undefined && Math.round(expectedTotalNgn * 100) !== fee.totalKobo) {
     return {
       ok: false,
@@ -108,22 +132,32 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
     };
   }
 
-  const reference = attemptId || `jp_${Date.now().toString(36)}_${randomId().slice(0, 16)}`;
+  // Paystack allows only alphanumeric, '-', '.', and '=' in reference; Bachs accepts underscores.
+  const reference =
+    provider === "paystack"
+      ? attemptId && attemptId.startsWith("jp-ps-")
+        ? attemptId
+        : `jp-ps-${Date.now().toString(36)}-${randomId().slice(0, 14)}`
+      : attemptId && attemptId.startsWith("jp_att_")
+        ? attemptId
+        : `jp_${Date.now().toString(36)}_${randomId().slice(0, 16)}`;
+
   const planSnapshot = snapshot ? JSON.stringify(snapshot) : "";
   const metadata: Record<string, unknown> = {
     app: APP_TAG,
+    provider,
     product_id: productId,
     client_id: clientId,
-    payment_method: method.id,
-    corridor: method.corridor,
+    ...(method ? { payment_method: method.id, corridor: method.corridor } : {}),
     ...(reportToken ? { report_token: reportToken } : {}),
     ...(credited.length ? { credited_references: JSON.stringify(credited) } : {}),
-    // Lets the buyer rebuild their report on another device with their payment ID.
+    // Lets the buyer rebuild their report on another device with their payment reference.
     ...(planSnapshot && planSnapshot.length <= 4000 ? { plan_snapshot: planSnapshot } : {}),
   };
 
   return {
     ok: true,
+    provider,
     productId,
     productName: products[productId].name,
     email,
@@ -131,6 +165,7 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
     finalNgn,
     fee,
     reference,
+    idempotencyKey: attemptId || reference,
     reportToken,
     metadata,
     provenReceipts: proven.receipts,

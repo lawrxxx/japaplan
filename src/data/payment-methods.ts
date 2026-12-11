@@ -59,6 +59,32 @@ export function paymentMethod(id: string): PaymentMethodInfo | undefined {
   return PAYMENT_METHODS.find((m) => m.id === id);
 }
 
+export type PaymentProvider = "paystack" | "bachs";
+
+export const PAYMENT_PROVIDER_IDS: [PaymentProvider, PaymentProvider] = ["paystack", "bachs"];
+
+export interface PaymentProviderInfo {
+  id: PaymentProvider;
+  label: string;
+  description: string;
+  recommended: boolean;
+}
+
+export const PAYMENT_PROVIDERS: Record<PaymentProvider, PaymentProviderInfo> = {
+  paystack: {
+    id: "paystack",
+    label: "Paystack",
+    description: "Pay securely using your debit card or another available payment method.",
+    recommended: true,
+  },
+  bachs: {
+    id: "bachs",
+    label: "Bachs",
+    description: "Pay using the available bank transfer options.",
+    recommended: false,
+  },
+};
+
 export interface FeeBreakdown {
   priceNgn: number;
   feeNgn: number;
@@ -91,4 +117,29 @@ export function calculateFee(priceNgn: number, methodId: PaymentMethodId): FeeBr
     feeKobo,
     totalKobo,
   };
+}
+
+/**
+ * Compute exact price, fee, and total for either provider.
+ * - Paystack: customer pays exact report price (₦3,000, 0 added customer fee; Paystack deducts
+ *   its local 1.5% + ₦100 merchant fee from settlement rather than adding a customer surcharge).
+ * - Bachs: customer pays Bachs's published NGN processing fee on top (1.5% bank transfer / 2% card).
+ */
+export function calculateProviderFee(
+  priceNgn: number,
+  provider: PaymentProvider,
+  bachsMethodId: PaymentMethodId = "bank_transfer",
+): FeeBreakdown {
+  if (provider === "paystack") {
+    const priceKobo = Math.max(0, Math.round(priceNgn * 100));
+    return {
+      priceNgn: priceKobo / 100,
+      feeNgn: 0,
+      totalNgn: priceKobo / 100,
+      priceKobo,
+      feeKobo: 0,
+      totalKobo: priceKobo,
+    };
+  }
+  return calculateFee(priceNgn, bachsMethodId);
 }

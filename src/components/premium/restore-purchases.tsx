@@ -17,7 +17,7 @@ export function RestorePurchases({ onRestored }: { onRestored?: () => void }) {
     e.preventDefault();
     const ref = reference.trim();
     if (!ref) {
-      setMsg({ kind: "danger", text: "Paste your payment ID first. It starts with chk_." });
+      setMsg({ kind: "danger", text: "Paste your payment reference first (starts with jp-ps- for Paystack or chk_ for Bachs)." });
       return;
     }
     setBusy(true);
@@ -34,11 +34,11 @@ export function RestorePurchases({ onRestored }: { onRestored?: () => void }) {
   return (
     <div className="space-y-4">
       <form className="space-y-2" onSubmit={restore}>
-        <Label htmlFor="r-ref">Payment ID</Label>
+        <Label htmlFor="r-ref">Payment reference</Label>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             id="r-ref"
-            placeholder="e.g. chk_2N3o4P5q6R7s8T9u"
+            placeholder="e.g. jp-ps-abc123 or chk_2N3o4P5q"
             value={reference}
             onChange={(e) => setReference(e.target.value)}
             className="font-mono"
@@ -49,8 +49,9 @@ export function RestorePurchases({ onRestored }: { onRestored?: () => void }) {
           </Button>
         </div>
         <p className="text-xs text-muted">
-          You&apos;ll find your payment ID on the confirmation page after paying (it starts with <span className="font-mono">chk_</span>). Earlier references starting with{" "}
-          <span className="font-mono">jp_</span> can also be entered here.
+          Enter your payment reference from your confirmation page or receipt email. Paystack references start with{" "}
+          <span className="font-mono">jp-ps-</span> (or <span className="font-mono">jp_</span>), and Bachs payment IDs start with{" "}
+          <span className="font-mono">chk_</span>.
         </p>
       </form>
 

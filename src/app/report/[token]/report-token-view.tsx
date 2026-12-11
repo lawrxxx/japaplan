@@ -423,7 +423,7 @@ export function ReportTokenView({ token }: { token: string }) {
                   </p>
                   <p className="inline-flex items-center gap-1.5 text-xs text-muted">
                     <ShieldCheck className="size-3.5 text-brand-700" />
-                    Secure payment via Bachs · Reuses your saved answers automatically
+                    Secure payment via Paystack or Bachs · Reuses your saved answers automatically
                   </p>
                 </div>
 
@@ -751,7 +751,7 @@ export function ReportTokenView({ token }: { token: string }) {
                     </Link>
                   </Button>
                   <p className="flex items-center justify-center gap-1.5 text-xs text-white/70">
-                    <ShieldCheck className="size-3.5 text-brand-100" /> Secure payment via Bachs
+                    <ShieldCheck className="size-3.5 text-brand-100" /> Secure payment via Paystack or Bachs
                   </p>
                 </div>
               </div>
@@ -801,7 +801,7 @@ export function ReportTokenView({ token }: { token: string }) {
                   </Link>
                 </Button>
                 <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] text-muted">
-                  <ShieldCheck className="size-3.5 text-brand-700" /> Secure payment via Bachs
+                  <ShieldCheck className="size-3.5 text-brand-700" /> Secure payment via Paystack or Bachs
                 </p>
               </div>
 

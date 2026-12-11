@@ -538,14 +538,20 @@ export async function neonRecordAnalyticsEvent(input: {
 
 export async function neonRecordInitiatedPurchase(input: {
   reference: string;
+  provider?: "paystack" | "bachs";
   email: string;
   productId: ProductId;
   amountNgn: number;
   reportToken?: string;
+  idempotencyKey?: string;
+  providerMetadata?: Record<string, unknown>;
+  status?: "initiated" | "pending";
 }): Promise<void> {
   const sql = getSql();
   const now = new Date().toISOString();
   const email = input.email.trim().toLowerCase();
+  const provider = input.provider ?? "bachs";
+  const initialStatus = input.status ?? "initiated";
 
   const contact = (await sql`SELECT id FROM contacts WHERE email = ${email} LIMIT 1`) as Array<{ id: string }>;
   const report = input.reportToken
@@ -561,35 +567,60 @@ export async function neonRecordInitiatedPurchase(input: {
   await sql`
     INSERT INTO purchases (
       id, contact_id, report_id, report_token, payment_provider, payment_reference,
-      product_id, buyer_email, amount_ngn, currency, payment_status, created_at, updated_at
+      product_id, buyer_email, amount_ngn, currency, payment_status,
+      idempotency_key, provider_metadata, created_at, updated_at
     ) VALUES (
-      ${newId("pur")}, ${contactId}, ${reportId}, ${input.reportToken ?? null}, 'bachs',
-      ${input.reference}, ${input.productId}, ${email}, ${input.amountNgn}, 'NGN', 'pending', ${now}, ${now}
+      ${newId("pur")}, ${contactId}, ${reportId}, ${input.reportToken ?? null}, ${provider},
+      ${input.reference}, ${input.productId}, ${email}, ${input.amountNgn}, 'NGN', ${initialStatus},
+      ${input.idempotencyKey ?? null},
+      ${input.providerMetadata ? JSON.stringify(input.providerMetadata) : null}::jsonb,
+      ${now}, ${now}
     )
     ON CONFLICT (payment_reference) DO NOTHING
   `;
 }
 
-export async function neonUpdatePurchaseStatus(reference: string, status: Exclude<PurchaseStatus, "verified">): Promise<void> {
+export async function neonUpdatePurchaseStatus(
+  reference: string,
+  status: Exclude<PurchaseStatus, "verified">,
+  providerMetadata?: Record<string, unknown>,
+): Promise<void> {
   const sql = getSql();
+  const now = new Date().toISOString();
+  if (status === "refunded") {
+    await sql`
+      UPDATE purchases
+      SET payment_status = 'refunded',
+          provider_metadata = COALESCE(${providerMetadata ? JSON.stringify(providerMetadata) : null}::jsonb, provider_metadata),
+          updated_at = ${now}
+      WHERE payment_reference = ${reference}
+    `;
+    return;
+  }
   await sql`
     UPDATE purchases
-    SET payment_status = ${status}, updated_at = ${new Date().toISOString()}
+    SET payment_status = ${status},
+        provider_metadata = COALESCE(${providerMetadata ? JSON.stringify(providerMetadata) : null}::jsonb, provider_metadata),
+        updated_at = ${now}
     WHERE payment_reference = ${reference} AND payment_status <> 'verified'
   `;
 }
 
 export async function neonRecordVerifiedPurchase(input: {
   reference: string;
+  provider?: "paystack" | "bachs";
   email?: string;
   productId: ProductId;
   amountNgn: number;
   paidAt: string;
   reportToken?: string;
+  providerMetadata?: Record<string, unknown>;
 }): Promise<{ duplicate: boolean; leadId?: string; reportToken?: string }> {
   const sql = getSql();
   const now = new Date().toISOString();
   const email = input.email?.trim().toLowerCase() ?? null;
+  const inferredProvider: "paystack" | "bachs" =
+    input.provider ?? (input.reference.startsWith("jp-ps-") || input.reference.startsWith("jp_") ? "paystack" : "bachs");
 
   const existingPurchase = (await sql`
     SELECT id, payment_status, contact_id, report_id, report_token
@@ -634,20 +665,25 @@ export async function neonRecordVerifiedPurchase(input: {
   await sql`
     INSERT INTO purchases (
       id, contact_id, report_id, report_token, payment_provider, payment_reference,
-      product_id, buyer_email, amount_ngn, currency, payment_status, verified_at, created_at, updated_at
+      product_id, buyer_email, amount_ngn, currency, payment_status, verified_at,
+      provider_metadata, created_at, updated_at
     ) VALUES (
-      ${newId("pur")}, ${contactId}, ${resolvedReportId}, ${resolvedReportToken ?? null}, 'bachs',
+      ${newId("pur")}, ${contactId}, ${resolvedReportId}, ${resolvedReportToken ?? null}, ${inferredProvider},
       ${input.reference}, ${input.productId}, ${email}, ${input.amountNgn}, 'NGN', 'verified',
-      ${input.paidAt || now}, ${now}, ${now}
+      ${input.paidAt || now},
+      ${input.providerMetadata ? JSON.stringify(input.providerMetadata) : null}::jsonb,
+      ${now}, ${now}
     )
     ON CONFLICT (payment_reference) DO UPDATE SET
       contact_id = COALESCE(EXCLUDED.contact_id, purchases.contact_id),
       report_id = COALESCE(EXCLUDED.report_id, purchases.report_id),
       report_token = COALESCE(EXCLUDED.report_token, purchases.report_token),
+      payment_provider = EXCLUDED.payment_provider,
       buyer_email = COALESCE(EXCLUDED.buyer_email, purchases.buyer_email),
       amount_ngn = EXCLUDED.amount_ngn,
       payment_status = 'verified',
       verified_at = COALESCE(purchases.verified_at, EXCLUDED.verified_at),
+      provider_metadata = COALESCE(EXCLUDED.provider_metadata, purchases.provider_metadata),
       updated_at = EXCLUDED.updated_at
   `;
 
@@ -689,6 +725,7 @@ export async function neonRecordVerifiedPurchase(input: {
       reference: input.reference,
       amountNgn: input.amountNgn,
       meta: {
+        provider: inferredProvider,
         productId: input.productId,
         hadFollowupEmail,
       },

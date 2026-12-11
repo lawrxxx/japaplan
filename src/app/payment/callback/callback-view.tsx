@@ -71,13 +71,18 @@ export function CallbackView() {
     }
   };
 
+  const isPaystackRef = reference.startsWith("jp-ps-") || reference.startsWith("jp_");
+  const providerLabel = isPaystackRef ? "Paystack" : "Bachs";
+  const alternateProvider = isPaystackRef ? "bachs" : "paystack";
+  const alternateProviderLabel = isPaystackRef ? "Bachs" : "Paystack";
+
   if (busy && !result) {
     return (
       <Card className="mx-auto max-w-lg text-center">
         <CardHeader>
           <Loader2 className="mx-auto size-8 animate-spin text-muted" />
           <CardTitle className="mt-3 text-lg">Confirming your payment...</CardTitle>
-          <CardDescription>We are checking this payment with Bachs. Please keep this page open.</CardDescription>
+          <CardDescription>We are checking this payment with {providerLabel}. Please keep this page open.</CardDescription>
         </CardHeader>
       </Card>
     );
@@ -96,7 +101,7 @@ export function CallbackView() {
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="rounded-xl border bg-surface p-3 text-left">
-            <p className="text-xs text-muted">Your payment ID</p>
+            <p className="text-xs text-muted">Your payment reference</p>
             <div className="mt-1 flex items-center justify-between gap-2">
               <span className="break-all font-mono text-sm text-navy-900">{result.receipt.reference}</span>
               <CopyButton text={result.receipt.reference} />
@@ -112,9 +117,9 @@ export function CallbackView() {
             <div className="space-y-1.5 rounded-xl border bg-surface p-3 text-left text-xs text-muted" role="status">
               <p>{genMsg}</p>
               <p>
-                Your payment is confirmed. If your report does not open automatically, copy your payment ID above and{" "}
+                Your payment was successful, but your report is taking longer to unlock. Copy your payment reference above and{" "}
                 <Link href="/dashboard#restore" className="font-medium text-brand-700 underline">
-                  restore access from your dashboard
+                  restore your purchase from your dashboard
                 </Link>
                 .
               </p>
@@ -133,7 +138,10 @@ export function CallbackView() {
   const expired = result?.status === "expired";
   const abandoned = result?.status === "abandoned";
   const underpaid = result?.status === "underpaid";
+  const refunded = result?.status === "refunded";
   const failed = result?.status === "failed";
+
+  const reportSuffix = targetReportToken ? `&report=${encodeURIComponent(targetReportToken)}` : "";
 
   return (
     <Card className="mx-auto max-w-lg text-center">
@@ -146,44 +154,53 @@ export function CallbackView() {
               ? "Payment not completed"
               : underpaid
                 ? "Payment was underpaid"
-                : failed
-                  ? "Payment failed"
-                  : pending
-                    ? "Still confirming your payment"
-                    : unreachable
-                      ? "We could not reach payment verification"
-                      : "We could not verify this payment"}
+                : refunded
+                  ? "Payment refunded"
+                  : failed
+                    ? "Payment failed"
+                    : pending
+                      ? "Still confirming your payment"
+                      : unreachable
+                        ? "We could not reach payment verification"
+                        : "We could not verify this payment"}
         </CardTitle>
         <CardDescription>{result?.message}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {(pending || unreachable) && (
           <p className="text-sm text-muted">
-            If you paid by bank transfer it can take a few minutes. Your payment ID is saved so you can check again from your dashboard.
+            Your payment is still being confirmed. Please wait before trying again. Your payment reference is saved so you can check again from your dashboard.
           </p>
         )}
-        {(abandoned || failed || expired || underpaid) && (
-          <p className="text-sm text-muted">Your report has not been unlocked. You can try again with any available payment method.</p>
+        {(abandoned || failed || expired || underpaid || refunded) && (
+          <p className="text-sm text-muted">
+            Your report has not been unlocked. You can return to checkout and try again with {alternateProviderLabel} or another payment option.
+          </p>
         )}
         {failed && method === "card" && (
           <ul className="list-disc space-y-1 pl-5 text-left text-sm text-muted">
             <li>Check that your card is enabled for online payments and has enough balance.</li>
             <li>Enter the OTP your bank sends you before it expires.</li>
-            <li>If your card keeps being declined, try Bank Transfer instead. No card is needed.</li>
+            <li>If your card keeps being declined, try {alternateProviderLabel} or Bank Transfer instead.</li>
           </ul>
         )}
-        <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
           {(pending || unreachable || abandoned || expired) && (
             <Button onClick={check} disabled={busy}>
               {busy && <Loader2 className="animate-spin" />} Check again
             </Button>
           )}
-          {(abandoned || failed || expired || underpaid) && (
-            <Button asChild variant="outline">
-              <Link href={targetReportToken ? `/checkout?product=${FULL_REPORT_PRODUCT_ID}&report=${encodeURIComponent(targetReportToken)}` : `/checkout?product=${FULL_REPORT_PRODUCT_ID}`}>
-                Try again
-              </Link>
-            </Button>
+          {(abandoned || failed || expired || underpaid || refunded) && (
+            <>
+              <Button asChild variant="brand">
+                <Link href={`/checkout?product=${FULL_REPORT_PRODUCT_ID}&provider=${alternateProvider}${reportSuffix}`}>
+                  Try with {alternateProviderLabel}
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link href={`/checkout?product=${FULL_REPORT_PRODUCT_ID}${reportSuffix}`}>Back to checkout</Link>
+              </Button>
+            </>
           )}
           <Button asChild variant={pending || unreachable ? "outline" : "ghost"}>
             <Link href={targetReportToken ? `/report/${targetReportToken}` : "/plan"}>Back to my report</Link>

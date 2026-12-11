@@ -115,25 +115,44 @@ export interface AvailableMethod {
   mayBePending: boolean;
 }
 
+export interface AvailableProvider {
+  id: "paystack" | "bachs";
+  label: string;
+  description: string;
+  recommended: boolean;
+  available: boolean;
+  mode?: "test" | "sandbox" | "live" | null;
+  reason?: string | null;
+  feeNgn?: number;
+  feeSummary?: string;
+  methods?: AvailableMethod[];
+}
+
 export type MethodsReason =
   | "missing"
   | "invalid_format"
   | "sandbox_in_production"
+  | "test_in_production"
   | "invalid_base_url"
   | "mode_mismatch"
   | "rejected"
   | "no_methods"
+  | "outage"
+  | "unreachable"
+  | "unavailable"
   | null;
 
 export interface MethodsInfo {
   configured: boolean;
   /** Why checkout is off, when it is. Never contains a secret. */
   reason?: MethodsReason;
-  mode?: "sandbox" | "live" | null;
+  mode?: "sandbox" | "test" | "live" | null;
   methods: AvailableMethod[];
+  defaultProvider?: "paystack" | "bachs" | null;
+  providers?: AvailableProvider[];
 }
 
-/** Whether a pending Bachs checkout session is still unexpired and can be resumed. */
+/** Whether a pending hosted checkout session is still unexpired and can be resumed. */
 export function isPendingResumable(p: PendingPayment, nowMs = Date.now()): boolean {
   if (!p.checkoutUrl) return false;
   if (p.expiresAt) {
@@ -144,14 +163,14 @@ export function isPendingResumable(p: PendingPayment, nowMs = Date.now()): boole
   return Number.isFinite(created) && nowMs - created < 50 * 60_000;
 }
 
-/** Payment methods enabled on Bachs, in display order (Bank Transfer first, then Card). */
+/** Payment providers and methods enabled on the server (Paystack + Bachs). */
 export async function fetchPaymentMethods(): Promise<({ ok: true } & MethodsInfo) | { ok: false; message: string }> {
   try {
     const res = await fetch("/api/payments/methods", { cache: "no-store" });
     if (!res.ok) {
       return {
         ok: false,
-        message: res.status >= 500 ? "Our payment service had a temporary problem. Please try again in a moment." : "We couldn't load payment options. Please try again.",
+        message: res.status >= 500 ? "Our payment service had a temporary problem. Please try again in a moment." : "We could not load payment options. Please try again.",
       };
     }
     const data = (await res.json()) as MethodsInfo;
@@ -161,13 +180,16 @@ export async function fetchPaymentMethods(): Promise<({ ok: true } & MethodsInfo
       reason: data.reason ?? null,
       mode: data.mode ?? null,
       methods: data.methods ?? [],
+      defaultProvider: data.defaultProvider ?? (data.methods?.length ? "bachs" : null),
+      providers: data.providers ?? [],
     };
   } catch {
-    return { ok: false, message: "We couldn't load payment options. Check your connection and try again." };
+    return { ok: false, message: "We could not load payment options. Check your connection and try again." };
   }
 }
 
 interface CheckoutResponse {
+  provider?: "paystack" | "bachs";
   checkoutId?: string;
   reference?: string;
   checkoutUrl?: string;
@@ -185,30 +207,38 @@ interface CheckoutResponse {
 
 let lastAttempt: { key: string; attemptId: string } | null = null;
 
-function createAttemptId(): string {
-  const bytes = new Uint8Array(12);
+function randomHex(byteCount: number): string {
+  const bytes = new Uint8Array(byteCount);
   if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
     crypto.getRandomValues(bytes);
   } else {
     for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
   }
-  return `jp_att_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function createAttemptId(provider: "paystack" | "bachs"): string {
+  if (provider === "paystack") {
+    // Paystack requires alphanumeric + '-' only (no underscores).
+    return `jp-ps-${Date.now().toString(36)}-${randomHex(8)}`;
+  }
+  return `jp_att_${randomHex(12)}`;
 }
 
 /**
- * Start a Bachs hosted checkout session.
- * If an unexpired pending checkout already exists for the same product, method, email and total,
+ * Start a hosted checkout session on Paystack or Bachs.
+ * If an unexpired pending checkout already exists for the same provider, product, method, email and total,
  * reopens the same `checkoutUrl` instead of creating a duplicate session.
  * If a previous attempt timed out or failed over the network, reuses the same `attemptId`
- * (sent as Bachs `Idempotency-Key`) so Bachs returns the existing session instead of creating a second one.
- * The server sets the base price and Bachs adds the processing fee (`customer_bears_fee: true`).
+ * so the server checks/replays the original attempt instead of creating a duplicate charge.
  */
 export async function startCheckout(
   productId: ProductId,
   email: string,
-  opts: { method: PaymentMethodId; expectedTotalNgn: number; reportToken?: string },
+  opts: { provider?: "paystack" | "bachs"; method?: PaymentMethodId; expectedTotalNgn: number; reportToken?: string },
 ): Promise<CheckoutResult> {
   const s = getState();
+  const provider: "paystack" | "bachs" = opts.provider ?? "bachs";
   const normalizedEmail = email.trim().toLowerCase();
   update((st) => ({
     ...st,
@@ -218,8 +248,9 @@ export async function startCheckout(
 
   const existing = s.pending.find(
     (p) =>
+      (p.provider ?? "bachs") === provider &&
       p.productId === productId &&
-      p.method === opts.method &&
+      (provider === "paystack" || p.method === opts.method) &&
       p.email.toLowerCase() === normalizedEmail &&
       (p.totalNgn == null || Math.round(p.totalNgn * 100) === Math.round(opts.expectedTotalNgn * 100)) &&
       isPendingResumable(p),
@@ -229,9 +260,9 @@ export async function startCheckout(
     return { kind: "redirect", resumed: true };
   }
 
-  const attemptKey = `${productId}:${opts.method}:${normalizedEmail}:${Math.round(opts.expectedTotalNgn * 100)}`;
+  const attemptKey = `${provider}:${productId}:${opts.method ?? "default"}:${normalizedEmail}:${Math.round(opts.expectedTotalNgn * 100)}`;
   if (!lastAttempt || lastAttempt.key !== attemptKey) {
-    lastAttempt = { key: attemptKey, attemptId: createAttemptId() };
+    lastAttempt = { key: attemptKey, attemptId: createAttemptId(provider) };
   }
   const attemptId = lastAttempt.attemptId;
 
@@ -243,19 +274,23 @@ export async function startCheckout(
   let res: Awaited<ReturnType<typeof post<CheckoutResponse>>>;
   try {
     res = await post("/api/payments/initialize", {
+      provider,
       productId,
       email: normalizedEmail,
       clientId: s.clientId,
       ownedReferences: s.receipts.map((r) => r.reference).slice(0, 12),
-      method: opts.method,
+      ...(opts.method ? { method: opts.method } : {}),
       expectedTotalNgn: opts.expectedTotalNgn,
       attemptId,
       ...(opts.reportToken || s.latestReportToken ? { reportToken: opts.reportToken || s.latestReportToken } : {}),
       snapshot,
     });
   } catch {
-    // Keep lastAttempt intact so retrying after a dropped connection sends the same Idempotency-Key.
-    return { kind: "error", message: "We could not reach the payment service. No payment has been confirmed. Please check your connection and try again." };
+    // Keep lastAttempt intact so retrying after a dropped connection checks/reuses the same reference.
+    return {
+      kind: "error",
+      message: "We could not reach the payment service. Please check your connection, try again, or choose another payment option.",
+    };
   }
   const { status, data } = res;
 
@@ -279,12 +314,21 @@ export async function startCheckout(
   }
   const checkoutId = data.checkoutId || data.reference;
   if (status >= 400 || !checkoutId || !data.checkoutUrl) {
-    // Keep the same attemptId ONLY on uncertain timeout/network errors so Bachs replays any session created before timeout.
-    const uncertainOutcome = data.code === "bachs_timeout" || data.code === "bachs_unreachable";
+    // Keep attemptId on uncertain timeout/network or pending errors so retries check status first.
+    const uncertainOutcome =
+      data.code === "bachs_timeout" ||
+      data.code === "bachs_unreachable" ||
+      data.code === "paystack_timeout" ||
+      data.code === "paystack_unreachable" ||
+      data.code === "payment_pending";
     if (!uncertainOutcome) lastAttempt = null;
     return {
       kind: "error",
-      message: data.error ?? (status >= 500 ? "We could not start your payment. No payment has been confirmed. Please try again shortly." : "We could not start the payment. Please try again."),
+      message:
+        data.error ??
+        (status >= 500
+          ? "We could not start your payment. Please try again or choose another payment option."
+          : "We could not start the payment. Please try again."),
       code: data.code,
       retryable: data.retryable ?? true,
     };
@@ -294,10 +338,11 @@ export async function startCheckout(
   mergeReceipts(data.receipts ?? []);
   const pending: PendingPayment = {
     reference: checkoutId,
+    provider: data.provider ?? provider,
     productId,
     email: normalizedEmail,
     createdAt: new Date().toISOString(),
-    method: opts.method,
+    method: provider === "bachs" ? opts.method : "paystack",
     amountNgn: data.priceNgn,
     feeNgn: data.feeNgn,
     totalNgn: data.totalNgn,
@@ -318,6 +363,7 @@ export type VerifyOutcome =
         | "expired"
         | "abandoned"
         | "underpaid"
+        | "refunded"
         | "invalid"
         | "not_found"
         | "mismatch"
@@ -328,12 +374,13 @@ export type VerifyOutcome =
 
 /** Plain explanations for each verification status. Nothing unlocks unless status is success. */
 const STATUS_TEXT: Partial<Record<VerifyOutcome["status"], string>> = {
-  pending: "Bachs has not confirmed this payment yet. Bank transfers can take a few minutes. Your report will unlock once it is confirmed.",
+  pending: "Your payment is still being confirmed. Please wait before trying again. Your report will unlock once confirmation completes.",
   abandoned: "This payment was not completed. It may have been cancelled or the page was closed. If you sent a bank transfer, check again in a few minutes.",
-  expired: "This checkout session expired before payment was completed. If you already sent a bank transfer, check again in a few minutes, or start a new payment.",
-  underpaid: "The amount received was less than the total due, so your report was not unlocked. Contact us with your payment ID if you need help.",
-  failed: "The payment failed and your report was not unlocked. If money left your account, your bank will usually reverse it. Contact us with your payment ID if it does not.",
-  mismatch: "This payment does not match the price of the report, so it cannot unlock anything. Contact us with your payment ID.",
+  expired: "This checkout session expired before payment was completed. If you already sent a transfer, check again in a few minutes, or try another payment option.",
+  underpaid: "The amount received was less than the total due, so your report was not unlocked. Contact us with your payment reference if you need help.",
+  refunded: "This payment was refunded or reversed, so access is no longer active.",
+  failed: "The payment failed and your report was not unlocked. You can try again or choose another payment option.",
+  mismatch: "This payment does not match the price of the report, so it cannot unlock anything. Contact us with your payment reference.",
 };
 
 export async function verifyPayment(reference: string): Promise<VerifyOutcome> {

@@ -3,7 +3,12 @@ import "server-only";
 import type { ProductId, PurchaseReceipt } from "@/lib/types";
 import { INDIVIDUAL_PRODUCTS, expandGrants, isProductId, priceFor, products } from "@/data/products";
 import { getCheckoutSession, parseDecimalToKobo, type BachsCheckoutSession } from "./bachs";
-import { isLegacyPaystackReference, verifyLegacyPaystackReference } from "./legacy-paystack";
+import {
+  isPaystackReference,
+  paystackConfig,
+  verifyPaystackTransaction,
+  type PaystackTransaction,
+} from "./paystack";
 import { isValidReportToken } from "./report-token";
 
 export const APP_TAG = "japaplan";
@@ -13,9 +18,15 @@ export function isValidBachsCheckoutId(ref: unknown): ref is string {
   return typeof ref === "string" && BACHS_CHECKOUT_RE.test(ref);
 }
 
-/** Accepts Bachs checkout session IDs (`chk_…`) and legacy Paystack references (`jp_…`). */
+/** Accepts Bachs checkout session IDs (`chk_...`) and Paystack references (`jp-ps-...` or legacy `jp_...`). */
 export function isValidReference(ref: unknown): ref is string {
-  return isValidBachsCheckoutId(ref) || isLegacyPaystackReference(ref);
+  return isValidBachsCheckoutId(ref) || isPaystackReference(ref);
+}
+
+export function providerForReference(ref: string): "paystack" | "bachs" | null {
+  if (isValidBachsCheckoutId(ref)) return "bachs";
+  if (isPaystackReference(ref)) return "paystack";
+  return null;
 }
 
 export interface PlanSnapshot {
@@ -29,20 +40,39 @@ export type VerifyFailureState =
   | "expired"
   | "abandoned"
   | "underpaid"
+  | "refunded"
   | "invalid"
   | "not_found"
   | "mismatch"
   | "legacy_unavailable";
 
 export type VerifyResult =
-  | { ok: true; receipt: PurchaseReceipt; snapshot?: PlanSnapshot; reportToken?: string }
+  | {
+      ok: true;
+      receipt: PurchaseReceipt;
+      snapshot?: PlanSnapshot;
+      reportToken?: string;
+      providerMetadata?: Record<string, unknown>;
+    }
   | { ok: false; state: VerifyFailureState; message: string };
 
-// Verified completed payments are immutable, so cache them per server instance.
-const cache = new Map<string, { receipt: PurchaseReceipt; snapshot?: PlanSnapshot; reportToken?: string }>();
+// Verified completed payments are immutable (unless explicitly evicted on refund), so cache per server instance.
+const cache = new Map<
+  string,
+  {
+    receipt: PurchaseReceipt;
+    snapshot?: PlanSnapshot;
+    reportToken?: string;
+    providerMetadata?: Record<string, unknown>;
+  }
+>();
 
 export function clearVerificationCacheForTests() {
   cache.clear();
+}
+
+export function evictVerifiedReferenceFromCache(reference: string) {
+  cache.delete(reference.trim());
 }
 
 function parseMetadata(m: unknown): Record<string, unknown> {
@@ -118,7 +148,7 @@ async function validateCheckoutSession(session: BachsCheckoutSession, depth = 0)
     if (chargeStatus === "failed") {
       return { ok: false, state: "failed", message: charge?.failure_message || "The payment attempt failed." };
     }
-    return { ok: false, state: "pending", message: "Bachs hasn't confirmed this payment yet." };
+    return { ok: false, state: "pending", message: "Bachs has not confirmed this payment yet." };
   }
   if (status !== "completed") {
     return { ok: false, state: "pending", message: `Checkout status: ${session.status}` };
@@ -137,11 +167,18 @@ async function validateCheckoutSession(session: BachsCheckoutSession, depth = 0)
   if (chargeStatus === "cancelled" || chargeStatus === "canceled" || chargeStatus === "incomplete") {
     return { ok: false, state: "abandoned", message: "This payment was not completed." };
   }
-  if (chargeStatus === "failed" || chargeStatus === "refunded" || chargeStatus === "partially_refunded" || chargeStatus === "auto_refunded") {
+  if (chargeStatus === "refunded" || chargeStatus === "partially_refunded" || chargeStatus === "auto_refunded") {
+    return {
+      ok: false,
+      state: "refunded",
+      message: "This payment was refunded and is no longer unlocked.",
+    };
+  }
+  if (chargeStatus === "failed") {
     return {
       ok: false,
       state: "failed",
-      message: charge.failure_message || (chargeStatus.includes("refund") ? "This payment was refunded and is no longer unlocked." : "The payment failed."),
+      message: charge.failure_message || "The payment failed.",
     };
   }
   if (chargeStatus !== "succeeded" && chargeStatus !== "overpaid") {
@@ -194,6 +231,7 @@ async function validateCheckoutSession(session: BachsCheckoutSession, depth = 0)
 
   const receipt: PurchaseReceipt = {
     reference: session.checkout_id,
+    provider: "bachs",
     productId,
     amountKobo: sessionAmountKobo,
     currency: "NGN",
@@ -203,41 +241,170 @@ async function validateCheckoutSession(session: BachsCheckoutSession, depth = 0)
     grants: products[productId].grants,
   };
   const rawReportToken = typeof meta.report_token === "string" && isValidReportToken(meta.report_token) ? meta.report_token : undefined;
-  return { ok: true, receipt, snapshot: snapshotFrom(meta), reportToken: rawReportToken };
+  return {
+    ok: true,
+    receipt,
+    snapshot: snapshotFrom(meta),
+    reportToken: rawReportToken,
+    providerMetadata: {
+      provider: "bachs",
+      chargeId: charge.payment_id ?? charge.id ?? null,
+      paymentMethod: charge.payment_method ?? session.payment_method ?? null,
+      amountPaid: charge.amount_paid ?? charge.amount,
+    },
+  };
+}
+
+/**
+ * Validate a Paystack transaction as a genuine JapaPlan purchase:
+ *  - `tx.status === "success"` (never pending, ongoing, queued, abandoned, failed, or reversed)
+ *  - NGN currency
+ *  - `metadata.app === "japaplan"` and valid `metadata.product_id`
+ *  - `tx.amount` (in kobo) matches the server expected price (accounting for same-buyer bundle credits)
+ */
+async function validatePaystackTransaction(tx: PaystackTransaction, depth = 0): Promise<VerifyResult> {
+  const status = (tx.status ?? "").toLowerCase();
+  if (status === "abandoned") {
+    return { ok: false, state: "abandoned", message: "This payment was not completed on Paystack." };
+  }
+  if (status === "reversed") {
+    return { ok: false, state: "refunded", message: "This payment was refunded or reversed and is no longer unlocked." };
+  }
+  if (status === "failed") {
+    return { ok: false, state: "failed", message: tx.gateway_response || "The Paystack payment failed." };
+  }
+  if (status === "pending" || status === "ongoing" || status === "processing" || status === "queued") {
+    return { ok: false, state: "pending", message: "Paystack is still confirming this payment. Please wait before trying again." };
+  }
+  if (status !== "success") {
+    return { ok: false, state: "pending", message: `Payment status: ${tx.status}` };
+  }
+
+  const meta = parseMetadata(tx.metadata);
+  if (meta.app !== APP_TAG) {
+    return { ok: false, state: "invalid", message: "This reference is not a JapaPlan purchase." };
+  }
+  if ((tx.currency ?? "").toUpperCase() !== "NGN") {
+    return { ok: false, state: "mismatch", message: "Unexpected currency." };
+  }
+  const productId = meta.product_id;
+  if (!isProductId(productId)) {
+    return { ok: false, state: "invalid", message: "Unknown product." };
+  }
+
+  const buyerEmail = typeof tx.customer?.email === "string" && tx.customer.email.trim() ? tx.customer.email.trim().toLowerCase() : undefined;
+
+  let credited: ProductId[] = [];
+  const creditRefs = parseCreditedRefs(meta.credited_references);
+  if (productId === "bundle" && creditRefs.length && depth === 0) {
+    for (const ref of creditRefs.slice(0, 3)) {
+      const r = await verifyReference(ref, depth + 1);
+      const sameBuyer = r.ok && !!buyerEmail && r.receipt.email?.toLowerCase() === buyerEmail;
+      if (r.ok && sameBuyer && INDIVIDUAL_PRODUCTS.includes(r.receipt.productId)) {
+        credited.push(r.receipt.productId);
+      }
+    }
+    credited = [...new Set(credited)];
+  }
+
+  const expectedNgn = priceFor(productId, credited);
+  const expectedKobo = expectedNgn * 100;
+  const txAmount = typeof tx.amount === "number" ? tx.amount : Number(tx.amount);
+  if (expectedKobo <= 0 || !Number.isFinite(txAmount) || txAmount !== expectedKobo) {
+    return { ok: false, state: "mismatch", message: "The amount paid does not match the price for this product." };
+  }
+
+  const receipt: PurchaseReceipt = {
+    reference: tx.reference,
+    provider: "paystack",
+    productId,
+    amountKobo: txAmount,
+    currency: "NGN",
+    paidAt: tx.paid_at ?? new Date().toISOString(),
+    verifiedAt: new Date().toISOString(),
+    email: buyerEmail,
+    grants: products[productId].grants,
+  };
+  const rawReportToken = typeof meta.report_token === "string" && isValidReportToken(meta.report_token) ? meta.report_token : undefined;
+  return {
+    ok: true,
+    receipt,
+    snapshot: snapshotFrom(meta),
+    reportToken: rawReportToken,
+    providerMetadata: {
+      provider: "paystack",
+      transactionId: tx.id ?? null,
+      channel: tx.channel ?? null,
+      gatewayResponse: tx.gateway_response ?? null,
+    },
+  };
 }
 
 export async function verifyReference(reference: string, depth = 0): Promise<VerifyResult> {
   const ref = reference.trim();
   if (!isValidReference(ref)) {
-    return { ok: false, state: "invalid", message: "Invalid payment ID format." };
+    return { ok: false, state: "invalid", message: "Invalid payment reference format." };
   }
   const hit = cache.get(ref);
   if (hit) {
-    return { ok: true, receipt: { ...hit.receipt, verifiedAt: new Date().toISOString() }, snapshot: hit.snapshot, reportToken: hit.reportToken };
+    return {
+      ok: true,
+      receipt: { ...hit.receipt, verifiedAt: new Date().toISOString() },
+      snapshot: hit.snapshot,
+      reportToken: hit.reportToken,
+      providerMetadata: hit.providerMetadata,
+    };
   }
 
-  if (isLegacyPaystackReference(ref)) {
-    const legacy = await verifyLegacyPaystackReference(ref, APP_TAG, depth);
-    if (legacy.ok) cache.set(ref, { receipt: legacy.receipt, snapshot: legacy.snapshot });
-    return legacy;
+  if (isPaystackReference(ref)) {
+    const psCfg = paystackConfig();
+    if (!psCfg.ok) {
+      return {
+        ok: false,
+        state: "legacy_unavailable",
+        message: "Paystack verification is not configured on the server right now. Contact us with your payment reference if you need help restoring access.",
+      };
+    }
+    const res = await verifyPaystackTransaction(ref);
+    if (!res.ok) {
+      if (res.status === 404 || /not found/i.test(res.message)) {
+        return { ok: false, state: "not_found", message: "We could not find a JapaPlan payment with that Paystack reference." };
+      }
+      return { ok: false, state: "pending", message: res.message || "Could not verify payment." };
+    }
+    const result = await validatePaystackTransaction(res.data, depth);
+    if (result.ok) {
+      cache.set(ref, {
+        receipt: result.receipt,
+        snapshot: result.snapshot,
+        reportToken: result.reportToken,
+        providerMetadata: result.providerMetadata,
+      });
+    }
+    return result;
   }
 
   const res = await getCheckoutSession(ref);
   if (!res.ok) {
     if (res.status === 404) {
-      return { ok: false, state: "not_found", message: "We couldn't find a JapaPlan payment with that ID." };
+      return { ok: false, state: "not_found", message: "We could not find a JapaPlan payment with that ID." };
     }
     return { ok: false, state: "pending", message: res.error.detail || "Could not verify payment." };
   }
 
   const result = await validateCheckoutSession(res.data, depth);
   if (result.ok) {
-    cache.set(ref, { receipt: result.receipt, snapshot: result.snapshot, reportToken: result.reportToken });
+    cache.set(ref, {
+      receipt: result.receipt,
+      snapshot: result.snapshot,
+      reportToken: result.reportToken,
+      providerMetadata: result.providerMetadata,
+    });
   }
   return result;
 }
 
-/** Verify up to `max` references and return the valid receipts plus what they unlock. */
+/** Verify up to `max` references across both providers and return valid receipts plus what they unlock. */
 export async function entitlementsFor(references: string[], max = 12) {
   const unique = [...new Set(references.map((r) => r.trim()).filter(isValidReference))].slice(0, max);
   const results = await Promise.all(unique.map((r) => verifyReference(r)));

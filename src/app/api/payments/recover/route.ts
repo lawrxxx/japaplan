@@ -4,15 +4,15 @@ import { verifyReference } from "@/lib/server/entitlements";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { handleError, json, readJson } from "@/lib/server/http";
 import { expandGrants } from "@/data/products";
+import { recordVerifiedPurchase } from "@/lib/server/store";
 
 export const runtime = "nodejs";
 
 const body = z.object({ reference: z.string().trim().min(1).max(100) });
 
 /**
- * Restoring access requires the payment ID (Bachs `chk_…` ID from the confirmation screen or
- * receipt email, or a legacy `jp_…` reference). Email lookup is not supported because Bachs
- * has no documented checkout search by email and an email address is never proof of purchase.
+ * Restores access using a verified payment reference from either Paystack (`jp-ps-...` or legacy `jp_...`)
+ * or Bachs (`chk_...`). Never trusts an email address alone as proof of purchase.
  */
 export async function POST(req: Request) {
   if (!rateLimit(clientKey(req, "recover"), 8)) {
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   }
   const parsed = body.safeParse(await readJson(req));
   if (!parsed.success) {
-    return json({ error: "Enter your payment ID (it starts with chk_)." }, 400);
+    return json({ error: "Enter your payment reference (starts with jp-ps- for Paystack or chk_ for Bachs)." }, 400);
   }
   try {
     const r = await verifyReference(parsed.data.reference);
@@ -30,14 +30,25 @@ export async function POST(req: Request) {
         grants: [],
         message:
           r.state === "invalid" || r.state === "not_found"
-            ? "We couldn't find a JapaPlan payment with that ID. Check it matches your confirmation page or receipt (it starts with chk_)."
+            ? "We could not find a JapaPlan payment with that reference. Check your receipt (Paystack references start with jp-ps- or jp_, and Bachs IDs start with chk_)."
             : r.message,
       });
     }
+    await recordVerifiedPurchase({
+      reference: r.receipt.reference,
+      provider: r.receipt.provider,
+      email: r.receipt.email,
+      productId: r.receipt.productId,
+      amountNgn: Math.round(r.receipt.amountKobo / 100),
+      paidAt: r.receipt.paidAt,
+      reportToken: r.reportToken,
+      providerMetadata: r.providerMetadata,
+    }).catch(() => {});
     const snap = r.snapshot ? profileSchema.safeParse(r.snapshot.profile) : null;
     return json({
       receipts: [r.receipt],
       grants: expandGrants([r.receipt.productId]),
+      reportToken: r.reportToken ?? null,
       snapshot: snap?.success ? { profile: snap.data, pathwaySlug: r.snapshot!.pathwaySlug } : null,
     });
   } catch (err) {

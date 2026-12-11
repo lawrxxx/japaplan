@@ -39,12 +39,14 @@ export type DeliveryStatus =
   | "unconfigured";
 
 export type PurchaseStatus =
+  | "initiated"
   | "pending"
   | "verified"
   | "failed"
   | "expired"
   | "cancelled"
-  | "underpaid";
+  | "underpaid"
+  | "refunded";
 
 export interface PurchaseRecord {
   id: string;
@@ -58,6 +60,8 @@ export interface PurchaseRecord {
   amountNgn: number;
   currency: string;
   status: PurchaseStatus;
+  idempotencyKey?: string;
+  providerMetadata?: Record<string, unknown>;
   verifiedAt: string | null;
   createdAt: string;
 }
@@ -450,10 +454,14 @@ export async function recordAnalyticsEvent(input: {
  */
 export async function recordInitiatedPurchase(input: {
   reference: string;
+  provider?: "paystack" | "bachs";
   email: string;
   productId: ProductId;
   amountNgn: number;
   reportToken?: string;
+  idempotencyKey?: string;
+  providerMetadata?: Record<string, unknown>;
+  status?: "initiated" | "pending";
 }): Promise<void> {
   if (isNeonConfigured()) return neonRecordInitiatedPurchase(input);
   const store = await readStore();
@@ -465,13 +473,15 @@ export async function recordInitiatedPurchase(input: {
     id: newSecureToken("pur"),
     contactId: leadId,
     reportToken: input.reportToken,
-    provider: "bachs",
+    provider: input.provider ?? "bachs",
     reference: input.reference,
     productId: input.productId,
     email,
     amountNgn: input.amountNgn,
     currency: "NGN",
-    status: "pending",
+    status: input.status ?? "initiated",
+    idempotencyKey: input.idempotencyKey,
+    providerMetadata: input.providerMetadata,
     verifiedAt: null,
     createdAt: now,
   };
@@ -479,34 +489,44 @@ export async function recordInitiatedPurchase(input: {
 }
 
 /**
- * Updates a non-verified purchase to failed, expired, cancelled or underpaid.
- * Never overwrites an already verified purchase and never unlocks any report.
+ * Updates a non-verified purchase to failed, expired, cancelled, underpaid or refunded.
+ * Never downgrades an already verified purchase (except an explicit refund) and never unlocks any report.
  */
-export async function updatePurchaseStatus(reference: string, status: Exclude<PurchaseStatus, "verified">): Promise<void> {
-  if (isNeonConfigured()) return neonUpdatePurchaseStatus(reference, status);
+export async function updatePurchaseStatus(
+  reference: string,
+  status: Exclude<PurchaseStatus, "verified">,
+  providerMetadata?: Record<string, unknown>,
+): Promise<void> {
+  if (isNeonConfigured()) return neonUpdatePurchaseStatus(reference, status, providerMetadata);
   const store = await readStore();
   const existing = store.purchases[reference];
-  if (!existing || existing.status === "verified") return;
+  if (!existing) return;
+  if (existing.status === "verified" && status !== "refunded") return;
   existing.status = status;
+  if (providerMetadata) existing.providerMetadata = providerMetadata;
   await writeStore(store);
 }
 
 /**
- * Record a verified Bachs purchase idempotently (deduplicated by checkout reference).
+ * Record a verified purchase (Paystack or Bachs) idempotently, deduplicated by reference.
  * Stops all promotional follow-up emails and WhatsApp messages for that buyer immediately.
  */
 export async function recordVerifiedPurchase(input: {
   reference: string;
+  provider?: "paystack" | "bachs";
   email?: string;
   productId: ProductId;
   amountNgn: number;
   paidAt: string;
   reportToken?: string;
+  providerMetadata?: Record<string, unknown>;
 }): Promise<{ duplicate: boolean; leadId?: string; reportToken?: string }> {
   if (isNeonConfigured()) return neonRecordVerifiedPurchase(input);
   const store = await readStore();
   const now = new Date().toISOString();
   const email = input.email?.trim().toLowerCase();
+  const inferredProvider: "paystack" | "bachs" =
+    input.provider ?? (input.reference.startsWith("jp-ps-") || input.reference.startsWith("jp_") ? "paystack" : "bachs");
   const leadIdByEmail = email ? store.emailIndex[email] : undefined;
   const existingPurchase = store.purchases[input.reference];
   const resolvedTokenInput = input.reportToken ?? existingPurchase?.reportToken;
@@ -537,13 +557,15 @@ export async function recordVerifiedPurchase(input: {
     id: existingPurchase?.id ?? newSecureToken("pur"),
     contactId: lead?.id ?? existingPurchase?.contactId,
     reportToken: resolvedReportToken ?? undefined,
-    provider: "bachs",
+    provider: inferredProvider,
     reference: input.reference,
     productId: input.productId,
     email: email ?? existingPurchase?.email,
     amountNgn: input.amountNgn,
     currency: "NGN",
     status: "verified",
+    idempotencyKey: existingPurchase?.idempotencyKey,
+    providerMetadata: input.providerMetadata ?? existingPurchase?.providerMetadata,
     verifiedAt: existingPurchase?.verifiedAt ?? input.paidAt ?? now,
     createdAt: existingPurchase?.createdAt ?? now,
   };
@@ -560,6 +582,7 @@ export async function recordVerifiedPurchase(input: {
       reference: input.reference,
       amountNgn: input.amountNgn,
       meta: {
+        provider: inferredProvider,
         productId: input.productId,
         hadFollowupEmail: !!(lead && (lead.followupsSent.day1 || lead.followupsSent.day3 || lead.followupsSent.day5 || lead.followupsSent.day7)),
       },

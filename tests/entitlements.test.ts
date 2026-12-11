@@ -119,7 +119,7 @@ describe("server-side Bachs payment verification", () => {
     expect(await verifyReference("chk_exp_000001")).toMatchObject({ ok: false, state: "expired" });
     expect(await verifyReference("chk_can_000001")).toMatchObject({ ok: false, state: "abandoned" });
     expect(await verifyReference("chk_fail_00001")).toMatchObject({ ok: false, state: "failed" });
-    expect(await verifyReference("chk_ref_000001")).toMatchObject({ ok: false, state: "failed" });
+    expect(await verifyReference("chk_ref_000001")).toMatchObject({ ok: false, state: "refunded" });
     expect(await verifyReference("chk_usd_000001")).toMatchObject({ ok: false, state: "mismatch" });
     expect(await verifyReference("chk_other_0001")).toMatchObject({ ok: false, state: "invalid" });
   });
