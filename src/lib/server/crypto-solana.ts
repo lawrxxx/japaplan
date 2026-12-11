@@ -322,6 +322,22 @@ export function evaluateSolanaTransaction(input: {
     }
   }
 
+  // Ownership: a finalized transfer to JapaPlan's wallet is public on-chain, so anyone could paste
+  // someone else's signature into their own order. Only auto-unlock when the transaction carries
+  // this order's Solana Pay reference key or memo; otherwise hold it for owner review.
+  if ((expectedReferencePubkey || expectedMemoReference) && !referenceMatched) {
+    return {
+      status: "manual_review",
+      confirmationStatus: "finalized",
+      senderAddress,
+      receivedAmountAtomic: totalReceived.toString(),
+      referenceMatched,
+      reason:
+        "This payment does not carry this order's payment reference, so we cannot confirm it belongs to this order. It has been queued for owner review.",
+      metadata: { slot: tx.slot, recipientTokenAccount, ownershipUnproven: true },
+    };
+  }
+
   return {
     status: "verified",
     confirmationStatus: "finalized",

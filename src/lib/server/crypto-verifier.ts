@@ -430,6 +430,36 @@ export async function verifyCryptoOrderByReference(
     }
 
     if (outcome.status === "verified") {
+      // Ownership: EVM ERC-20 transfers carry no order reference and every order expects the same
+      // amount to the same wallet, so a pasted hash could belong to another customer's order.
+      // Only auto-unlock when this is the sole open order in the corridor; otherwise hold the
+      // transaction for owner review instead of crediting whoever claims it first.
+      const openInCorridor = await countOpenOrdersForCorridor(order.network, order.tokenSymbol);
+      if (openInCorridor > 1) {
+        const confirmationStatus = `${outcome.confirmations}/${outcome.requiredConfirmations}`;
+        await upsertCryptoTransactionRecord({
+          orderId: order.id,
+          network: order.network,
+          txHash,
+          tokenContractOrMint: order.tokenContractOrMint,
+          senderAddress: outcome.senderAddress,
+          recipientAddress: order.receivingAddress,
+          amountAtomic: outcome.receivedAmountAtomic,
+          confirmationStatus,
+          verificationResult: "manual_review",
+          metadata: { ...(outcome.metadata ?? {}), ownershipUnproven: true, openInCorridor },
+        });
+        order = (await updateCryptoOrderState(order.uniqueReference, {
+          paymentStatus: "manual_review",
+          confirmationStatus,
+          confirmations: outcome.confirmations,
+          senderAddress: outcome.senderAddress,
+          receivedAmountAtomic: outcome.receivedAmountAtomic,
+          statusReason:
+            "Your payment was found on-chain, but other payments were open at the same time so we cannot yet confirm it is yours. It has been queued for owner review.",
+        }))!;
+        return { order };
+      }
       const verifiedOrder = await finaliseVerifiedCryptoOrder(order, {
         txHash,
         senderAddress: outcome.senderAddress,
