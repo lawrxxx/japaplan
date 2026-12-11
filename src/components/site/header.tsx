@@ -296,8 +296,6 @@ export function SiteHeader() {
                 { href: "/plan", label: "My plan overview", icon: Route },
                 { href: "/reports", label: "Saved reports", icon: Compass },
                 { href: "/settings", label: "Data & restore purchase", icon: FileCheck2 },
-                { href: "/about", label: "About & support", icon: BookOpen },
-                { href: "/contact", label: "Contact support", icon: Users },
               ].map((n) => (
                 <Link
                   key={n.href}

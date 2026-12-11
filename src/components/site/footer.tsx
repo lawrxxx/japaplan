@@ -42,16 +42,14 @@ const groups = [
     ],
   },
   {
-    title: "About & support",
+    title: "Legal & billing",
     links: [
-      { href: "/about", label: "About JapaPlan" },
       { href: "/pricing", label: "Pricing (₦0 / ₦3,000)" },
       { href: "/settings", label: "Data & restore purchase" },
       { href: "/refund-policy", label: "Refund policy" },
       { href: "/privacy", label: "Privacy policy" },
       { href: "/terms", label: "Terms of service" },
       { href: "/disclaimer", label: "Disclaimer" },
-      { href: "/contact", label: "Contact support" },
     ],
   },
 ];
