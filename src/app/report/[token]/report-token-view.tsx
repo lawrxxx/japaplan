@@ -179,10 +179,11 @@ export function ReportTokenView({ token }: { token: string }) {
             latestReportToken: body.token,
             profile: s.profile.updatedAt ? s.profile : body.profile,
             selectedPathway: s.selectedPathway || body.pathwaySlug,
+            // Never copy the report owner's email into this browser: report links get shared, and the
+            // saved email pre-fills the checkout receipt box for whoever is using this device.
             preferences: {
               ...s.preferences,
               firstName: s.preferences.firstName || body.firstName,
-              email: s.preferences.email || body.email,
             },
           }));
         }
