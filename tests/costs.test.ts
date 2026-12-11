@@ -19,7 +19,7 @@ describe("cost calculator", () => {
     const lines = buildCostLines(p, state);
     const t = totals(lines);
     expect(t.held).toBeGreaterThan(0);
-    expect(t.grand).toBe(t.spend + t.held);
+    expect(t.grand).toBe(t.spend + t.held - t.overlap);
     expect(lines.every((l) => ["official", "estimate", "variable"].includes(l.kind))).toBe(true);
   });
   it("applies user edits and flags edited official fees", () => {

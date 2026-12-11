@@ -117,7 +117,8 @@ describe("RCIP costs", () => {
     expect(held.amountNgn).toBe(10_000_000);
     const t = totals(lines);
     expect(t.held).toBe(10_000_000);
-    expect(t.spend).toBe(t.grand - t.held);
+    expect(t.grand).toBe(t.spend + t.held - t.overlap);
+    expect(t.overlap).toBe(Math.min(t.held, t.afterArrival));
   });
   it("includes personal estimate categories", () => {
     const cats = new Set(buildCostLines(rcip, defaultCalculatorState(rcip)).map((l) => l.category));

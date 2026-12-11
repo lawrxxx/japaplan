@@ -113,11 +113,11 @@ const FREE_ROWS: { label: string; get: (c: CountrySlug) => React.ReactNode }[] =
     get: (c) => countryOfficialFeeRange(c),
   },
   {
-    label: "Full relocation estimate range (1 adult)",
+    label: "Total financial preparation target range (1 adult)",
     get: (c) => (
       <div>
         <p className="font-medium tabular-nums">{countryCostRangeLabel(c)}</p>
-        <p className="mt-0.5 text-xs text-muted">Includes fees, estimated relocation and published living funds</p>
+        <p className="mt-0.5 text-xs text-muted">Expenses plus required proof of funds, with arrival costs counted once. Items still to confirm are not included.</p>
       </div>
     ),
   },
@@ -141,7 +141,7 @@ const PREMIUM_ROWS: { label: string; get: (c: CountrySlug) => React.ReactNode }[
     },
   },
   {
-    label: "Study: full relocation estimate",
+    label: "Study: total financial preparation target (before tuition)",
     get: (c) => {
       const p = pathwaysFor(c).find((x) => x.category === "study");
       if (!p) return "Not listed";

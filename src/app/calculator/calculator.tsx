@@ -16,7 +16,23 @@ import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
 import { useEntitlements } from "@/lib/payments-client";
 import { pathways, getPathway } from "@/data/pathways";
 import { countryName } from "@/data/countries";
-import { buildCostLines, COST_GROUPS, defaultCalculatorState, KIND_LABEL, totals } from "@/lib/costs";
+import {
+  buildCostLines,
+  COST_GROUPS,
+  defaultCalculatorState,
+  describeHousehold,
+  fundsStatus,
+  householdFromApplicants,
+  householdFromProfile,
+  householdSize,
+  KIND_LABEL,
+  NECESSITY_LABEL,
+  roundTo50k,
+  savedCalculationTarget,
+  totals,
+  UNCONFIRMED_TEXT,
+} from "@/lib/costs";
+import { CostFigures } from "@/components/site/cost-figures";
 import { Term } from "@/components/site/term";
 import { DEFAULT_RATES } from "@/lib/rates";
 import type { CalculatorState, CostLine } from "@/lib/types";
@@ -42,10 +58,6 @@ function NairaInput({ value, onCommit, id }: { value: number; onCommit: (n: numb
       />
     </div>
   );
-}
-
-function roundTo50k(n: number): number {
-  return Math.max(0, Math.round(n / 50_000) * 50_000);
 }
 
 export function Calculator() {
@@ -74,7 +86,7 @@ export function Calculator() {
       update((s) => ({
         ...s,
         calculator: {
-          ...defaultCalculatorState(p, 1 + (s.profile.dependants || 0)),
+          ...defaultCalculatorState(p, 1, householdFromProfile(s.profile)),
           rates: { ...DEFAULT_RATES, ...(s.calculator?.rates ?? {}) },
         },
       }));
@@ -95,24 +107,28 @@ export function Calculator() {
   const switchPathway = (slug: string) => {
     const p = getPathway(slug)!;
     setRateError("");
-    update((s) => ({ ...s, calculator: { ...defaultCalculatorState(p, state.applicants), rates: { ...DEFAULT_RATES, ...state.rates } } }));
+    update((s) => ({ ...s, calculator: { ...defaultCalculatorState(p, 1, household), rates: { ...DEFAULT_RATES, ...state.rates } } }));
   };
 
+  const household = state.household ?? householdFromApplicants(state.applicants);
+  const setHousehold = (h: typeof household) => patch({ household: h, applicants: householdSize(h) });
   const hasPerYear = pathway.fees.some((f) => f.perYear);
   const groupTotals = COST_GROUPS.map((g) => ({ ...g, items: lines.filter((l) => g.categories.includes(l.category) && !l.isHeldFunds) }))
     .map((g) => ({ ...g, total: g.items.reduce((s, l) => s + l.amountNgn, 0) }))
     .filter((g) => g.items.length > 0);
   const ratesAreDefault = RATE_KEYS.every((c) => (state.rates[c] ?? DEFAULT_RATES[c]) === DEFAULT_RATES[c]);
   const budget = profile.budgetNgn;
-  const blankOfficialLeft = lines.filter((l) => l.unverified && !l.edited).length;
-  const rangeLow = roundTo50k(t.grand * 0.9);
-  const rangeHigh = roundTo50k(t.grand * 1.15);
+  const blankOfficialLeft = t.unconfirmedCount;
+  const rangeLow = roundTo50k(t.target * 0.9);
+  const rangeHigh = roundTo50k(t.target * 1.15);
+  const whoLabel = describeHousehold(household);
+  const fStatus = fundsStatus(pathway);
 
   const saveCalc = () => {
     update((s) => ({
       ...s,
       savedCalculations: [
-        { id: randomId("calc"), label: `${pathway.shortName} · ${state.applicants} person${state.applicants > 1 ? "s" : ""}`, pathwaySlug: pathway.slug, totalNgn: t.spend, heldNgn: t.held, createdAt: new Date().toISOString(), state },
+        { id: randomId("calc"), label: `${pathway.shortName} · ${householdSize(household)} person${householdSize(household) > 1 ? "s" : ""}`, pathwaySlug: pathway.slug, totalNgn: t.spend, heldNgn: t.held, createdAt: new Date().toISOString(), state },
         ...s.savedCalculations,
       ].slice(0, 20),
     }));
@@ -135,7 +151,7 @@ export function Calculator() {
         <Card>
           <CardHeader>
             <CardTitle>Your assumptions</CardTitle>
-            <CardDescription>Choose a country option, family size and exchange rates to calculate your relocation estimate.</CardDescription>
+            <CardDescription>Choose a country option, who is moving with you and exchange rates. Every fee and funds amount is recalculated for your family.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="space-y-1.5">
@@ -150,9 +166,16 @@ export function Calculator() {
             </div>
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="ap">People applying</Label>
-                <NativeSelect id="ap" value={state.applicants} onChange={(e) => patch({ applicants: Number(e.target.value) })}>
-                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                <Label htmlFor="hp">Partner moving with you</Label>
+                <NativeSelect id="hp" value={household.partner ? "yes" : "no"} onChange={(e) => setHousehold({ ...household, partner: e.target.value === "yes" })}>
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                </NativeSelect>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="hc">Children moving with you</Label>
+                <NativeSelect id="hc" value={household.children} onChange={(e) => setHousehold({ ...household, children: Number(e.target.value) })}>
+                  {[0, 1, 2, 3, 4, 5].map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>
@@ -258,8 +281,9 @@ export function Calculator() {
                       <p className="text-sm font-medium text-navy-900">{l.label}</p>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                         <Badge variant={KIND_BADGE[l.kind]}>{l.edited ? "Updated by you" : KIND_LABEL[l.kind]}</Badge>
+                        {l.necessity && l.necessity !== "mandatory" && <Badge variant="outline">{NECESSITY_LABEL[l.necessity]}</Badge>}
                         {l.unverified && !l.edited && (
-                          <span className="font-medium text-muted">Enter the current fee from the official page</span>
+                          <span className="font-medium text-muted">{UNCONFIRMED_TEXT}: enter the figure yourself</span>
                         )}
                         {l.original && !l.edited && <span className="text-navy-700">{formatMoney(l.original.amount, l.original.currency)}</span>}
                         {l.sourceUrl && (
@@ -268,6 +292,8 @@ export function Calculator() {
                           </a>
                         )}
                       </div>
+                      {l.basis && <p className="mt-1 text-xs leading-relaxed text-navy-700">How we worked it out: {l.basis}</p>}
+                      {l.condition && l.necessity !== "mandatory" && <p className="mt-1 text-xs leading-relaxed text-muted">When it applies: {l.condition}</p>}
                       {l.note && <p className="mt-1 text-xs leading-relaxed text-muted">{l.note}</p>}
                     </div>
                     <div className="sm:w-40">
@@ -300,7 +326,7 @@ export function Calculator() {
               <CardHeader>
                 <CardTitle>Category cost overview for {pathway.shortName}</CardTitle>
                 <CardDescription>
-                  Free summary separating official government fees, estimated relocation expenses and held living funds for {state.applicants} applicant{state.applicants > 1 ? "s" : ""}.
+                  Free summary separating government fees, other expenses and money you must show, worked out for {whoLabel}.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2.5 text-sm">
@@ -311,7 +337,7 @@ export function Calculator() {
                       <p className="text-xs text-muted">{g.desc}</p>
                     </div>
                     <span className="shrink-0 font-mono font-medium tabular-nums text-navy-950">
-                      {g.total > 0 ? formatNaira(g.total) : "Confirm on official site"}
+                      {g.total > 0 ? formatNaira(g.total) : UNCONFIRMED_TEXT}
                     </span>
                   </div>
                 ))}
@@ -416,28 +442,17 @@ export function Calculator() {
                     {blankOfficialLeft} official figure{blankOfficialLeft > 1 ? "s are" : " is"} set to Confirm on official site until you enter {blankOfficialLeft > 1 ? "them" : "it"} from the official link.
                   </p>
                 )}
-                <div className="flex justify-between border-t pt-3 font-medium">
-                  <span>Money you spend</span>
-                  <span className="tabular-nums">{formatNaira(t.spend)}</span>
-                </div>
-                {t.held > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted">+ Living funds to hold</span>
-                    <span className="tabular-nums">{formatNaira(t.held)}</span>
-                  </div>
-                )}
                 <div className="rounded-xl bg-navy-950 p-4 text-white">
-                  <p className="text-xs text-white/70">Total you need access to</p>
-                  <p className="mt-1 text-2xl font-semibold tabular-nums">{formatNaira(t.grand)}</p>
-                  <p className="mt-1 text-xs text-white/70">
-                    Estimate only (rates updated {formatDate(state.rates.updatedAt)})
-                  </p>
+                  <CostFigures totals={t} fundsStatus={fStatus} dark compact />
                 </div>
+                <p className="text-xs leading-relaxed text-muted">
+                  Worked out for {whoLabel}. Rates dated {formatDate(state.rates.updatedAt)}. The money you show pays for your first weeks after arrival, so those costs are counted once in the target.
+                </p>
                 {budget != null && budget > 0 && (
-                  <Alert variant={budget >= t.grand ? "success" : "warn"}>
+                  <Alert variant={budget >= t.target ? "success" : "warn"}>
                     <p>
                       Your budget of <strong>{formatNaira(budget)}</strong>{" "}
-                      {budget >= t.grand ? "covers this estimate." : `is ${formatNaira(t.grand - budget)} short of this estimate.`}
+                      {budget >= t.target ? "covers your preparation target." : `is ${formatNaira(t.target - budget)} short of your preparation target.`}
                     </p>
                   </Alert>
                 )}
@@ -450,34 +465,21 @@ export function Calculator() {
               </>
             ) : (
               <>
-                <div className="space-y-1.5 text-sm">
-                  <div className="flex justify-between gap-3">
-                    <span className="text-muted">Official government fees</span>
-                    <span className="tabular-nums">{t.official > 0 ? formatNaira(t.official) : "Confirm on official site"}</span>
-                  </div>
-                  <div className="flex justify-between gap-3">
-                    <span className="text-muted">Money you spend (incl. tests &amp; flights)</span>
-                    <span className="tabular-nums">{formatNaira(t.spend)}</span>
-                  </div>
-                  {t.held > 0 && (
-                    <div className="flex justify-between gap-3">
-                      <span className="text-muted">+ Proof of funds (held)</span>
-                      <span className="tabular-nums">{formatNaira(t.held)}</span>
-                    </div>
-                  )}
-                </div>
                 <div className="rounded-xl bg-navy-950 p-4 text-white">
-                  <p className="text-xs text-white/70">Total access needed (reconciled estimate)</p>
-                  <p className="mt-1 text-2xl font-semibold tabular-nums">{formatNaira(t.grand)}</p>
-                  <p className="mt-1 text-xs text-white/70">
-                    Planning range: {formatNaira(rangeLow)} to {formatNaira(rangeHigh)} · {state.applicants} applicant{state.applicants > 1 ? "s" : ""} (rates {formatDate(state.rates.updatedAt)})
+                  <CostFigures totals={t} fundsStatus={fStatus} dark compact />
+                  <p className="mt-2 text-xs text-white/70">
+                    Planning range for the target: {formatNaira(rangeLow)} to {formatNaira(rangeHigh)} · {whoLabel} (rates {formatDate(state.rates.updatedAt)})
                   </p>
                 </div>
+                <p className="text-xs text-muted">
+                  Government fees: {t.official > 0 ? formatNaira(t.official) : UNCONFIRMED_TEXT}.
+                  {blankOfficialLeft > 0 ? ` ${blankOfficialLeft} item(s) still need confirming and are not included.` : ""}
+                </p>
                 {budget != null && budget > 0 && (
-                  <Alert variant={budget >= t.grand ? "success" : "warn"}>
+                  <Alert variant={budget >= t.target ? "success" : "warn"}>
                     <p className="text-xs">
                       Your budget of <strong>{formatNaira(budget)}</strong>{" "}
-                      {budget >= t.grand ? "covers this estimate." : `is ${formatNaira(t.grand - budget)} short of this estimate.`}
+                      {budget >= t.target ? "covers your preparation target." : `is ${formatNaira(t.target - budget)} short of your preparation target.`}
                     </p>
                   </Alert>
                 )}
@@ -515,7 +517,7 @@ export function Calculator() {
                   >
                     {c.label}
                     <span className="block text-xs text-muted">
-                      {formatNaira(c.totalNgn + c.heldNgn)} · {formatDate(c.createdAt)}
+                      {formatNaira(savedCalculationTarget(c))} · {formatDate(c.createdAt)}
                     </span>
                   </button>
                   <button
