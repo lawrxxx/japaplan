@@ -8,6 +8,7 @@ import {
   isValidTxHashForNetwork,
 } from "@/data/crypto-registry";
 import { callJsonRpc } from "./crypto-rpc";
+import { LATE_PAYMENT_GRACE_SEC, LATE_PAYMENT_REASON, UNMATCHED_PAYMENT_REASON } from "./crypto-evm";
 
 interface SolanaTokenAmount {
   amount: string;
@@ -280,18 +281,6 @@ export function evaluateSolanaTransaction(input: {
     };
   }
 
-  if (totalReceived > expected) {
-    return {
-      status: "overpaid",
-      confirmationStatus: "finalized",
-      senderAddress,
-      receivedAmountAtomic: totalReceived.toString(),
-      referenceMatched,
-      reason: `Received ${formatAtomicAmount(totalReceived, decimals)} instead of ${formatAtomicAmount(expected, decimals)}. Overpayments are queued for owner review.`,
-      metadata: { slot: tx.slot, expectedAmountAtomic, receivedAmountAtomic: totalReceived.toString() },
-    };
-  }
-
   const createdSec = Math.floor(new Date(quoteCreatedAtIso).getTime() / 1000);
   const expiresSec = Math.floor(new Date(quoteExpiresAtIso).getTime() / 1000);
   const blockTime = typeof tx.blockTime === "number" ? tx.blockTime : null;
@@ -309,31 +298,31 @@ export function evaluateSolanaTransaction(input: {
         metadata: { slot: tx.slot, blockTime, createdSec },
       };
     }
-    if (blockTime > expiresSec + 120) {
+    if (blockTime > expiresSec + LATE_PAYMENT_GRACE_SEC) {
       return {
         status: "manual_review",
         confirmationStatus: "finalized",
         senderAddress,
         receivedAmountAtomic: totalReceived.toString(),
         referenceMatched,
-        reason: "Exact payment arrived after the 15-minute quote expired and has been queued for owner review.",
+        reason: LATE_PAYMENT_REASON,
         metadata: { slot: tx.slot, blockTime, expiresSec, recipientTokenAccount },
       };
     }
   }
 
   // Ownership: a finalized transfer to JapaPlan's wallet is public on-chain, so anyone could paste
-  // someone else's signature into their own order. Only auto-unlock when the transaction carries
-  // this order's Solana Pay reference key or memo; otherwise hold it for owner review.
-  if ((expectedReferencePubkey || expectedMemoReference) && !referenceMatched) {
+  // someone else's signature into their own order. Auto-unlock only when the transaction carries
+  // this order's Solana Pay reference key or memo, or pays this order's unique amount exactly
+  // (the caller then checks no other order uses that amount). Otherwise it cannot be matched.
+  if ((expectedReferencePubkey || expectedMemoReference) && !referenceMatched && totalReceived !== expected) {
     return {
       status: "manual_review",
       confirmationStatus: "finalized",
       senderAddress,
       receivedAmountAtomic: totalReceived.toString(),
       referenceMatched,
-      reason:
-        "This payment does not carry this order's payment reference, so we cannot confirm it belongs to this order. It has been queued for owner review.",
+      reason: UNMATCHED_PAYMENT_REASON,
       metadata: { slot: tx.slot, recipientTokenAccount, ownershipUnproven: true },
     };
   }

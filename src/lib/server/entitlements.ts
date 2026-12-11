@@ -398,17 +398,13 @@ export async function verifyReference(reference: string, depth = 0): Promise<Ver
     if (order.paymentStatus === "underpaid") {
       return { ok: false, state: "underpaid", message: order.statusReason || "The amount received was less than the required $2.50." };
     }
-    if (order.paymentStatus === "failed") {
+    if (order.paymentStatus === "failed" || order.paymentStatus === "manual_review" || order.paymentStatus === "overpaid") {
       return { ok: false, state: "failed", message: order.statusReason || "This crypto payment failed on-chain." };
     }
     return {
       ok: false,
       state: "pending",
-      message:
-        order.statusReason ||
-        (order.paymentStatus === "manual_review" || order.paymentStatus === "overpaid"
-          ? "This crypto payment is queued for manual owner review."
-          : "Waiting for on-chain confirmation of your crypto payment."),
+      message: order.statusReason || "Waiting for on-chain confirmation of your crypto payment.",
     };
   }
 

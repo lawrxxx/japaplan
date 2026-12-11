@@ -384,14 +384,14 @@ export function CheckoutView() {
                   <dd className="tabular-nums">$0.00</dd>
                 </div>
                 <div className="flex items-baseline justify-between border-t pt-2 font-semibold text-navy-950">
-                  <dt>Exact transfer amount</dt>
+                  <dt>Transfer amount</dt>
                   <dd className="text-xl tabular-nums" data-total-amount>
-                    2.50 USDC / USDT
+                    about 2.50 USDC / USDT
                   </dd>
                 </div>
               </dl>
               <p className="mt-2 text-xs text-muted">
-                Fixed $2.50 across all active mainnet networks. Standard blockchain network gas fees are paid by your wallet.
+                Your exact amount (for example 2.500137) is shown at the next step so we can match your payment automatically. Standard blockchain network gas fees are paid by your wallet.
               </p>
             </div>
           )}
@@ -799,9 +799,10 @@ export function CheckoutView() {
                     kind: "success",
                     text: `Crypto payment verified (${ref}). Your Full Migration Report is now unlocked.`,
                   });
-                  if (tok) {
-                    router.push(`/report/${encodeURIComponent(tok)}?ref=${encodeURIComponent(ref)}`);
-                  }
+                  // Same confirmation screen as Paystack and Bachs: reference, open report, PDF, recovery.
+                  router.push(
+                    `/payment/callback?reference=${encodeURIComponent(ref)}${tok ? `&report=${encodeURIComponent(tok)}` : ""}`,
+                  );
                 }}
               />
             ) : (

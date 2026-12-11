@@ -10,6 +10,14 @@ import {
 import { callJsonRpc } from "./crypto-rpc";
 
 /** Keccak-256 hash of ERC-20 / BEP-20 `Transfer(address,address,uint256)` event signature. */
+/** Payments arriving up to a day after the quote expires are still matched to their order. */
+export const LATE_PAYMENT_GRACE_SEC = 24 * 60 * 60;
+export const LATE_PAYMENT_REASON =
+  "This payment arrived more than a day after checkout expired, so we could not match it automatically. Contact JapaPlan support with your payment reference and we will sort it out.";
+
+export const UNMATCHED_PAYMENT_REASON =
+  "We found this payment, but it was not the exact amount shown for this checkout, so we cannot confirm it is yours. Your report has not been unlocked. Contact JapaPlan support with your payment reference.";
+
 export const ERC20_TRANSFER_TOPIC =
   "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 
@@ -19,6 +27,7 @@ interface EvmLog {
   data: string;
   transactionHash?: string;
   blockNumber?: string;
+  logIndex?: string;
 }
 
 interface EvmReceipt {
@@ -213,24 +222,8 @@ export function evaluateEvmReceipt(input: {
     };
   }
 
-  if (matchedTotal > expected) {
-    return {
-      status: "overpaid",
-      confirmations,
-      requiredConfirmations: confirmationThreshold,
-      senderAddress,
-      receivedAmountAtomic: matchedTotal.toString(),
-      blockNumber: txBlock,
-      reason: `Received ${formatAtomicAmount(matchedTotal, decimals)} instead of ${formatAtomicAmount(expected, decimals)}. Overpayments are queued for owner review.`,
-      metadata: {
-        network,
-        expectedAmountAtomic,
-        receivedAmountAtomic: matchedTotal.toString(),
-        blockNumber: txBlock,
-        confirmations,
-      },
-    };
-  }
+  // Paying the quoted amount or slightly more is accepted; whether the payment belongs to this
+  // order is decided by the caller from the order's unique amount.
 
   // Verify transaction timestamp relative to order window (prevent crediting old pre-order txs or expired quotes).
   const createdSec = Math.floor(new Date(quoteCreatedAtIso).getTime() / 1000);
@@ -250,8 +243,9 @@ export function evaluateEvmReceipt(input: {
         metadata: { network, blockTimestampSec, createdSec, blockNumber: txBlock },
       };
     }
-    // Allow 120s block inclusion grace past quote expiry; anything later goes to manual review.
-    if (blockTimestampSec > expiresSec + 120) {
+    // Late payments are still accepted for a day after the quote expires (the amount tag stays
+    // reserved for this order). Anything later can no longer be matched automatically.
+    if (blockTimestampSec > expiresSec + LATE_PAYMENT_GRACE_SEC) {
       return {
         status: "manual_review",
         confirmations,
@@ -259,7 +253,7 @@ export function evaluateEvmReceipt(input: {
         senderAddress,
         receivedAmountAtomic: matchedTotal.toString(),
         blockNumber: txBlock,
-        reason: "Exact payment arrived after the 15-minute quote expired and has been queued for owner review.",
+        reason: LATE_PAYMENT_REASON,
         metadata: { network, blockTimestampSec, expiresSec, blockNumber: txBlock, confirmations },
       };
     }
@@ -383,6 +377,8 @@ export async function scanRecentEvmTransfers(input: {
   tokenContract: string;
   recipientAddress: string;
   lookbackBlocks?: number;
+  /** Scan the blocks produced in this time window (the order's payment window) instead of only the latest blocks. */
+  window?: { fromIso: string; toIso: string };
 }): Promise<DetectedEvmTransferLog[]> {
   if (!isValidEvmAddress(input.tokenContract) || !isValidEvmAddress(input.recipientAddress)) {
     return [];
@@ -393,21 +389,42 @@ export async function scanRecentEvmTransfers(input: {
   // Keep block range bounded so public and commercial RPC providers accept eth_getLogs cleanly.
   const defaultLookback = input.network === "ethereum" ? 120 : input.network === "base" ? 600 : 400;
   const lookback = Math.min(input.lookbackBlocks ?? defaultLookback, 1000);
-  const fromBlock = Math.max(0, latest - lookback);
+  let fromBlock = Math.max(0, latest - lookback);
+  let toBlock = latest;
 
-  const logs = await callJsonRpc<EvmLog[]>(input.network, "eth_getLogs", [
-    {
-      fromBlock: `0x${fromBlock.toString(16)}`,
-      toBlock: "latest",
-      address: input.tokenContract,
-      topics: [ERC20_TRANSFER_TOPIC, null, padAddressTopic(input.recipientAddress)],
-    },
-  ]);
+  if (input.window) {
+    const range = await estimateBlockRangeForWindow(input.network, latest, input.window);
+    if (range) {
+      fromBlock = range.fromBlock;
+      toBlock = range.toBlock;
+    }
+  }
+
+  const CHUNK = 1000;
+  const MAX_CHUNKS = 10;
+  const logs: EvmLog[] = [];
+  for (let start = fromBlock, n = 0; start <= toBlock && n < MAX_CHUNKS; start += CHUNK, n += 1) {
+    const end = Math.min(toBlock, start + CHUNK - 1);
+    const chunk = await callJsonRpc<EvmLog[]>(input.network, "eth_getLogs", [
+      {
+        fromBlock: `0x${start.toString(16)}`,
+        toBlock: end === latest ? "latest" : `0x${end.toString(16)}`,
+        address: input.tokenContract,
+        topics: [ERC20_TRANSFER_TOPIC, null, padAddressTopic(input.recipientAddress)],
+      },
+    ]);
+    if (Array.isArray(chunk)) logs.push(...chunk);
+  }
 
   const byTx = new Map<string, DetectedEvmTransferLog>();
+  const seenLogs = new Set<string>();
   for (const log of logs ?? []) {
     if (!log.transactionHash) continue;
     const hash = log.transactionHash.toLowerCase();
+    // Never count the same log twice (e.g. a provider repeating a log across chunk boundaries).
+    const logKey = `${hash}:${log.logIndex ?? log.data}`;
+    if (seenLogs.has(logKey)) continue;
+    seenLogs.add(logKey);
     const amount = parseHexBigInt(log.data);
     const prev = byTx.get(hash);
     if (prev) {
@@ -422,4 +439,36 @@ export async function scanRecentEvmTransfers(input: {
     }
   }
   return [...byTx.values()];
+}
+
+/**
+ * Estimates the block range covering a time window from the chain's measured recent block time,
+ * with a safety margin either side. Returns null if block timestamps are unavailable.
+ */
+async function estimateBlockRangeForWindow(
+  network: Exclude<CryptoNetworkId, "solana">,
+  latest: number,
+  window: { fromIso: string; toIso: string },
+): Promise<{ fromBlock: number; toBlock: number } | null> {
+  const sample = Math.min(1000, latest);
+  if (sample <= 0) return null;
+  const [latestBlock, olderBlock] = await Promise.all([
+    callJsonRpc<EvmBlock | null>(network, "eth_getBlockByNumber", [`0x${latest.toString(16)}`, false]).catch(() => null),
+    callJsonRpc<EvmBlock | null>(network, "eth_getBlockByNumber", [`0x${(latest - sample).toString(16)}`, false]).catch(
+      () => null,
+    ),
+  ]);
+  if (!latestBlock?.timestamp || !olderBlock?.timestamp) return null;
+  const latestTs = parseHexInt(latestBlock.timestamp);
+  const olderTs = parseHexInt(olderBlock.timestamp);
+  const secPerBlock = Math.max(0.1, (latestTs - olderTs) / sample);
+  const fromSec = Math.floor(new Date(window.fromIso).getTime() / 1000);
+  const toSec = Math.floor(new Date(window.toIso).getTime() / 1000);
+  if (!Number.isFinite(fromSec) || !Number.isFinite(toSec)) return null;
+  // 20% margin on block-time drift plus 50 blocks either side.
+  const blocksBackFrom = Math.ceil(((latestTs - fromSec) / secPerBlock) * 1.2) + 50;
+  const blocksBackTo = Math.floor(((latestTs - toSec) / secPerBlock) * 0.8) - 50;
+  const fromBlock = Math.max(0, latest - blocksBackFrom);
+  const toBlock = Math.min(latest, Math.max(fromBlock, latest - Math.max(0, blocksBackTo)));
+  return { fromBlock, toBlock };
 }

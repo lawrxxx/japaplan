@@ -8,15 +8,17 @@ import {
 } from "@/data/crypto-registry";
 import {
   appendCryptoAuditLog,
-  countOpenOrdersForCorridor,
   findTransactionOwnerOrderId,
+  CRYPTO_AMOUNT_TAG_RESERVE_MS,
   getCryptoOrderByReference,
+  listCorridorOrdersSince,
   listOpenCryptoOrders,
+  listRecentlyExpiredCryptoOrders,
   updateCryptoOrderState,
   upsertCryptoTransactionRecord,
   type CryptoPaymentOrderRecord,
 } from "./crypto-store";
-import { scanRecentEvmTransfers, verifyEvmTransactionOnChain } from "./crypto-evm";
+import { UNMATCHED_PAYMENT_REASON, scanRecentEvmTransfers, verifyEvmTransactionOnChain } from "./crypto-evm";
 import { findSolanaSignaturesByReference, verifySolanaTransactionOnChain } from "./crypto-solana";
 import { CryptoRpcUnavailableError } from "./crypto-rpc";
 import { recordVerifiedPurchase } from "./store";
@@ -155,6 +157,60 @@ async function finaliseVerifiedCryptoOrder(
   return updated;
 }
 
+const OPEN_STATUSES = new Set(["created", "awaiting_payment", "detecting", "confirming"]);
+
+const OTHER_ORDER_REASON =
+  "This transaction paid a different checkout's exact amount, so it cannot unlock this order. Your report has not been unlocked. Check that you pasted the right transaction, or start a new payment.";
+
+type OwnershipDecision = { owned: true } | { owned: false; reason: string; otherOrder: boolean };
+
+/**
+ * Decides whether a confirmed payment of `receivedAtomic` belongs to `order`, without manual review.
+ * Every order quotes a unique amount (e.g. 2.500137), so an exact match proves ownership. A slightly
+ * larger payment is accepted only when no other open order in the same corridor could have sent it.
+ */
+async function decideOwnership(order: CryptoPaymentOrderRecord, receivedAtomic: string): Promise<OwnershipDecision> {
+  const since = new Date(Date.now() - CRYPTO_AMOUNT_TAG_RESERVE_MS).toISOString();
+  const others = (await listCorridorOrdersSince(order.network, order.tokenSymbol, since)).filter((o) => o.id !== order.id);
+  const exactForThis = receivedAtomic === order.expectedAmountAtomic;
+  const exactForOther = others.some((o) => o.expectedAmountAtomic === receivedAtomic);
+
+  if (exactForOther && !exactForThis) {
+    return { owned: false, reason: OTHER_ORDER_REASON, otherOrder: true };
+  }
+  if (exactForThis && !exactForOther) {
+    return { owned: true };
+  }
+  if (!exactForThis) {
+    const received = BigInt(receivedAtomic);
+    const couldBeOthers = others.some(
+      (o) => OPEN_STATUSES.has(o.paymentStatus) && BigInt(o.expectedAmountAtomic) <= received,
+    );
+    if (!couldBeOthers) return { owned: true };
+  }
+  return { owned: false, reason: UNMATCHED_PAYMENT_REASON, otherOrder: false };
+}
+
+/**
+ * Records that a transaction could not be credited to this order WITHOUT binding the hash to it,
+ * so the real payer can still claim their own transaction. Nothing is unlocked.
+ */
+async function rejectUnownedPayment(
+  order: CryptoPaymentOrderRecord,
+  decision: { reason: string; otherOrder: boolean },
+  observed: { senderAddress: string | null; receivedAmountAtomic: string; confirmationStatus: string; confirmations?: number },
+): Promise<CryptoPaymentOrderRecord> {
+  return (await updateCryptoOrderState(order.uniqueReference, {
+    paymentStatus: decision.otherOrder ? "failed" : "manual_review",
+    transactionHash: null,
+    confirmationStatus: observed.confirmationStatus,
+    confirmations: observed.confirmations,
+    senderAddress: observed.senderAddress,
+    receivedAmountAtomic: observed.receivedAmountAtomic,
+    statusReason: decision.reason,
+  }))!;
+}
+
 /**
  * Attaches a customer-submitted or wallet-broadcast transaction hash/signature to an order
  * after checking format and global replay uniqueness, then immediately triggers independent
@@ -260,35 +316,34 @@ export async function verifyCryptoOrderByReference(
           }
         }
       } else if (order.network !== "solana") {
-        // Only auto-match EVM logs when there is a single unambiguous open order for this (network, token).
-        const openCount = await countOpenOrdersForCorridor(order.network, order.tokenSymbol);
+        // Scan this order's own payment window and match its unique amount; never guess between orders.
         const recent = await scanRecentEvmTransfers({
           network: order.network,
           tokenContract: order.tokenContractOrMint,
           recipientAddress: order.receivingAddress,
+          window: {
+            fromIso: new Date(new Date(order.createdAt).getTime() - 120_000).toISOString(),
+            toIso: new Date(expiresMs + 120_000).toISOString(),
+          },
         });
-        const candidates: typeof recent = [];
+        let match: (typeof recent)[number] | null = null;
         for (const ev of recent) {
+          if (BigInt(ev.amountAtomic) < BigInt(order.expectedAmountAtomic)) continue;
           const ownerId = await findTransactionOwnerOrderId(order.network, ev.txHash);
-          if (!ownerId || ownerId === order.id) {
-            candidates.push(ev);
-          }
+          if (ownerId && ownerId !== order.id) continue;
+          const decision = await decideOwnership(order, ev.amountAtomic);
+          if (!decision.owned) continue;
+          if (!match || ev.amountAtomic === order.expectedAmountAtomic) match = ev;
+          if (ev.amountAtomic === order.expectedAmountAtomic) break;
         }
-        const exactCandidates = candidates.filter((c) => c.amountAtomic === order!.expectedAmountAtomic);
-        if (exactCandidates.length === 1 && openCount === 1) {
-          txHash = exactCandidates[0].txHash;
+        if (match) {
+          txHash = match.txHash;
           order = (await updateCryptoOrderState(order.uniqueReference, {
             transactionHash: txHash,
-            senderAddress: exactCandidates[0].senderAddress,
+            senderAddress: match.senderAddress,
             paymentStatus: "detecting",
             confirmationStatus: "detecting",
             statusReason: `Detected incoming ${order.tokenSymbol} transfer on ${CRYPTO_NETWORKS[order.network].name}.`,
-          }))!;
-        } else if (exactCandidates.length > 0 && openCount > 1) {
-          // Ambiguous concurrent orders: never guess which customer paid; ask for tx hash or route to manual review.
-          order = (await updateCryptoOrderState(order.uniqueReference, {
-            statusReason:
-              "Multiple orders are active on this network. Paste your transaction hash below to match your payment immediately.",
           }))!;
         }
       }
@@ -302,7 +357,7 @@ export async function verifyCryptoOrderByReference(
 
   // No transaction detected and quote has expired -> mark expired (do not unlock).
   if (!txHash) {
-    if (isExpired && order.paymentStatus !== "expired") {
+    if (isExpired && OPEN_STATUSES.has(order.paymentStatus)) {
       order = (await updateCryptoOrderState(order.uniqueReference, {
         paymentStatus: "expired",
         statusReason: "This 15-minute payment quote has expired. Generate a fresh quote to pay.",
@@ -357,6 +412,17 @@ export async function verifyCryptoOrderByReference(
       }
 
       if (outcome.status === "verified") {
+        if (!outcome.referenceMatched) {
+          const decision = await decideOwnership(order, outcome.receivedAmountAtomic);
+          if (!decision.owned) {
+            order = await rejectUnownedPayment(order, decision, {
+              senderAddress: outcome.senderAddress,
+              receivedAmountAtomic: outcome.receivedAmountAtomic,
+              confirmationStatus: "finalized",
+            });
+            return { order };
+          }
+        }
         const verifiedOrder = await finaliseVerifiedCryptoOrder(order, {
           txHash,
           senderAddress: outcome.senderAddress,
@@ -369,23 +435,11 @@ export async function verifyCryptoOrderByReference(
         return { order: verifiedOrder };
       }
 
-      // Failed / underpaid / overpaid / manual_review -> record observed tx & NEVER unlock.
-      if (outcome.receivedAmountAtomic !== "0") {
-        await upsertCryptoTransactionRecord({
-          orderId: order.id,
-          network: "solana",
-          txHash,
-          tokenContractOrMint: order.tokenContractOrMint,
-          senderAddress: outcome.senderAddress,
-          recipientAddress: order.receivingAddress,
-          amountAtomic: outcome.receivedAmountAtomic,
-          confirmationStatus: outcome.confirmationStatus,
-          verificationResult: outcome.status,
-          metadata: outcome.metadata,
-        });
-      }
+      // Failed / underpaid / unmatched -> NEVER unlock, and do not bind the hash to this order so
+      // whoever really sent it can still use it for their own order.
       order = (await updateCryptoOrderState(order.uniqueReference, {
         paymentStatus: outcome.status,
+        transactionHash: null,
         confirmationStatus: outcome.confirmationStatus,
         senderAddress: outcome.senderAddress,
         receivedAmountAtomic: outcome.receivedAmountAtomic !== "0" ? outcome.receivedAmountAtomic : null,
@@ -430,34 +484,16 @@ export async function verifyCryptoOrderByReference(
     }
 
     if (outcome.status === "verified") {
-      // Ownership: EVM ERC-20 transfers carry no order reference and every order expects the same
-      // amount to the same wallet, so a pasted hash could belong to another customer's order.
-      // Only auto-unlock when this is the sole open order in the corridor; otherwise hold the
-      // transaction for owner review instead of crediting whoever claims it first.
-      const openInCorridor = await countOpenOrdersForCorridor(order.network, order.tokenSymbol);
-      if (openInCorridor > 1) {
-        const confirmationStatus = `${outcome.confirmations}/${outcome.requiredConfirmations}`;
-        await upsertCryptoTransactionRecord({
-          orderId: order.id,
-          network: order.network,
-          txHash,
-          tokenContractOrMint: order.tokenContractOrMint,
-          senderAddress: outcome.senderAddress,
-          recipientAddress: order.receivingAddress,
-          amountAtomic: outcome.receivedAmountAtomic,
-          confirmationStatus,
-          verificationResult: "manual_review",
-          metadata: { ...(outcome.metadata ?? {}), ownershipUnproven: true, openInCorridor },
-        });
-        order = (await updateCryptoOrderState(order.uniqueReference, {
-          paymentStatus: "manual_review",
-          confirmationStatus,
-          confirmations: outcome.confirmations,
+      // Ownership: EVM transfers carry no order reference, so the order's unique amount proves whose
+      // payment this is. A pasted hash for another customer's payment never unlocks this order.
+      const decision = await decideOwnership(order, outcome.receivedAmountAtomic);
+      if (!decision.owned) {
+        order = await rejectUnownedPayment(order, decision, {
           senderAddress: outcome.senderAddress,
           receivedAmountAtomic: outcome.receivedAmountAtomic,
-          statusReason:
-            "Your payment was found on-chain, but other payments were open at the same time so we cannot yet confirm it is yours. It has been queued for owner review.",
-        }))!;
+          confirmationStatus: `${outcome.confirmations}/${outcome.requiredConfirmations}`,
+          confirmations: outcome.confirmations,
+        });
         return { order };
       }
       const verifiedOrder = await finaliseVerifiedCryptoOrder(order, {
@@ -472,23 +508,11 @@ export async function verifyCryptoOrderByReference(
       return { order: verifiedOrder };
     }
 
-    // Failed / underpaid / overpaid / manual_review -> record observed tx & NEVER unlock.
-    if (outcome.receivedAmountAtomic !== "0") {
-      await upsertCryptoTransactionRecord({
-        orderId: order.id,
-        network: order.network,
-        txHash,
-        tokenContractOrMint: order.tokenContractOrMint,
-        senderAddress: outcome.senderAddress,
-        recipientAddress: order.receivingAddress,
-        amountAtomic: outcome.receivedAmountAtomic,
-        confirmationStatus: `${outcome.confirmations}/${outcome.requiredConfirmations}`,
-        verificationResult: outcome.status,
-        metadata: outcome.metadata,
-      });
-    }
+    // Failed / underpaid / unmatched -> NEVER unlock, and do not bind the hash to this order so
+    // whoever really sent it can still use it for their own order.
     order = (await updateCryptoOrderState(order.uniqueReference, {
       paymentStatus: outcome.status,
+      transactionHash: null,
       confirmationStatus: `${outcome.confirmations}/${outcome.requiredConfirmations}`,
       confirmations: outcome.confirmations,
       senderAddress: outcome.senderAddress,
@@ -586,7 +610,10 @@ export async function reconcileOpenCryptoOrders(origin?: string): Promise<{
   manualReview: number;
   rpcErrors: number;
 }> {
-  const openOrders = await listOpenCryptoOrders();
+  // Also re-check orders that expired in the last day: a payment sent just before expiry, or a
+  // customer who left checkout, still gets verified and unlocked without them coming back.
+  const recentlyExpired = await listRecentlyExpiredCryptoOrders(new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString());
+  const openOrders = [...(await listOpenCryptoOrders()), ...recentlyExpired];
   let verified = 0;
   let expired = 0;
   let manualReview = 0;

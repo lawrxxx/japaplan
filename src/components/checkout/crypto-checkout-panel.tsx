@@ -86,6 +86,9 @@ export interface CryptoOrderPayload {
 
 const ACTIVE_ORDER_KEY = "japaplan_active_crypto_order_ref";
 
+/** Outcomes where nothing was unlocked and the customer needs to act (new payment or support). */
+const FAILED_STATUSES = new Set<CryptoPaymentStatus>(["failed", "underpaid", "overpaid", "manual_review", "refunded"]);
+
 function formatCountdown(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   const m = Math.floor(totalSec / 60);
@@ -106,7 +109,7 @@ function statusMeta(status: CryptoPaymentStatus): { label: string; variant: "bra
       return { label: "Awaiting transfer", variant: "outline" };
     case "manual_review":
     case "overpaid":
-      return { label: "Under owner review", variant: "warn" };
+      return { label: "Payment not matched", variant: "danger" };
     case "expired":
       return { label: "Quote expired", variant: "danger" };
     case "underpaid":
@@ -142,6 +145,9 @@ export function CryptoCheckoutPanel(props: {
   const [feedback, setFeedback] = useState<{ kind: "info" | "warn" | "danger" | "success"; text: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string>("");
   const [remainingMs, setRemainingMs] = useState<number>(0);
+  // Once the customer picks a payment method, only that method is shown until it fails or they switch.
+  const [payMethod, setPayMethod] = useState<"wallet" | "manual" | null>(null);
+  const [walletFailed, setWalletFailed] = useState(false);
   const unlockedNotified = useRef(false);
 
   // Keep selectedToken valid whenever the user switches networks.
@@ -306,6 +312,8 @@ export function CryptoCheckoutPanel(props: {
       }
       setOrder(body.order);
       setManualTx("");
+      setPayMethod(null);
+      setWalletFailed(false);
       try {
         window.localStorage.setItem(ACTIVE_ORDER_KEY, body.order.uniqueReference);
       } catch {}
@@ -323,6 +331,8 @@ export function CryptoCheckoutPanel(props: {
     setOrder(null);
     setManualTx("");
     setFeedback(null);
+    setPayMethod(null);
+    setWalletFailed(false);
     unlockedNotified.current = false;
   };
 
@@ -345,7 +355,7 @@ export function CryptoCheckoutPanel(props: {
       if (body.order.paymentStatus === "verified" && body.unlocked) {
         setFeedback({ kind: "success", text: "Payment verified on-chain. Your Full Migration Report is now unlocked." });
         await handleVerifiedOrder(body.order);
-      } else {
+      } else if (!FAILED_STATUSES.has(body.order.paymentStatus)) {
         setFeedback({
           kind: "info",
           text: body.order.statusReason || "Transaction received. Waiting for independent on-chain confirmation.",
@@ -379,7 +389,8 @@ export function CryptoCheckoutPanel(props: {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Wallet payment was not completed.";
-      setFeedback({ kind: "warn", text: msg });
+      setWalletFailed(true);
+      setFeedback({ kind: "warn", text: `${msg} Nothing was charged. Try again, or pay by QR code or manual transfer instead.` });
     } finally {
       setWalletBusy(false);
     }
@@ -400,8 +411,10 @@ export function CryptoCheckoutPanel(props: {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50/60 p-3.5 text-sm">
           <div>
-            <p className="font-semibold text-navy-950">Fixed crypto price: $2.50</p>
-            <p className="text-xs text-muted">Exact 2.50 USDC or 2.50 USDT across all active mainnet networks. No extra JapaPlan fees.</p>
+            <p className="font-semibold text-navy-950">Crypto price: $2.50</p>
+            <p className="text-xs text-muted">
+              Paid in USDC or USDT. Your checkout gets its own exact amount (for example 2.500137) so we can match your payment automatically.
+            </p>
           </div>
           <Badge variant="brand">$2.50</Badge>
         </div>
@@ -476,7 +489,7 @@ export function CryptoCheckoutPanel(props: {
           <div className="rounded-xl border bg-surface/70 p-3.5 text-xs text-navy-800 space-y-1">
             <p className="font-medium text-navy-950">Exact transfer details</p>
             <p>
-              Amount: <strong>2.50 {selectedTokenSpec.symbol}</strong> on <strong>{currentNet.name} Mainnet</strong> (quote locks for 15 minutes).
+              Amount: <strong>about 2.50 {selectedTokenSpec.symbol}</strong> on <strong>{currentNet.name} Mainnet</strong>. Your exact amount is shown on the next step and stays valid for 15 minutes.
             </p>
             <p className="text-muted">{currentNet.phantomWalletNote}</p>
           </div>
@@ -508,6 +521,11 @@ export function CryptoCheckoutPanel(props: {
   const isVerified = order.paymentStatus === "verified";
   const isExpired = order.paymentStatus === "expired" || (remainingMs === 0 && !order.transactionHash && !isVerified);
   const wallet = detectWalletSupport(order.network);
+  const isFailed = FAILED_STATUSES.has(order.paymentStatus);
+  // A transaction is already attached and being checked: show progress only, not payment methods.
+  const isChecking =
+    !isVerified && !isFailed && Boolean(order.transactionHash) &&
+    (order.paymentStatus === "detecting" || order.paymentStatus === "confirming");
 
   return (
     <div className="space-y-4">
@@ -544,7 +562,7 @@ export function CryptoCheckoutPanel(props: {
           </p>
         )}
 
-        {order.statusReason && !isVerified && (
+        {order.statusReason && !isVerified && !isFailed && (
           <p className="text-xs text-navy-800">{order.statusReason}</p>
         )}
 
@@ -595,20 +613,82 @@ export function CryptoCheckoutPanel(props: {
         <div className="space-y-3 rounded-xl border border-warn-200 bg-warn-50 p-4 text-sm">
           <p className="font-medium text-navy-950">This 15-minute payment quote has expired.</p>
           <p className="text-xs text-navy-800">
-            Do not send funds to an expired quote. Generate a fresh quote below, or paste your transaction hash if you already sent payment before expiry.
+            Do not send funds to an expired quote. If you already sent the exact amount, you do not need to do anything: we will still confirm it and email your report link.
           </p>
           <Button type="button" variant="brand" className="w-full" onClick={startFreshQuote}>
             Generate a fresh $2.50 quote
           </Button>
         </div>
-      ) : (
+      ) : isFailed ? (
+        <div className="space-y-3 rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm" role="alert">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-danger-600" />
+            <div>
+              <p className="font-semibold text-navy-950">
+                {order.paymentStatus === "underpaid" ? "Payment was less than the amount due" : "Payment not accepted"}
+              </p>
+              <p className="mt-0.5 text-xs text-navy-800">
+                {order.statusReason || "This payment could not be verified."} Your report has not been unlocked.
+              </p>
+              <p className="mt-1 text-xs text-navy-800">
+                Payment reference: <span className="font-mono font-semibold">{order.uniqueReference}</span>
+              </p>
+            </div>
+          </div>
+          <Button type="button" variant="brand" className="w-full" onClick={startFreshQuote}>
+            Start a new payment
+          </Button>
+        </div>
+      ) : isChecking ? (
+        <div className="flex items-start gap-2.5 rounded-xl border bg-surface p-4 text-sm">
+          <Loader2 className="mt-0.5 size-5 shrink-0 animate-spin text-brand-700" />
+          <div>
+            <p className="font-medium text-navy-950">Checking your payment on {order.networkName}</p>
+            <p className="mt-0.5 text-xs text-navy-800">
+              This usually takes under a minute. You can keep this page open or close it: your report unlocks automatically and we email you the link.
+            </p>
+          </div>
+        </div>
+      ) : payMethod === null ? (
+        <fieldset className="space-y-2.5">
+          <legend className="text-sm font-medium text-navy-900">How would you like to pay?</legend>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPayMethod("wallet");
+                setFeedback(null);
+              }}
+              className="rounded-xl border p-3.5 text-left transition-colors hover:bg-surface/60"
+            >
+              <span className="flex items-center gap-2 font-medium text-navy-950">
+                <Wallet className="size-4 text-brand-700" /> Connected wallet
+              </span>
+              <span className="mt-1 block text-xs text-muted">Approve the exact amount in {wallet.walletLabel}.</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPayMethod("manual");
+                setFeedback(null);
+              }}
+              className="rounded-xl border p-3.5 text-left transition-colors hover:bg-surface/60"
+            >
+              <span className="flex items-center gap-2 font-medium text-navy-950">
+                <QrCode className="size-4 text-brand-700" /> QR code or manual transfer
+              </span>
+              <span className="mt-1 block text-xs text-muted">Scan or copy the address and exact amount.</span>
+            </button>
+          </div>
+        </fieldset>
+      ) : payMethod === "wallet" ? (
         <>
           {/* Method A: Connect Wallet */}
           <div className="rounded-xl border bg-white p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Wallet className="size-4 text-brand-700" />
-                <p className="text-sm font-semibold text-navy-950">Method A: Pay with connected wallet</p>
+                <p className="text-sm font-semibold text-navy-950">Pay with connected wallet</p>
               </div>
               <Badge variant="outline" className="text-[10px]">{wallet.walletLabel}</Badge>
             </div>
@@ -630,11 +710,28 @@ export function CryptoCheckoutPanel(props: {
             </Button>
           </div>
 
+          {walletFailed && (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => {
+                setPayMethod("manual");
+                setWalletFailed(false);
+                setFeedback(null);
+              }}
+            >
+              <QrCode /> Pay by QR code or manual transfer instead
+            </Button>
+          )}
+        </>
+      ) : (
+        <>
           {/* Method B: QR Code / Manual Transfer */}
           <div className="rounded-xl border bg-white p-4 space-y-3">
             <div className="flex items-center gap-2">
               <QrCode className="size-4 text-brand-700" />
-              <p className="text-sm font-semibold text-navy-950">Method B: QR code or manual transfer</p>
+              <p className="text-sm font-semibold text-navy-950">QR code or manual transfer</p>
             </div>
 
             {qrDataUrl && (
@@ -712,49 +809,65 @@ export function CryptoCheckoutPanel(props: {
               </p>
             </div>
           </div>
+          <div className="rounded-xl border bg-white p-4 space-y-2.5">
+            <Label htmlFor="crypto-tx-hash" className="text-xs font-medium text-navy-900">
+              Already sent? Paste your {order.network === "solana" ? "Solana signature" : "transaction hash"} to confirm faster
+            </Label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                id="crypto-tx-hash"
+                value={manualTx}
+                onChange={(e) => setManualTx(e.target.value)}
+                placeholder={order.network === "solana" ? "Solana Base58 signature..." : "0x..."}
+                className="font-mono text-xs"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={submittingTx || !manualTx.trim()}
+                onClick={() => submitTxHash(manualTx)}
+                className="shrink-0"
+              >
+                {submittingTx ? <Loader2 className="animate-spin" /> : <ShieldCheck />}
+                {submittingTx ? "Verifying..." : "Verify hash"}
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted">
+              You can also close this page. We keep checking in the background and email your report link once the payment is confirmed.
+            </p>
+          </div>
         </>
       )}
 
-      {/* Manual transaction hash submission (always available until verified so late/manual transfers can be verified) */}
-      {!isVerified && (
-        <div className="rounded-xl border bg-white p-4 space-y-2.5">
-          <Label htmlFor="crypto-tx-hash" className="text-xs font-medium text-navy-900">
-            Already sent? Paste your {order.network === "solana" ? "Solana signature" : "transaction hash"}
-          </Label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input
-              id="crypto-tx-hash"
-              value={manualTx}
-              onChange={(e) => setManualTx(e.target.value)}
-              placeholder={order.network === "solana" ? "Solana Base58 signature..." : "0x..."}
-              className="font-mono text-xs"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              disabled={submittingTx || !manualTx.trim()}
-              onClick={() => submitTxHash(manualTx)}
-              className="shrink-0"
-            >
-              {submittingTx ? <Loader2 className="animate-spin" /> : <ShieldCheck />}
-              {submittingTx ? "Verifying..." : "Verify hash"}
-            </Button>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+      {!isVerified && !isFailed && !isExpired && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={checking}
+            onClick={() => pollOrder(order.uniqueReference, true)}
+          >
+            {checking ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+            Check payment status
+          </Button>
+          {payMethod !== null && !isChecking && (
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              disabled={checking}
-              onClick={() => pollOrder(order.uniqueReference, true)}
+              onClick={() => {
+                setPayMethod(payMethod === "wallet" ? "manual" : "wallet");
+                setWalletFailed(false);
+                setFeedback(null);
+              }}
             >
-              {checking ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-              Check payment status
+              {payMethod === "wallet" ? "Pay by QR code instead" : "Pay with connected wallet instead"}
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={startFreshQuote}>
-              Change network or token
-            </Button>
-          </div>
+          )}
+          <Button type="button" variant="ghost" size="sm" onClick={startFreshQuote}>
+            Change network or token
+          </Button>
         </div>
       )}
     </div>
