@@ -513,7 +513,7 @@ export async function updatePurchaseStatus(
  */
 export async function recordVerifiedPurchase(input: {
   reference: string;
-  provider?: "paystack" | "bachs";
+  provider?: "paystack" | "bachs" | "crypto";
   email?: string;
   productId: ProductId;
   amountNgn: number;
@@ -525,8 +525,13 @@ export async function recordVerifiedPurchase(input: {
   const store = await readStore();
   const now = new Date().toISOString();
   const email = input.email?.trim().toLowerCase();
-  const inferredProvider: "paystack" | "bachs" =
-    input.provider ?? (input.reference.startsWith("jp-ps-") || input.reference.startsWith("jp_") ? "paystack" : "bachs");
+  const inferredProvider: "paystack" | "bachs" | "crypto" =
+    input.provider ??
+    (input.reference.startsWith("jp-cry-")
+      ? "crypto"
+      : input.reference.startsWith("jp-ps-") || input.reference.startsWith("jp_")
+        ? "paystack"
+        : "bachs");
   const leadIdByEmail = email ? store.emailIndex[email] : undefined;
   const existingPurchase = store.purchases[input.reference];
   const resolvedTokenInput = input.reportToken ?? existingPurchase?.reportToken;
@@ -562,7 +567,7 @@ export async function recordVerifiedPurchase(input: {
     productId: input.productId,
     email: email ?? existingPurchase?.email,
     amountNgn: input.amountNgn,
-    currency: "NGN",
+    currency: inferredProvider === "crypto" ? String(input.providerMetadata?.tokenSymbol || "USD") : "NGN",
     status: "verified",
     idempotencyKey: existingPurchase?.idempotencyKey,
     providerMetadata: input.providerMetadata ?? existingPurchase?.providerMetadata,

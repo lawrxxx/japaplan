@@ -10,6 +10,8 @@ import {
   type PaystackTransaction,
 } from "./paystack";
 import { isValidReportToken } from "./report-token";
+import { isCryptoReference } from "@/data/crypto-registry";
+import { getCryptoOrderByReference } from "./crypto-store";
 
 export const APP_TAG = "japaplan";
 const BACHS_CHECKOUT_RE = /^chk_[A-Za-z0-9_-]{6,80}$/;
@@ -18,12 +20,13 @@ export function isValidBachsCheckoutId(ref: unknown): ref is string {
   return typeof ref === "string" && BACHS_CHECKOUT_RE.test(ref);
 }
 
-/** Accepts Bachs checkout session IDs (`chk_...`) and Paystack references (`jp-ps-...` or legacy `jp_...`). */
+/** Accepts Bachs (`chk_...`), Paystack (`jp-ps-...` or legacy `jp_...`), and Crypto (`jp-cry-...`) references. */
 export function isValidReference(ref: unknown): ref is string {
-  return isValidBachsCheckoutId(ref) || isPaystackReference(ref);
+  return isValidBachsCheckoutId(ref) || isPaystackReference(ref) || isCryptoReference(ref);
 }
 
-export function providerForReference(ref: string): "paystack" | "bachs" | null {
+export function providerForReference(ref: string): "paystack" | "bachs" | "crypto" | null {
+  if (isCryptoReference(ref)) return "crypto";
   if (isValidBachsCheckoutId(ref)) return "bachs";
   if (isPaystackReference(ref)) return "paystack";
   return null;
@@ -353,6 +356,59 @@ export async function verifyReference(reference: string, depth = 0): Promise<Ver
       snapshot: hit.snapshot,
       reportToken: hit.reportToken,
       providerMetadata: hit.providerMetadata,
+    };
+  }
+
+  if (isCryptoReference(ref)) {
+    const order = await getCryptoOrderByReference(ref);
+    if (!order) {
+      return { ok: false, state: "not_found", message: "We could not find a JapaPlan crypto payment with that reference." };
+    }
+    if (order.paymentStatus === "verified") {
+      const receipt: PurchaseReceipt = {
+        reference: order.uniqueReference,
+        provider: "crypto",
+        productId: "bundle",
+        amountKobo: 250,
+        currency: "USD",
+        paidAt: order.verifiedAt ?? order.updatedAt,
+        verifiedAt: new Date().toISOString(),
+        email: order.buyerEmail,
+        grants: products.bundle.grants,
+      };
+      const reportToken = order.reportToken && isValidReportToken(order.reportToken) ? order.reportToken : undefined;
+      const providerMetadata = {
+        provider: "crypto",
+        orderId: order.id,
+        network: order.network,
+        tokenSymbol: order.tokenSymbol,
+        transactionHash: order.transactionHash,
+        expectedAmountDisplay: order.expectedAmountDisplay,
+        expectedCurrency: order.expectedCurrency,
+      };
+      cache.set(ref, { receipt, reportToken, providerMetadata });
+      return { ok: true, receipt, reportToken, providerMetadata };
+    }
+    if (order.paymentStatus === "refunded") {
+      return { ok: false, state: "refunded", message: order.statusReason || "This crypto payment was marked refunded." };
+    }
+    if (order.paymentStatus === "expired") {
+      return { ok: false, state: "expired", message: order.statusReason || "This crypto payment quote has expired." };
+    }
+    if (order.paymentStatus === "underpaid") {
+      return { ok: false, state: "underpaid", message: order.statusReason || "The amount received was less than the required $2.50." };
+    }
+    if (order.paymentStatus === "failed") {
+      return { ok: false, state: "failed", message: order.statusReason || "This crypto payment failed on-chain." };
+    }
+    return {
+      ok: false,
+      state: "pending",
+      message:
+        order.statusReason ||
+        (order.paymentStatus === "manual_review" || order.paymentStatus === "overpaid"
+          ? "This crypto payment is queued for manual owner review."
+          : "Waiting for on-chain confirmation of your crypto payment."),
     };
   }
 

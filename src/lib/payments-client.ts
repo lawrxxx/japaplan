@@ -148,8 +148,35 @@ export interface MethodsInfo {
   reason?: MethodsReason;
   mode?: "sandbox" | "test" | "live" | null;
   methods: AvailableMethod[];
-  defaultProvider?: "paystack" | "bachs" | null;
+  defaultProvider?: "paystack" | "bachs" | "crypto" | null;
   providers?: AvailableProvider[];
+  crypto?: {
+    available: boolean;
+    globalEnabled: boolean;
+    reason: string | null;
+    priceUsd: string;
+    quoteMinutes: number;
+    networks: Array<{
+      network: "ethereum" | "solana" | "base" | "bnb";
+      name: string;
+      chainIdOrCluster: string;
+      kind: "evm" | "solana";
+      evmChainId?: number;
+      evmChainIdHex?: string;
+      nativeGasSymbol: string;
+      confirmationThreshold: number;
+      explorerName: string;
+      phantomWalletNote: string;
+      feeHint: string;
+      tokens: Array<{
+        symbol: "USDC" | "USDT";
+        standard: string;
+        decimals: 6 | 18;
+        contractOrMint: string;
+        isBridged: boolean;
+      }>;
+    }>;
+  };
 }
 
 /** Whether a pending hosted checkout session is still unexpired and can be resumed. */
@@ -163,7 +190,7 @@ export function isPendingResumable(p: PendingPayment, nowMs = Date.now()): boole
   return Number.isFinite(created) && nowMs - created < 50 * 60_000;
 }
 
-/** Payment providers and methods enabled on the server (Paystack + Bachs). */
+/** Payment providers and methods enabled on the server (Paystack + Bachs + Crypto). */
 export async function fetchPaymentMethods(): Promise<({ ok: true } & MethodsInfo) | { ok: false; message: string }> {
   try {
     const res = await fetch("/api/payments/methods", { cache: "no-store" });
@@ -182,6 +209,7 @@ export async function fetchPaymentMethods(): Promise<({ ok: true } & MethodsInfo
       methods: data.methods ?? [],
       defaultProvider: data.defaultProvider ?? (data.methods?.length ? "bachs" : null),
       providers: data.providers ?? [],
+      crypto: data.crypto,
     };
   } catch {
     return { ok: false, message: "We could not load payment options. Check your connection and try again." };

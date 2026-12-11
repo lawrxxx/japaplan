@@ -11,8 +11,8 @@ export const runtime = "nodejs";
 const body = z.object({ reference: z.string().trim().min(1).max(100) });
 
 /**
- * Restores access using a verified payment reference from either Paystack (`jp-ps-...` or legacy `jp_...`)
- * or Bachs (`chk_...`). Never trusts an email address alone as proof of purchase.
+ * Restores access using a verified payment reference from Paystack (`jp-ps-...` or legacy `jp_...`),
+ * Bachs (`chk_...`), or Crypto (`jp-cry-...`). Never trusts an email address alone as proof of purchase.
  */
 export async function POST(req: Request) {
   if (!rateLimit(clientKey(req, "recover"), 8)) {
@@ -20,7 +20,10 @@ export async function POST(req: Request) {
   }
   const parsed = body.safeParse(await readJson(req));
   if (!parsed.success) {
-    return json({ error: "Enter your payment reference (starts with jp-ps- for Paystack or chk_ for Bachs)." }, 400);
+    return json(
+      { error: "Enter your payment reference (jp-ps- for Paystack, chk_ for Bachs, or jp-cry- for Crypto)." },
+      400,
+    );
   }
   try {
     const r = await verifyReference(parsed.data.reference);
@@ -30,7 +33,7 @@ export async function POST(req: Request) {
         grants: [],
         message:
           r.state === "invalid" || r.state === "not_found"
-            ? "We could not find a JapaPlan payment with that reference. Check your receipt (Paystack references start with jp-ps- or jp_, and Bachs IDs start with chk_)."
+            ? "We could not find a JapaPlan payment with that reference. Check your receipt (Paystack starts with jp-ps- or jp_, Bachs starts with chk_, and Crypto starts with jp-cry-)."
             : r.message,
       });
     }

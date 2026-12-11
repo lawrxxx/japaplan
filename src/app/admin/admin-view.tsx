@@ -10,11 +10,12 @@ import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
 import { countries, countryName } from "@/data/countries";
 import { EDUCATION_LABEL, hasRegulatedProfession, professionalFieldDisplay, registrationSummary } from "@/lib/qualifications";
+import { CryptoAdminPanel } from "@/components/admin/crypto-admin-panel";
 import { formatDate, formatNaira } from "@/lib/utils";
 import type { CountrySlug, MigrationProfile } from "@/lib/types";
 
 type DeliveryStatus = "queued" | "accepted" | "delivered" | "bounced" | "failed" | "simulated" | "unconfigured" | "sent";
-type PurchaseStatus = "pending" | "verified" | "failed" | "expired" | "cancelled" | "underpaid";
+type PurchaseStatus = "initiated" | "pending" | "verified" | "failed" | "expired" | "cancelled" | "underpaid" | "overpaid" | "manual_review" | "refunded";
 
 interface LeadRow {
   id: string;
@@ -533,7 +534,9 @@ export function AdminView() {
                       <td className="px-4 py-3 font-mono text-[11px] text-navy-950">{p.reference}</td>
                       <td className="px-4 py-3 text-navy-800">{p.email || "Not provided"}</td>
                       <td className="px-4 py-3 text-muted">{p.productId}</td>
-                      <td className="px-4 py-3 font-medium tabular-nums text-navy-950">{formatNaira(p.amountNgn)}</td>
+                      <td className="px-4 py-3 font-medium tabular-nums text-navy-950">
+                        {p.provider === "crypto" ? `$2.50 (${p.currency})` : formatNaira(p.amountNgn)}
+                      </td>
                       <td className="px-4 py-3 uppercase text-muted">{p.provider}</td>
                       <td className="px-4 py-3">
                         <Badge variant={purchaseBadgeVariant(p.status)}>{p.status}</Badge>
@@ -549,6 +552,9 @@ export function AdminView() {
           </CardContent>
         </Card>
       )}
+
+      {/* Mainnet Crypto Payment Controls, Receiving Addresses, Token Registry & Manual Review */}
+      <CryptoAdminPanel />
 
       {/* Recent message deliveries */}
       {data && data.deliveries.length > 0 && (

@@ -1,0 +1,47 @@
+import { z } from "zod";
+import { emailSchema } from "@/lib/validation";
+import { clientKey, rateLimit } from "@/lib/server/rate-limit";
+import { handleError, json, readJson } from "@/lib/server/http";
+import { isValidReportToken } from "@/lib/server/report-token";
+import type { CryptoNetworkId, CryptoTokenSymbol } from "@/data/crypto-registry";
+import { createCryptoOrderRecord } from "@/lib/server/crypto-store";
+import { publicCryptoOrderPayload } from "@/lib/server/crypto-verifier";
+
+export const runtime = "nodejs";
+
+const createOrderSchema = z.object({
+  email: emailSchema,
+  network: z.enum(["ethereum", "solana", "base", "bnb"]),
+  token: z.enum(["USDC", "USDT"]),
+  reportToken: z.string().max(1800).optional(),
+});
+
+export async function POST(req: Request) {
+  if (!rateLimit(clientKey(req, "crypto-order"), 12)) {
+    return json({ error: "Too many payment attempts. Please wait a minute and try again." }, 429);
+  }
+  const parsed = createOrderSchema.safeParse(await readJson(req));
+  if (!parsed.success) {
+    return json({ error: "Please choose a valid network, token, and email address." }, 400);
+  }
+
+  const reportToken = parsed.data.reportToken?.trim();
+  if (reportToken && !isValidReportToken(reportToken)) {
+    return json({ error: "Invalid report link." }, 400);
+  }
+
+  try {
+    const order = await createCryptoOrderRecord({
+      buyerEmail: parsed.data.email,
+      reportToken: reportToken || null,
+      network: parsed.data.network as CryptoNetworkId,
+      tokenSymbol: parsed.data.token as CryptoTokenSymbol,
+    });
+    return json({ order: publicCryptoOrderPayload(order) }, 201);
+  } catch (err) {
+    if (err instanceof Error && /paused|not currently|registry integrity/i.test(err.message)) {
+      return json({ error: err.message }, 409);
+    }
+    return handleError(err);
+  }
+}

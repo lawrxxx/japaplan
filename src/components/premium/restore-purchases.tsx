@@ -17,7 +17,10 @@ export function RestorePurchases({ onRestored }: { onRestored?: () => void }) {
     e.preventDefault();
     const ref = reference.trim();
     if (!ref) {
-      setMsg({ kind: "danger", text: "Paste your payment reference first (starts with jp-ps- for Paystack or chk_ for Bachs)." });
+      setMsg({
+        kind: "danger",
+        text: "Paste your payment reference first (jp-ps- for Paystack, chk_ for Bachs, or jp-cry- for Crypto).",
+      });
       return;
     }
     setBusy(true);
@@ -38,7 +41,7 @@ export function RestorePurchases({ onRestored }: { onRestored?: () => void }) {
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             id="r-ref"
-            placeholder="e.g. jp-ps-abc123 or chk_2N3o4P5q"
+            placeholder="e.g. jp-ps-abc123, chk_2N3o4P5q, or jp-cry-..."
             value={reference}
             onChange={(e) => setReference(e.target.value)}
             className="font-mono"
@@ -49,9 +52,9 @@ export function RestorePurchases({ onRestored }: { onRestored?: () => void }) {
           </Button>
         </div>
         <p className="text-xs text-muted">
-          Enter your payment reference from your confirmation page or receipt email. Paystack references start with{" "}
-          <span className="font-mono">jp-ps-</span> (or <span className="font-mono">jp_</span>), and Bachs payment IDs start with{" "}
-          <span className="font-mono">chk_</span>.
+          Enter your payment reference from your confirmation page or receipt email. Paystack starts with{" "}
+          <span className="font-mono">jp-ps-</span> (or <span className="font-mono">jp_</span>), Bachs starts with{" "}
+          <span className="font-mono">chk_</span>, and Crypto starts with <span className="font-mono">jp-cry-</span>.
         </p>
       </form>
 

@@ -2,15 +2,16 @@ import { PAYMENT_PROVIDERS } from "@/data/payment-methods";
 import { enabledMethods } from "@/lib/server/payment-methods";
 import { BachsConfigError, BachsUnavailableError, bachsConfig, keyRecentlyRejected, logConfigProblem } from "@/lib/server/bachs";
 import { logPaystackProblem, paystackConfig, paystackRecentlyRejected } from "@/lib/server/paystack";
+import { getPublicCryptoAvailability } from "@/lib/server/crypto-store";
 import { json } from "@/lib/server/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Payment providers and methods enabled on this server (Paystack + Bachs).
+ * Payment providers and methods enabled on this server (Paystack + Bachs + Crypto).
  * Each provider is evaluated independently so downtime or missing config on one
- * never blocks customers from paying with the other. Contains no secrets.
+ * never blocks customers from paying with another. Contains no secrets.
  */
 export async function GET() {
   // 1. Evaluate Paystack availability
@@ -30,7 +31,7 @@ export async function GET() {
     paystackMode = psCfg.mode;
   }
 
-  // 2. Evaluate Bachs availability (non-blocking if Paystack is available)
+  // 2. Evaluate Bachs availability (non-blocking if Paystack or Crypto is available)
   const bCfg = bachsConfig();
   let bachsAvailable = false;
   let bachsMode: "sandbox" | "live" | null = null;
@@ -81,6 +82,9 @@ export async function GET() {
     }
   }
 
+  // 3. Evaluate Mainnet Crypto availability (only active when globally enabled + valid addresses + enabled tokens)
+  const cryptoAvailability = await getPublicCryptoAvailability();
+
   const providers = [
     {
       ...PAYMENT_PROVIDERS.paystack,
@@ -97,14 +101,32 @@ export async function GET() {
       reason: bachsReason,
       methods: bachsMethods,
     },
+    {
+      id: "crypto" as const,
+      label: "Pay with Crypto",
+      description: "Pay exactly $2.50 in USDC or USDT on approved mainnet networks.",
+      recommended: false,
+      available: cryptoAvailability.available,
+      mode: cryptoAvailability.available ? "live" : null,
+      reason: cryptoAvailability.reason,
+      priceUsd: cryptoAvailability.priceUsd,
+      quoteMinutes: cryptoAvailability.quoteMinutes,
+      networks: cryptoAvailability.networks,
+    },
   ];
 
-  const anyAvailable = paystackAvailable || bachsAvailable;
-  const defaultProvider = paystackAvailable ? "paystack" : bachsAvailable ? "bachs" : null;
+  const anyAvailable = paystackAvailable || bachsAvailable || cryptoAvailability.available;
+  const defaultProvider = paystackAvailable
+    ? "paystack"
+    : bachsAvailable
+      ? "bachs"
+      : cryptoAvailability.available
+        ? "crypto"
+        : null;
 
   // Preserve top-level `configured`, `reason`, `mode`, `methods` for existing callers/tests.
   const topConfigured = anyAvailable || (bCfg.ok && !keyRecentlyRejected());
-  const topReason = anyAvailable ? null : bachsReason ?? paystackReason ?? "missing";
+  const topReason = anyAvailable ? null : bachsReason ?? paystackReason ?? cryptoAvailability.reason ?? "missing";
   const topMode = bachsMode ?? (paystackMode === "test" ? "sandbox" : paystackMode);
 
   return json({
@@ -114,5 +136,6 @@ export async function GET() {
     methods: bachsMethods,
     defaultProvider,
     providers,
+    crypto: cryptoAvailability,
   });
 }

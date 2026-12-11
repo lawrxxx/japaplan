@@ -431,14 +431,14 @@ export type DocumentStatus = "not-started" | "in-progress" | "ready";
 
 export type ProductId = "eligibility_report" | "budget_report" | "roadmap" | "bundle";
 
-export type PaymentProviderName = "paystack" | "bachs";
+export type PaymentProviderName = "paystack" | "bachs" | "crypto";
 
 export interface PurchaseReceipt {
   reference: string;
   provider?: PaymentProviderName;
   productId: ProductId;
   amountKobo: number;
-  currency: "NGN";
+  currency: "NGN" | "USD";
   paidAt: string;
   verifiedAt: string;
   email?: string;
@@ -447,7 +447,7 @@ export interface PurchaseReceipt {
 }
 
 export interface PendingPayment {
-  /** Bachs checkout session ID (chk_...) or Paystack reference (jp-ps-... / jp_...). */
+  /** Bachs checkout session ID (chk_...), Paystack reference (jp-ps-... / jp_...), or Crypto reference (jp-cry-...). */
   reference: string;
   provider?: PaymentProviderName;
   productId: ProductId;

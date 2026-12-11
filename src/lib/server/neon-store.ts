@@ -608,7 +608,7 @@ export async function neonUpdatePurchaseStatus(
 
 export async function neonRecordVerifiedPurchase(input: {
   reference: string;
-  provider?: "paystack" | "bachs";
+  provider?: "paystack" | "bachs" | "crypto";
   email?: string;
   productId: ProductId;
   amountNgn: number;
@@ -619,8 +619,17 @@ export async function neonRecordVerifiedPurchase(input: {
   const sql = getSql();
   const now = new Date().toISOString();
   const email = input.email?.trim().toLowerCase() ?? null;
-  const inferredProvider: "paystack" | "bachs" =
-    input.provider ?? (input.reference.startsWith("jp-ps-") || input.reference.startsWith("jp_") ? "paystack" : "bachs");
+  const inferredProvider: "paystack" | "bachs" | "crypto" =
+    input.provider ??
+    (input.reference.startsWith("jp-cry-")
+      ? "crypto"
+      : input.reference.startsWith("jp-ps-") || input.reference.startsWith("jp_")
+        ? "paystack"
+        : "bachs");
+  const currency =
+    inferredProvider === "crypto"
+      ? String(input.providerMetadata?.tokenSymbol || input.providerMetadata?.expectedCurrency || "USD")
+      : "NGN";
 
   const existingPurchase = (await sql`
     SELECT id, payment_status, contact_id, report_id, report_token
@@ -669,7 +678,7 @@ export async function neonRecordVerifiedPurchase(input: {
       provider_metadata, created_at, updated_at
     ) VALUES (
       ${newId("pur")}, ${contactId}, ${resolvedReportId}, ${resolvedReportToken ?? null}, ${inferredProvider},
-      ${input.reference}, ${input.productId}, ${email}, ${input.amountNgn}, 'NGN', 'verified',
+      ${input.reference}, ${input.productId}, ${email}, ${input.amountNgn}, ${currency}, 'verified',
       ${input.paidAt || now},
       ${input.providerMetadata ? JSON.stringify(input.providerMetadata) : null}::jsonb,
       ${now}, ${now}
@@ -681,6 +690,7 @@ export async function neonRecordVerifiedPurchase(input: {
       payment_provider = EXCLUDED.payment_provider,
       buyer_email = COALESCE(EXCLUDED.buyer_email, purchases.buyer_email),
       amount_ngn = EXCLUDED.amount_ngn,
+      currency = EXCLUDED.currency,
       payment_status = 'verified',
       verified_at = COALESCE(purchases.verified_at, EXCLUDED.verified_at),
       provider_metadata = COALESCE(EXCLUDED.provider_metadata, purchases.provider_metadata),

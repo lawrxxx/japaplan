@@ -9,6 +9,7 @@ import {
   Building2,
   Check,
   Clock,
+  Coins,
   CreditCard,
   ExternalLink,
   Loader2,
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
+import { CryptoCheckoutPanel } from "@/components/checkout/crypto-checkout-panel";
 import { FULL_REPORT_PRODUCT_ID, INDIVIDUAL_PRODUCTS, isPurchasableProductId, priceFor, products } from "@/data/products";
 import {
   PAYMENT_PROVIDERS,
@@ -43,13 +45,16 @@ import type { ProductId } from "@/lib/types";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+type CheckoutChoice = PaymentProvider | "crypto";
+
 function MethodIcon({ id }: { id: PaymentMethodId }) {
   const cls = "size-6 text-brand-700";
   return id === "bank_transfer" ? <ArrowLeftRight className={cls} /> : <CreditCard className={cls} />;
 }
 
-function ProviderIcon({ id }: { id: PaymentProvider }) {
+function ProviderIcon({ id }: { id: CheckoutChoice }) {
   const cls = "size-5 text-brand-700";
+  if (id === "crypto") return <Coins className={cls} />;
   return id === "paystack" ? <CreditCard className={cls} /> : <Building2 className={cls} />;
 }
 
@@ -57,7 +62,7 @@ type Msg = {
   kind: "danger" | "warn" | "info" | "success";
   text: string;
   retry?: boolean;
-  switchTo?: PaymentProvider;
+  switchTo?: CheckoutChoice;
 };
 
 /** Honest messages when checkout is switched off. Never reveals secrets. */
@@ -81,8 +86,10 @@ export function CheckoutView() {
   const rawProductParam = params.get("product") ?? FULL_REPORT_PRODUCT_ID;
   const reportTokenParam = params.get("report") ?? "";
   const providerParamRaw = params.get("provider");
-  const requestedProvider: PaymentProvider | null =
-    providerParamRaw === "paystack" || providerParamRaw === "bachs" ? providerParamRaw : null;
+  const requestedProvider: CheckoutChoice | null =
+    providerParamRaw === "paystack" || providerParamRaw === "bachs" || providerParamRaw === "crypto"
+      ? providerParamRaw
+      : null;
   const cancelled = params.get("cancelled") === "1";
   const ent = useEntitlements();
   const savedEmail = useAppState((s) => s.preferences.email);
@@ -91,7 +98,7 @@ export function CheckoutView() {
 
   const [info, setInfo] = useState<MethodsInfo | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [provider, setProvider] = useState<PaymentProvider | "">("");
+  const [provider, setProvider] = useState<CheckoutChoice | "">("");
   const [selected, setSelected] = useState<PaymentMethodId | "">("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -113,20 +120,24 @@ export function CheckoutView() {
     const providersList = r.providers ?? [];
     const paystackEntry = providersList.find((p) => p.id === "paystack");
     const bachsEntry = providersList.find((p) => p.id === "bachs");
+    const cryptoAvailable = Boolean(r.crypto?.available && r.crypto.networks.length > 0);
 
     const preferredMethod = (r.methods.find((m) => m.id === "bank_transfer") ?? r.methods[0])?.id || "";
     setSelected((cur) => cur || preferredMethod);
 
     setProvider((cur) => {
-      if (cur) {
+      if (cur === "crypto" && cryptoAvailable) return "crypto";
+      if (cur && cur !== "crypto") {
         const curAvail = providersList.find((p) => p.id === cur)?.available;
         if (curAvail) return cur;
       }
-      if (requestedProvider && providersList.find((p) => p.id === requestedProvider)?.available) {
+      if (requestedProvider === "crypto" && cryptoAvailable) return "crypto";
+      if (requestedProvider && requestedProvider !== "crypto" && providersList.find((p) => p.id === requestedProvider)?.available) {
         return requestedProvider;
       }
       if (paystackEntry?.available) return "paystack";
       if (bachsEntry?.available || r.methods.length > 0) return "bachs";
+      if (cryptoAvailable) return "crypto";
       return "";
     });
   };
@@ -165,9 +176,9 @@ export function CheckoutView() {
   const baseAmount = priceFor(product.id, ent.grants);
   const methods = info?.methods ?? null;
 
-  const providersList: AvailableProvider[] =
+  const fiatProviders: AvailableProvider[] =
     info?.providers && info.providers.length > 0
-      ? info.providers
+      ? info.providers.filter((p) => p.id === "paystack" || p.id === "bachs")
       : [
           {
             ...PAYMENT_PROVIDERS.paystack,
@@ -186,18 +197,31 @@ export function CheckoutView() {
           },
         ];
 
-  const paystackProvider = providersList.find((p) => p.id === "paystack");
-  const bachsProvider = providersList.find((p) => p.id === "bachs");
-  const anyProviderAvailable = providersList.some((p) => p.available);
-  const activeProvider: PaymentProvider | "" =
-    provider && providersList.find((p) => p.id === provider)?.available ? provider : "";
-  const activeProviderObj = activeProvider ? providersList.find((p) => p.id === activeProvider) : undefined;
-  const fallbackProvider: PaymentProvider | undefined =
+  const cryptoInfo = info?.crypto;
+  const cryptoAvailable = Boolean(cryptoInfo?.available && cryptoInfo.networks.length > 0);
+  const paystackProvider = fiatProviders.find((p) => p.id === "paystack");
+  const bachsProvider = fiatProviders.find((p) => p.id === "bachs");
+  const anyProviderAvailable = fiatProviders.some((p) => p.available) || cryptoAvailable;
+  const activeProvider: CheckoutChoice | "" =
+    provider === "crypto"
+      ? cryptoAvailable
+        ? "crypto"
+        : ""
+      : provider && fiatProviders.find((p) => p.id === provider)?.available
+        ? provider
+        : "";
+  const activeProviderObj =
+    activeProvider && activeProvider !== "crypto"
+      ? fiatProviders.find((p) => p.id === activeProvider)
+      : undefined;
+  const fallbackProvider: CheckoutChoice | undefined =
     activeProvider === "paystack" && bachsProvider?.available
       ? "bachs"
       : activeProvider === "bachs" && paystackProvider?.available
         ? "paystack"
-        : undefined;
+        : cryptoAvailable && activeProvider !== "crypto"
+          ? "crypto"
+          : undefined;
 
   const chosenBachsMethod = methods?.find((m) => m.id === selected);
   const breakdown =
@@ -210,6 +234,7 @@ export function CheckoutView() {
   const emailValid = EMAIL_RE.test(email.trim());
   const canPay =
     !!activeProvider &&
+    activeProvider !== "crypto" &&
     (activeProvider === "paystack" || !!chosenBachsMethod) &&
     !!breakdown &&
     emailValid &&
@@ -223,7 +248,7 @@ export function CheckoutView() {
 
   const back = () => (window.history.length > 1 ? router.back() : router.push("/pricing"));
 
-  const switchProvider = (next: PaymentProvider) => {
+  const switchProvider = (next: CheckoutChoice) => {
     setProvider(next);
     setMsg(null);
   };
@@ -241,7 +266,7 @@ export function CheckoutView() {
   };
 
   const pay = async () => {
-    if (!activeProvider || !breakdown || inFlight.current) return;
+    if (!activeProvider || activeProvider === "crypto" || !breakdown || inFlight.current) return;
     if (activeProvider === "bachs" && !chosenBachsMethod) return;
     const e = email.trim().toLowerCase();
     if (!EMAIL_RE.test(e)) {
@@ -341,6 +366,29 @@ export function CheckoutView() {
                   : chosenBachsMethod?.id === "bank_transfer"
                     ? `Bachs charges a 1.5% processing fee on Nigerian bank transfers (capped at ₦2,000). JapaPlan receives ${formatNairaExact(breakdown.priceNgn)} for your report.`
                     : `Bachs charges a 2% processing fee on Nigerian debit cards. JapaPlan receives ${formatNairaExact(breakdown.priceNgn)} for your report.`}
+              </p>
+            </div>
+          )}
+          {hydrated && activeProvider === "crypto" && (
+            <div className="mt-3 border-t pt-3">
+              <dl className="space-y-1.5 text-sm">
+                <div className="flex items-center justify-between text-muted">
+                  <dt>Report price (crypto)</dt>
+                  <dd className="tabular-nums">$2.50</dd>
+                </div>
+                <div className="flex items-center justify-between text-muted">
+                  <dt>JapaPlan processing fee</dt>
+                  <dd className="tabular-nums">$0.00</dd>
+                </div>
+                <div className="flex items-baseline justify-between border-t pt-2 font-semibold text-navy-950">
+                  <dt>Exact transfer amount</dt>
+                  <dd className="text-xl tabular-nums" data-total-amount>
+                    2.50 USDC / USDT
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-2 text-xs text-muted">
+                Fixed $2.50 across all active mainnet networks. Standard blockchain network gas fees are paid by your wallet.
               </p>
             </div>
           )}
@@ -453,9 +501,9 @@ export function CheckoutView() {
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Two-provider selector: Paystack (recommended) and Bachs */}
+              {/* Provider selector: Paystack (recommended), Bachs, and Pay with Crypto when active */}
               <div role="radiogroup" aria-label="Payment provider" className="divide-y border-b bg-white">
-                {providersList.map((prov) => {
+                {fiatProviders.map((prov) => {
                   const isSelected = activeProvider === prov.id;
                   const disabled = busy || !prov.available;
                   const provFee =
@@ -520,6 +568,50 @@ export function CheckoutView() {
                     </button>
                   );
                 })}
+
+                {cryptoAvailable && cryptoInfo && (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={activeProvider === "crypto"}
+                    disabled={busy}
+                    data-provider-option="crypto"
+                    onClick={() => switchProvider("crypto")}
+                    className={cn(
+                      "flex min-h-[82px] w-full items-center gap-4 px-4 py-3.5 text-left transition-colors sm:px-6",
+                      activeProvider === "crypto"
+                        ? "bg-brand-50 shadow-[inset_3px_0_0_var(--color-brand-600)]"
+                        : "bg-white hover:bg-surface",
+                    )}
+                  >
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl border bg-white">
+                      <ProviderIcon id="crypto" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span data-provider-label className="text-[17px] font-medium text-navy-950">
+                          Pay with Crypto
+                        </span>
+                        <span className="rounded-full bg-navy-100 px-2 py-0.5 text-[11px] font-medium text-navy-900">
+                          $2.50 fixed
+                        </span>
+                        <span className="text-xs font-medium text-muted">USDC / USDT</span>
+                      </span>
+                      <span className="mt-0.5 block text-xs leading-snug text-muted">
+                        Pay 2.50 USDC or USDT directly on {cryptoInfo.networks.map((n) => n.name).join(", ")}.
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "grid size-6 shrink-0 place-items-center rounded-full border-2",
+                        activeProvider === "crypto" ? "border-brand-600 bg-brand-600 text-white" : "border-navy-950/60",
+                      )}
+                      aria-hidden
+                    >
+                      {activeProvider === "crypto" && <Check className="size-3.5" strokeWidth={3} />}
+                    </span>
+                  </button>
+                )}
               </div>
 
               {/* Bachs corridor selector when Bachs is active */}
@@ -653,39 +745,64 @@ export function CheckoutView() {
               </Alert>
             )}
 
-            <Button size="lg" variant="brand" className="h-14 w-full text-base" onClick={pay} disabled={!canPay}>
-              {busy ? (
-                <>
-                  <Loader2 className="animate-spin" /> Taking you to {activeProvider === "paystack" ? "Paystack" : "Bachs"}...
-                </>
-              ) : (
-                <>
-                  <Lock /> Make Payment{breakdown && hydrated ? ` · ${formatNairaExact(breakdown.totalNgn)}` : ""}
-                </>
-              )}
-            </Button>
-            {activeProvider && (
-              <p className="text-center text-xs text-muted">
-                Selected provider: <span className="font-medium text-navy-950">{activeProvider === "paystack" ? "Paystack" : "Bachs"}</span>
-              </p>
-            )}
-            {!activeProvider && anyProviderAvailable && (
-              <p className="text-center text-xs text-muted">Choose a payment provider to continue.</p>
-            )}
-            {activeProvider && !emailValid && (
-              <p className="text-center text-xs text-muted">Enter your email address to continue.</p>
-            )}
-            {isTestOrSandbox && anyProviderAvailable && (
-              <p className="rounded-xl bg-warn-50 px-3 py-2 text-center text-xs text-warn-700">
-                {activeProvider === "paystack"
-                  ? "Test mode: Paystack is running with test keys, so no real money will move."
-                  : "Sandbox mode: this site is using Bachs sandbox keys, so no real money will move."}
-              </p>
-            )}
+            {activeProvider === "crypto" && cryptoInfo ? (
+              <CryptoCheckoutPanel
+                networks={cryptoInfo.networks}
+                email={email}
+                emailValid={emailValid}
+                reportToken={effectiveReportToken}
+                onEmailInvalid={() => {
+                  setEmailTouched(true);
+                  setMsg({ kind: "danger", text: "Enter a valid email address for your receipt before creating a crypto quote." });
+                }}
+                onUnlocked={(ref, tok) => {
+                  void ent.refresh();
+                  setMsg({
+                    kind: "success",
+                    text: `Crypto payment verified (${ref}). Your Full Migration Report is now unlocked.`,
+                  });
+                  if (tok) {
+                    router.push(`/report/${encodeURIComponent(tok)}?ref=${encodeURIComponent(ref)}`);
+                  }
+                }}
+              />
+            ) : (
+              <>
+                <Button size="lg" variant="brand" className="h-14 w-full text-base" onClick={pay} disabled={!canPay}>
+                  {busy ? (
+                    <>
+                      <Loader2 className="animate-spin" /> Taking you to {activeProvider === "paystack" ? "Paystack" : "Bachs"}...
+                    </>
+                  ) : (
+                    <>
+                      <Lock /> Make Payment{breakdown && hydrated ? ` · ${formatNairaExact(breakdown.totalNgn)}` : ""}
+                    </>
+                  )}
+                </Button>
+                {activeProvider && (
+                  <p className="text-center text-xs text-muted">
+                    Selected provider: <span className="font-medium text-navy-950">{activeProvider === "paystack" ? "Paystack" : "Bachs"}</span>
+                  </p>
+                )}
+                {!activeProvider && anyProviderAvailable && (
+                  <p className="text-center text-xs text-muted">Choose a payment provider to continue.</p>
+                )}
+                {activeProvider && !emailValid && (
+                  <p className="text-center text-xs text-muted">Enter your email address to continue.</p>
+                )}
+                {isTestOrSandbox && anyProviderAvailable && (
+                  <p className="rounded-xl bg-warn-50 px-3 py-2 text-center text-xs text-warn-700">
+                    {activeProvider === "paystack"
+                      ? "Test mode: Paystack is running with test keys, so no real money will move."
+                      : "Sandbox mode: this site is using Bachs sandbox keys, so no real money will move."}
+                  </p>
+                )}
 
-            <p className="flex items-start justify-center gap-1.5 text-center text-xs text-muted">
-              <ShieldCheck className="mt-px size-3.5 shrink-0" /> We verify every payment directly with {activeProvider === "paystack" ? "Paystack" : "Bachs"} on our server before unlocking your report, and we never see your card or bank login.
-            </p>
+                <p className="flex items-start justify-center gap-1.5 text-center text-xs text-muted">
+                  <ShieldCheck className="mt-px size-3.5 shrink-0" /> We verify every payment directly with {activeProvider === "paystack" ? "Paystack" : "Bachs"} on our server before unlocking your report, and we never see your card or bank login.
+                </p>
+              </>
+            )}
             <p className="text-center text-xs text-muted">
               Already paid?{" "}
               <Link href="/dashboard#restore" className="font-medium text-brand-700 underline">
