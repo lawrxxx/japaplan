@@ -66,14 +66,14 @@ function emailStatusCopy(status: EmailStatus, email: string, error?: string | nu
       return {
         tone: "success" as const,
         title: `Report link delivered to ${email}`,
-        detail: "You can open this link again from your inbox on any phone or computer.",
+        detail: "Sent from reports@japaplan.xyz. If you do not see it in your main inbox, check your Spam or Promotions folder.",
       };
     case "accepted":
     case "queued":
       return {
         tone: "success" as const,
         title: `Report link sent to ${email}`,
-        detail: "Our email service accepted your message. Check your inbox or spam folder in a moment.",
+        detail: "Sent from reports@japaplan.xyz. Check your Inbox, Spam, or Promotions folder in a moment, or click Resend below.",
       };
     case "simulated":
       return {

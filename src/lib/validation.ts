@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasBlockedTypoTld } from "./email-typo";
 
 export const countrySlugSchema = z.enum(["canada", "united-kingdom", "australia", "new-zealand", "germany"]);
 
@@ -161,7 +162,13 @@ export const calculatorSchema = z.object({
 });
 
 export const referenceList = z.array(z.string().max(100)).max(12);
-export const emailSchema = z.string().trim().toLowerCase().email().max(120);
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email()
+  .max(120)
+  .refine((v) => !hasBlockedTypoTld(v), "Check the ending of your email address (for example, .com instead of .con).");
 export const whatsappSchema = z
   .string()
   .trim()

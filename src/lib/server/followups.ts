@@ -153,16 +153,12 @@ export async function sendFreeReportDeliveryEmail(
   const fr = opts?.freeReport;
   const countriesText = fr?.countriesWorthExploring.map((c) => `${c.countryName} (${c.matchLabel})`).join(", ");
   const optionsHighlights = fr?.possibleOptions.map((o) => `${o.countryName}: ${o.pathwayName} (${o.jobOfferNeeded})`) ?? [];
-  const costText = fr
-    ? `NGN ${fr.costRange.lowNgn.toLocaleString("en-NG")} to NGN ${fr.costRange.highNgn.toLocaleString("en-NG")}`
-    : "";
 
   const paragraphs = [
     `Hi ${name},`,
-    "Your free JapaPlan migration report is ready to view. Keep this email so you can open your report again on any phone or computer at any time.",
+    "Your free JapaPlan migration report is ready. Save this email so you can open your report again on any phone or computer.",
     ...(countriesText ? [`Countries worth exploring first: ${countriesText}.`] : []),
-    ...(costText ? [`General planning cost range: ${costText} (includes official fees and estimated living funds where applicable).`] : []),
-    "Whenever you are ready for the complete 5-country comparison, requirement-by-requirement eligibility breakdown, itemised naira budget, document checklist, dated migration roadmap and downloadable PDF, you can unlock your Full Migration Report for a one-time payment of NGN 3,000 from inside your report link.",
+    "Use the button below to view your migration profile summary, suggested pathways, planning cost range, and next steps.",
   ];
 
   const highlights = fr
@@ -173,7 +169,7 @@ export async function sendFreeReportDeliveryEmail(
     : [
         "Your migration profile summary",
         "Countries worth exploring across our 5 destinations",
-        "Initial visa pathway suggestions and broad cost range",
+        "Initial visa pathway suggestions and next steps",
         "Saved securely so you can return on any device",
       ];
 
@@ -188,7 +184,7 @@ export async function sendFreeReportDeliveryEmail(
     idempotencyKey,
     text: [...paragraphs, ...highlights.map((h) => `- ${h}`), `Open your saved report: ${reportUrl}`].join("\n\n"),
     html: renderBrandedEmailHtml({
-      eyebrow: "JapaPlan · Free Migration Report",
+      eyebrow: "JapaPlan · Saved Report Link",
       headline: "Your free migration report is ready",
       paragraphs,
       highlights,

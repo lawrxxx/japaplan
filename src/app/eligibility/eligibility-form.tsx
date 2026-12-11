@@ -43,6 +43,7 @@ import { SCORE_HINT, SCORE_OPTIONS, TEST_NAME } from "@/lib/language";
 import { countries } from "@/data/countries";
 import { COUNTRY_MEDIA } from "@/data/country-media";
 import { trackEvent } from "@/lib/analytics-client";
+import { hasBlockedTypoTld, suggestEmailCorrection } from "@/lib/email-typo";
 import type {
   CountrySlug,
   EmploymentDetails,
@@ -477,7 +478,16 @@ export function EligibilityForm() {
     }
     if (i === 4) {
       if (!firstName.trim()) e.push("Please enter your first name.");
-      if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) e.push("Please enter a valid email address so we can send your report link.");
+      if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        e.push("Please enter a valid email address so we can send your report link.");
+      } else if (hasBlockedTypoTld(email)) {
+        const suggestion = suggestEmailCorrection(email);
+        e.push(
+          suggestion
+            ? `Your email address looks mistyped. Did you mean ${suggestion}?`
+            : "Check the ending of your email address (for example, .com instead of .con).",
+        );
+      }
       if (whatsappConsent && !whatsapp.trim()) e.push("Please enter your WhatsApp number if you want WhatsApp updates, or untick the WhatsApp box.");
     }
     return e;
@@ -1535,6 +1545,23 @@ export function EligibilityForm() {
                     placeholder="you@example.com"
                     required
                   />
+                  {(() => {
+                    const suggestion = suggestEmailCorrection(email);
+                    if (!suggestion) return null;
+                    return (
+                      <p className="mt-1.5 text-xs text-warn-700" role="status">
+                        Did you mean{" "}
+                        <button
+                          type="button"
+                          onClick={() => setEmail(suggestion)}
+                          className="font-semibold text-brand-700 underline hover:text-brand-800"
+                        >
+                          {suggestion}
+                        </button>
+                        ? Click to fix before we send your report.
+                      </p>
+                    );
+                  })()}
                 </Field>
               </div>
 

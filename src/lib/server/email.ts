@@ -7,6 +7,7 @@ export interface EmailSendInput {
   subject: string;
   text: string;
   html: string;
+  replyTo?: string;
   /** Stable idempotency key so retries never produce duplicate emails in Resend. */
   idempotencyKey?: string;
 }
@@ -89,6 +90,11 @@ export function configuredEmailFrom(): string {
   return (process.env.EMAIL_FROM ?? "").trim() || "JapaPlan <onboarding@resend.dev>";
 }
 
+function configuredReplyTo(explicit?: string): string | undefined {
+  const raw = (explicit || process.env.EMAIL_REPLY_TO || "").trim();
+  return raw && SIMPLE_EMAIL_RE.test(raw) ? raw : undefined;
+}
+
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -120,6 +126,7 @@ export async function sendEmail(input: EmailSendInput): Promise<EmailSendResult>
   }
 
   const from = configuredEmailFrom();
+  const replyTo = configuredReplyTo(input.replyTo);
   const maxAttempts = 3;
   let lastError = "Email delivery failed.";
 
@@ -142,6 +149,7 @@ export async function sendEmail(input: EmailSendInput): Promise<EmailSendResult>
           subject: input.subject,
           text: input.text,
           html: input.html,
+          ...(replyTo ? { reply_to: replyTo } : {}),
         }),
         cache: "no-store",
         signal: AbortSignal.timeout(12_000),
