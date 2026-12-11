@@ -120,3 +120,12 @@ export function getCountry(slug: string): Country | undefined {
 export function countryName(slug: CountrySlug | ""): string {
   return countries.find((c) => c.slug === slug)?.name ?? "Not selected";
 }
+
+export function countryCode(slug: CountrySlug | string): string {
+  return countries.find((c) => c.slug === slug)?.code ?? slug.slice(0, 2).toUpperCase();
+}
+
+export function countryInSentence(slug: CountrySlug | ""): string {
+  if (slug === "united-kingdom") return "the United Kingdom";
+  return countryName(slug);
+}

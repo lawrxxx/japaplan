@@ -128,31 +128,59 @@ export function DocumentsView() {
         <div className="space-y-5">
           <Card>
             <CardHeader>
-              <CardTitle>Starter documents for {pathway.shortName}</CardTitle>
-              <CardDescription>
-                Showing the first {previewItems.length} of {items.length} documents as a quick preview.
-              </CardDescription>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle>Starter documents for {pathway.shortName}</CardTitle>
+                  <CardDescription>
+                    Track your first {previewItems.length} of {items.length} documents free right here (saved automatically on this device).
+                  </CardDescription>
+                </div>
+                <Badge variant="outline">
+                  {previewItems.filter((i) => docs[i.key]?.status === "ready").length}/{previewItems.length} ready
+                </Badge>
+              </div>
             </CardHeader>
             <CardContent className="space-y-2.5">
-              {previewItems.map(({ d, key }) => (
-                <div key={key} className="flex items-start gap-3 rounded-xl border bg-surface/40 p-3.5">
-                  <FileText className="mt-0.5 size-4 shrink-0 text-brand-700" />
-                  <p className="text-sm font-medium text-navy-900">{d}</p>
-                </div>
-              ))}
+              {previewItems.map(({ d, key }) => {
+                const status = docs[key]?.status ?? "not-started";
+                return (
+                  <div
+                    key={key}
+                    className={cn(
+                      "flex flex-col gap-3 rounded-xl border border-l-4 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between",
+                      STATUS_STYLE[status],
+                    )}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <FileText className="mt-0.5 size-4 shrink-0 text-brand-700" />
+                      <p className="text-sm font-medium text-navy-900">{d}</p>
+                    </div>
+                    <NativeSelect
+                      aria-label={`Status for ${d}`}
+                      className="h-9 sm:w-40"
+                      value={status}
+                      onChange={(e) => setDoc(key, { status: e.target.value as DocumentStatus })}
+                    >
+                      <option value="not-started">Not started</option>
+                      <option value="in-progress">In progress</option>
+                      <option value="ready">Ready</option>
+                    </NativeSelect>
+                  </div>
+                );
+              })}
             </CardContent>
           </Card>
 
           <LockedFeatureCard
             title={
               lockedCount > 0
-                ? `Unlock ${lockedCount} more pathway documents and your personal tracker`
-                : `Unlock your personal document tracker for ${pathway.shortName}`
+                ? `Unlock ${lockedCount} more pathway documents, notes and Nigeria prep steps`
+                : `Unlock personal document notes and full 5-country checklists`
             }
-            description="Your Full Migration Report gives you the complete pathway document checklist, interactive status tracking, notes, and a printable PDF across your chosen destinations."
+            description="Your Full Migration Report gives you every document for your matched routes, personal notes, Nigeria-specific preparation steps (transcripts, PCC, TB clinics, WES/Ecctis) and a printable PDF."
             highlights={[
               `Complete ${items.length}-item checklist for ${pathway.shortName}`,
-              "Interactive Ready / In progress tracker and personal notes",
+              "Personal notes and tailored Available vs To Obtain grouping",
               "Personalised 5-country eligibility and cost breakdown",
               "Step-by-step migration roadmap with target dates",
             ]}

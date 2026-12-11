@@ -509,6 +509,66 @@ export async function neonAttachFullReportToToken(
   return neonGetStoredReport(token);
 }
 
+/**
+ * Updates the email address associated with an existing saved report token without requiring
+ * the user to redo their assessment. If the new email belongs to an existing contact, re-links
+ * the report cleanly; otherwise updates the contact email directly while preserving purchases.
+ */
+export async function neonUpdateReportEmail(token: string, rawEmail: string): Promise<StoredReport | null> {
+  const sql = getSql();
+  const newEmail = rawEmail.trim().toLowerCase();
+  const now = new Date().toISOString();
+
+  const existing = (await sql`
+    SELECT r.id, r.contact_id, r.assessment_id, c.first_name, c.email AS current_email
+    FROM reports r
+    JOIN contacts c ON c.id = r.contact_id
+    WHERE r.access_token = ${token}
+    LIMIT 1
+  `) as Array<{ id: string; contact_id: string; assessment_id: string | null; first_name: string; current_email: string }>;
+
+  const row = existing[0];
+  if (!row) return null;
+  if (row.current_email.toLowerCase() === newEmail) {
+    return neonGetStoredReport(token);
+  }
+
+  const targetContact = (await sql`
+    SELECT id FROM contacts WHERE email = ${newEmail} LIMIT 1
+  `) as Array<{ id: string }>;
+
+  if (targetContact[0]) {
+    // Another contact row already uses this email: re-link the report and assessment to that contact.
+    const nextContactId = targetContact[0].id;
+    await sql`
+      UPDATE reports
+      SET contact_id = ${nextContactId}, updated_at = ${now}
+      WHERE id = ${row.id}
+    `;
+    if (row.assessment_id) {
+      await sql`
+        UPDATE assessments
+        SET contact_id = ${nextContactId}, updated_at = ${now}
+        WHERE id = ${row.assessment_id}
+      `;
+    }
+  } else {
+    // Update the contact's email directly in place so assessments, reports and purchases stay linked.
+    await sql`
+      UPDATE contacts
+      SET email = ${newEmail}, updated_at = ${now}
+      WHERE id = ${row.contact_id}
+    `;
+    await sql`
+      UPDATE reports
+      SET updated_at = ${now}
+      WHERE id = ${row.id}
+    `;
+  }
+
+  return neonGetStoredReport(token);
+}
+
 export async function neonRecordAnalyticsEvent(input: {
   name: AnalyticsEventName;
   leadId?: string;

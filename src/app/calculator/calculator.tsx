@@ -58,6 +58,7 @@ export function Calculator() {
   const ent = useEntitlements();
   const unlocked = ent.has("bundle") || ent.has("budget_report");
   const [savedMsg, setSavedMsg] = useState("");
+  const [rateError, setRateError] = useState("");
 
   const initialSlug =
     params.get("pathway") ||
@@ -93,6 +94,7 @@ export function Calculator() {
 
   const switchPathway = (slug: string) => {
     const p = getPathway(slug)!;
+    setRateError("");
     update((s) => ({ ...s, calculator: { ...defaultCalculatorState(p, state.applicants), rates: { ...DEFAULT_RATES, ...state.rates } } }));
   };
 
@@ -126,14 +128,14 @@ export function Calculator() {
           <div>
             <p className="font-medium">This is a planning estimate, not a final bill.</p>
             <p className="mt-0.5">
-              Government fees and exchange rates change regularly. Adjust your currency rates below to see a broad planning range.
+              Government fees and exchange rates change regularly. Adjust your currency rates below to see reconciled naira totals.
             </p>
           </div>
         </Alert>
         <Card>
           <CardHeader>
             <CardTitle>Your assumptions</CardTitle>
-            <CardDescription>Choose a country option, family size and exchange rates to preview your planning range.</CardDescription>
+            <CardDescription>Choose a country option, family size and exchange rates to calculate your relocation estimate.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="space-y-1.5">
@@ -187,14 +189,28 @@ export function Calculator() {
                         defaultValue={val}
                         key={`${c}-${val}`}
                         onBlur={(e) => {
-                          const v = Number(e.target.value);
-                          if (v > 0) patch({ rates: { ...DEFAULT_RATES, ...state.rates, [c]: v, updatedAt: new Date().toISOString().slice(0, 10) } });
+                          const raw = e.target.value.trim();
+                          const v = Number(raw);
+                          if (!raw || !Number.isFinite(v) || v <= 0 || v > 1_000_000) {
+                            setRateError(`Exchange rate for ${c} must be a positive number greater than 0. Keeping ₦${val.toLocaleString("en-NG")}.`);
+                            e.target.value = String(val);
+                            return;
+                          }
+                          setRateError("");
+                          if (v !== val) {
+                            patch({ rates: { ...DEFAULT_RATES, ...state.rates, [c]: v, updatedAt: new Date().toISOString().slice(0, 10) } });
+                          }
                         }}
                       />
                     </div>
                   );
                 })}
               </div>
+              {rateError && (
+                <Alert variant="danger" role="alert" className="mt-2">
+                  <p className="text-xs">{rateError}</p>
+                </Alert>
+              )}
               <p className="mt-2 rounded-lg bg-info-50 px-3 py-2 text-xs text-info-700">
                 {ratesAreDefault
                   ? `Using JapaPlan planning rates (dated ${formatDate(DEFAULT_RATES.updatedAt)}). Enter your bank's rate for today if you want closer naira figures.`
@@ -211,7 +227,14 @@ export function Calculator() {
               </label>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => patch({ overrides: {}, rates: { ...DEFAULT_RATES } })}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setRateError("");
+                  patch({ overrides: {}, rates: { ...DEFAULT_RATES } });
+                }}
+              >
                 <RotateCcw /> Reset to defaults
               </Button>
             </div>
@@ -272,16 +295,51 @@ export function Calculator() {
             </Card>
           ))
         ) : (
-          <LockedFeatureCard
-            title={`Unlock all ${lines.length} itemised cost lines for ${pathway.shortName}`}
-            description="Your free view shows the overall planning range. Unlock your Full Migration Report to see every official visa fee, test cost, living funds figure, custom naira override and monthly savings plan."
-            highlights={[
-              `${lines.length} line-by-line fees in foreign currency and naira`,
-              "Editable naira overrides and saved budget comparisons",
-              "Direct official government fee page links",
-              "Full 5-country report, document checklist, roadmap and PDF",
-            ]}
-          />
+          <div className="space-y-5">
+            <Card>
+              <CardHeader>
+                <CardTitle>Category cost overview for {pathway.shortName}</CardTitle>
+                <CardDescription>
+                  Free summary separating official government fees, estimated relocation expenses and held living funds for {state.applicants} applicant{state.applicants > 1 ? "s" : ""}.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2.5 text-sm">
+                {groupTotals.map((g) => (
+                  <div key={g.id} className="flex items-center justify-between gap-3 border-b pb-2 last:border-b-0">
+                    <div>
+                      <p className="font-medium text-navy-900">{g.title}</p>
+                      <p className="text-xs text-muted">{g.desc}</p>
+                    </div>
+                    <span className="shrink-0 font-mono font-medium tabular-nums text-navy-950">
+                      {g.total > 0 ? formatNaira(g.total) : "Confirm on official site"}
+                    </span>
+                  </div>
+                ))}
+                {t.held > 0 && (
+                  <div className="flex items-center justify-between gap-3 rounded-xl bg-surface p-3">
+                    <div>
+                      <p className="font-medium text-navy-950">Proof of funds (held in your bank account)</p>
+                      <p className="text-xs text-muted">Stays in your account to live on after arrival, not a fee you lose.</p>
+                    </div>
+                    <span className="shrink-0 font-mono font-semibold tabular-nums text-navy-950">
+                      {formatNaira(t.held)}
+                    </span>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <LockedFeatureCard
+              title={`Unlock editable line-by-line fees (${lines.length} items) & saved comparisons`}
+              description="Your free calculator shows the category summary and totals above. Unlock your Full Migration Report to edit individual naira overrides, compare costs across all 5 countries, get a monthly savings plan and download a PDF."
+              highlights={[
+                `${lines.length} editable line-by-line fees in foreign currency and naira`,
+                "Saved budget comparisons and monthly naira savings plan",
+                "Direct official government fee page links",
+                "Full 5-country report, document checklist, roadmap and PDF",
+              ]}
+            />
+          </div>
         )}
 
         {unlocked &&
@@ -355,7 +413,7 @@ export function Calculator() {
                 </p>
                 {blankOfficialLeft > 0 && (
                   <p className="rounded-lg bg-info-50 px-3 py-2 text-xs text-info-700">
-                    {blankOfficialLeft} official figure{blankOfficialLeft > 1 ? "s are" : " is"} set to ₦0 until you enter {blankOfficialLeft > 1 ? "them" : "it"} from the official link.
+                    {blankOfficialLeft} official figure{blankOfficialLeft > 1 ? "s are" : " is"} set to Confirm on official site until you enter {blankOfficialLeft > 1 ? "them" : "it"} from the official link.
                   </p>
                 )}
                 <div className="flex justify-between border-t pt-3 font-medium">
@@ -392,27 +450,49 @@ export function Calculator() {
               </>
             ) : (
               <>
+                <div className="space-y-1.5 text-sm">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-muted">Official government fees</span>
+                    <span className="tabular-nums">{t.official > 0 ? formatNaira(t.official) : "Confirm on official site"}</span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-muted">Money you spend (incl. tests &amp; flights)</span>
+                    <span className="tabular-nums">{formatNaira(t.spend)}</span>
+                  </div>
+                  {t.held > 0 && (
+                    <div className="flex justify-between gap-3">
+                      <span className="text-muted">+ Proof of funds (held)</span>
+                      <span className="tabular-nums">{formatNaira(t.held)}</span>
+                    </div>
+                  )}
+                </div>
                 <div className="rounded-xl bg-navy-950 p-4 text-white">
-                  <p className="text-xs text-white/70">Broad planning range</p>
-                  <p className="mt-1 text-xl font-semibold tabular-nums">
-                    {formatNaira(rangeLow)} to {formatNaira(rangeHigh)}
-                  </p>
+                  <p className="text-xs text-white/70">Total access needed (reconciled estimate)</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">{formatNaira(t.grand)}</p>
                   <p className="mt-1 text-xs text-white/70">
-                    For {state.applicants} applicant{state.applicants > 1 ? "s" : ""} (rates updated {formatDate(state.rates.updatedAt)})
+                    Planning range: {formatNaira(rangeLow)} to {formatNaira(rangeHigh)} · {state.applicants} applicant{state.applicants > 1 ? "s" : ""} (rates {formatDate(state.rates.updatedAt)})
                   </p>
                 </div>
+                {budget != null && budget > 0 && (
+                  <Alert variant={budget >= t.grand ? "success" : "warn"}>
+                    <p className="text-xs">
+                      Your budget of <strong>{formatNaira(budget)}</strong>{" "}
+                      {budget >= t.grand ? "covers this estimate." : `is ${formatNaira(t.grand - budget)} short of this estimate.`}
+                    </p>
+                  </Alert>
+                )}
                 <div className="flex items-start gap-2 rounded-xl border border-dashed bg-surface/60 p-3 text-xs text-muted">
                   <Lock className="mt-0.5 size-3.5 shrink-0 text-navy-700" />
                   <span>
-                    Exact breakdown of all {lines.length} official fees, living funds, budget gap and savings schedule is included in the Full Migration Report.
+                    Editable line-by-line overrides, saved comparisons and your personalised monthly savings target are included in the Full Migration Report.
                   </span>
                 </div>
                 <div className="flex flex-col gap-2 pt-1">
                   <Button asChild variant="brand">
-                    <Link href="/checkout?product=bundle">Unlock full breakdown for ₦3,000</Link>
+                    <Link href="/eligibility">Get my free report first</Link>
                   </Button>
                   <Button asChild variant="outline">
-                    <Link href="/eligibility">Get my free report first</Link>
+                    <Link href="/pricing">See Full Migration Report (₦3,000)</Link>
                   </Button>
                 </div>
               </>

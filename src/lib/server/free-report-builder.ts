@@ -20,7 +20,7 @@ import {
   professionalFieldDisplay,
   registrationSummary,
 } from "@/lib/qualifications";
-import { buildCostLines, defaultCalculatorState, totals } from "@/lib/costs";
+import { evaluateBudgetGap, pathwayCostSummary } from "@/lib/costs";
 import { stagesFor } from "@/lib/roadmap";
 import { formatNaira, randomId } from "@/lib/utils";
 
@@ -56,7 +56,7 @@ export function buildCountryRecommendations(profile: MigrationProfile): CountryR
       .slice(0, 4)
       .map((a) => getPathway(a.pathwaySlug))
       .filter((p): p is NonNullable<typeof p> => !!p)
-      .map((p) => totals(buildCostLines(p, defaultCalculatorState(p, applicants))).grand)
+      .map((p) => pathwayCostSummary(p, { applicants }).grandTotalNgn)
       .filter((n) => n > 0);
 
     const broadCostMinNgn = costValues.length ? Math.min(...costValues) : 0;
@@ -72,7 +72,7 @@ export function buildCountryRecommendations(profile: MigrationProfile): CountryR
       reasons.push(`${bestPathway.name} is your closest starting pathway here (${broadLabel.toLowerCase()}).`);
     }
     if (c.slug === "germany" && profile.hasJobOffer !== "yes" && best.level !== "not-yet") {
-      reasons.push("Germany's Opportunity Card lets qualified applicants enter for up to 1 year to look for skilled work.");
+      reasons.push("Germany's Opportunity Card lets qualified applicants enter for up to 1 year to look for skilled work, while the EU Blue Card and Skilled Worker Visa open up once you hold a qualifying German job offer.");
     } else if (c.slug === "new-zealand" && bestPathway.slug === "nz-green-list") {
       reasons.push("Your work field aligns with roles on New Zealand's Green List.");
     }
@@ -103,11 +103,11 @@ export function buildCountryRecommendations(profile: MigrationProfile): CountryR
 
 /**
  * Generates the focused Free Migration Report (₦0).
- * Delivers 10 to 20 percent overview depth (1 to 2 countries, 1 to 2 pathways, broad
- * preliminary indication, indicative cost range and basic next steps) while reserving
- * 5-country comparisons, 5-tier requirement breakdowns, eligibility gaps, itemised budgets,
- * 3-bucket document checklists, family/settlement/refusal guidance and roadmaps strictly
- * for the server-verified ₦3,000 Full Migration Report.
+ * Delivers a clean starting overview (top countries, 2 to 3 relevant pathways across chosen
+ * countries, broad preliminary indication, consistent planning cost range and honest next steps)
+ * while reserving 5-country comparisons, 5-tier requirement breakdowns, eligibility gaps,
+ * itemised budgets, 3-bucket document checklists, family/settlement/refusal guidance and
+ * dated roadmaps strictly for the server-verified Full Migration Report.
  */
 export function buildFreeReport(input: { firstName: string; profile: MigrationProfile }): FreeReport {
   const { firstName, profile } = input;
@@ -119,7 +119,7 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
       : [];
 
   const allCountryRecs = buildCountryRecommendations(profile);
-  // Recommend 1 to 2 potentially suitable countries in the free overview.
+  // Recommend 1 to 2 potentially suitable countries in the free overview, prioritising user choices.
   const topCountries = (
     targetCountries.length
       ? allCountryRecs
@@ -135,20 +135,47 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
       summary: c.reason,
     }));
 
-  const ranked = assessAll(profile, {
-    countries: targetCountries.length ? targetCountries : undefined,
+  const allEligibleRanked = assessAll(profile, {
     objective: profile.objective || undefined,
   });
+  const ranked = targetCountries.length
+    ? assessAll(profile, {
+        countries: targetCountries,
+        objective: profile.objective || undefined,
+      })
+    : allEligibleRanked;
 
-  // Show only 1 or 2 relevant open pathways with a brief description.
-  const initialPathways = ranked.slice(0, 2);
+  // Pick a concise, balanced set of 1 to 2 relevant initial pathways (ensuring each top selected country is represented)
+  const initialPathways: typeof ranked = [];
+  const pickedSlugs = new Set<string>();
+  const addIfNew = (a: (typeof ranked)[number] | undefined) => {
+    if (!a || pickedSlugs.has(a.pathwaySlug) || initialPathways.length >= 2) return;
+    pickedSlugs.add(a.pathwaySlug);
+    initialPathways.push(a);
+  };
+
+  if (targetCountries.length >= 2) {
+    for (const cSlug of targetCountries.slice(0, 2)) {
+      const bestInCountry = ranked.find((a) => getPathway(a.pathwaySlug)?.country === cSlug);
+      addIfNew(bestInCountry);
+    }
+    for (const a of ranked) {
+      if (initialPathways.length >= 2) break;
+      if (a.level !== "not-yet") addIfNew(a);
+    }
+  } else {
+    for (const a of ranked.slice(0, 2)) {
+      addIfNew(a);
+    }
+  }
+
   const topAssessment = initialPathways[0];
   const broadLabel = topAssessment ? broadEligibilityLabel(topAssessment) : "Further assessment required";
   const broadExplanation =
     broadLabel === "Potentially suitable"
       ? "Your initial answers align with the core rules of at least one pathway, subject to official credential assessment, valid test scores and complete supporting documents."
       : broadLabel === "Further assessment required"
-        ? "You appear to have realistic starting options to explore, though key requirements (such as language sub-scores, a job offer, credential evaluation or funds) need closer checking before applying."
+        ? "You appear to have realistic starting options to explore, though key requirements (such as language test scores, a job offer, credential evaluation or sufficient funds) need closer checking before applying."
         : "Your current profile faces notable gaps against standard immigration requirements. Focus on closing key gaps (such as language scores, qualification level, work experience or savings) before paying visa fees.";
 
   const possibleOptions = initialPathways
@@ -171,27 +198,40 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
     })
     .filter((x): x is NonNullable<typeof x> => !!x);
 
-  // Broad indicative relocation cost range only (never itemised in free report).
+  // Broad indicative relocation cost range using the single central pathwayCostSummary calculator
   const candidatePathways = initialPathways
     .map((a) => getPathway(a.pathwaySlug))
     .filter((p): p is NonNullable<typeof p> => !!p);
-  const totalsList = candidatePathways
-    .map((p) => totals(buildCostLines(p, defaultCalculatorState(p, applicants))).grand)
-    .filter((n) => n > 0);
-  const lowNgn = totalsList.length ? Math.min(...totalsList) : 0;
-  const highNgn = totalsList.length ? Math.max(...totalsList) : 0;
+  const summaries = candidatePathways.map((p) => pathwayCostSummary(p, { applicants }));
+  const totalsList = summaries.map((s) => s.grandTotalNgn).filter((n) => n > 0);
+  const lowNgn =
+    totalsList.length > 1
+      ? Math.min(...totalsList)
+      : summaries[0]?.rangeLowNgn ?? (totalsList[0] ?? 0);
+  const highNgn =
+    totalsList.length > 1
+      ? Math.max(...totalsList)
+      : summaries[0]?.rangeHighNgn ?? (totalsList[0] ?? 0);
 
   const primaryPathway = candidatePathways[0] ?? pathways[0];
+  const primaryCost = summaries[0] ?? pathwayCostSummary(primaryPathway, { applicants });
+  const gap = evaluateBudgetGap(profile.budgetNgn, primaryCost);
 
   const nextSteps: string[] = [
-    `Review the basic rules for ${topCountries.map((c) => c.countryName).join(" and ")} before spending money on tests or applications.`,
+    `Review the core requirements for ${topCountries.map((c) => c.countryName).join(" and ")} before spending money on tests or applications.`,
   ];
   if (profile.languageBand === 0) {
-    nextSteps.push("Check which approved language test your target country accepts so you can prepare for all four skills.");
+    nextSteps.push("Plan and sit the approved language test for your target route (such as IELTS, PTE, CELPIP or German A1/B1) so your eligibility can be verified accurately.");
   } else {
     nextSteps.push("Check whether each individual language skill score (Listening, Reading, Writing and Speaking) meets the official minimum.");
   }
-  nextSteps.push("Separate money you must pay (non-refundable fees and tests) from money you only need to show as proof of living funds.");
+  if (gap.hasBudget && !gap.coversGrandTotal && gap.shortfallGrandNgn > 0) {
+    nextSteps.push(
+      `Plan for a funding gap: your current budget (${formatNaira(profile.budgetNgn!)}) is about ${formatNaira(gap.shortfallGrandNgn)} below the full estimated cost including living funds for ${primaryPathway.shortName}.`,
+    );
+  } else {
+    nextSteps.push("Separate money you must pay (non-refundable fees, tests and flights) from money you only need to show as proof of living funds.");
+  }
 
   const qualificationSummary = buildQualificationFreeSummary(profile);
   const qualDetails = profile.qualificationDetails;
@@ -215,6 +255,13 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
     { label: "Available budget", value: profile.budgetNgn != null ? formatNaira(profile.budgetNgn) : "Not given" },
   ];
 
+  const costNoteBase =
+    "Preliminary planning range combining official government fees, tests, flights, initial relocation costs and published living funds (proof of funds) using our central planning exchange rates.";
+  const costNote =
+    gap.hasBudget && !gap.coversGrandTotal && gap.shortfallGrandNgn > 0
+      ? `${costNoteBase} Based on your stated budget of ${formatNaira(profile.budgetNgn!)}, you will likely need additional savings or an eligible employer/funds exemption.`
+      : costNoteBase;
+
   return {
     id: randomId("free"),
     generatedAt: new Date().toISOString(),
@@ -230,12 +277,12 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
     costRange: {
       lowNgn,
       highNgn,
-      note: "Preliminary planning range combining typical government fees, tests, flights and any living funds you may need to show. Actual costs depend on your chosen pathway, family size and current exchange rates.",
+      note: costNote,
     },
     nextSteps,
     lockedPreview: {
       countriesCompared: countries.length,
-      pathwaysAnalysed: pathways.length,
+      pathwaysAnalysed: allEligibleRanked.length,
       documentItemsCount: primaryPathway.documents.length,
       roadmapStagesCount: stagesFor(primaryPathway).length,
     },

@@ -140,6 +140,17 @@ export const profileSchema = z.object({
       settlementFundsNgn: z.number().min(0).max(1e12).nullable(),
     })
     .optional(),
+}).superRefine((p, ctx) => {
+  if (p.age != null && p.experienceYears != null && p.age >= 16) {
+    const maxPlausible = Math.max(0, p.age - 14);
+    if (p.experienceYears > maxPlausible) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["experienceYears"],
+        message: `Work experience (${p.experienceYears} years) is not plausible for age ${p.age}. Please check your age or years of experience.`,
+      });
+    }
+  }
 });
 
 const rates = z.object({

@@ -41,6 +41,7 @@ import { emptyRcipAnswers } from "@/lib/rcip-assessment";
 import { RCIP_COMMUNITIES, RCIP_PATHWAY_SLUG } from "@/data/rcip";
 import { SCORE_HINT, SCORE_OPTIONS, TEST_NAME } from "@/lib/language";
 import { countries } from "@/data/countries";
+import { getPathway } from "@/data/pathways";
 import { COUNTRY_MEDIA } from "@/data/country-media";
 import { trackEvent } from "@/lib/analytics-client";
 import { hasBlockedTypoTld, suggestEmailCorrection } from "@/lib/email-typo";
@@ -175,6 +176,26 @@ function numOrNull(v: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function formatBudgetDisplay(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return "";
+  return Math.round(n).toLocaleString("en-NG");
+}
+
+function parseBudgetInput(raw: string): { value: number | null; valid: boolean } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { value: null, valid: true };
+  // Allow optional leading ₦/NGN, digits, commas, and spaces only; reject words like "eight million".
+  const stripped = trimmed.replace(/^₦\s*/i, "").replace(/^ngn\s*/i, "").trim();
+  if (!/^[\d,\s]+$/.test(stripped)) {
+    return { value: null, valid: false };
+  }
+  const digits = stripped.replace(/[,\s]/g, "");
+  if (!digits) return { value: null, valid: false };
+  const n = Number(digits);
+  if (!Number.isFinite(n) || n < 0 || n > 1e12) return { value: null, valid: false };
+  return { value: Math.round(n), valid: true };
+}
+
 export function EligibilityForm() {
   const hydrated = useHydrated();
   const router = useRouter();
@@ -184,7 +205,11 @@ export function EligibilityForm() {
   const savedStep = state.onboardingStep ?? 0;
 
   const [step, setStepState] = useState(0);
+  const [maxStepReached, setMaxStepReached] = useState(0);
   const [errors, setErrors] = useState<string[]>([]);
+  const [budgetText, setBudgetText] = useState("");
+  const [budgetInvalid, setBudgetInvalid] = useState(false);
+  const [earlyWorkConfirmed, setEarlyWorkConfirmed] = useState(false);
   const [firstName, setFirstName] = useState("");
   const [email, setEmail] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
@@ -197,6 +222,7 @@ export function EligibilityForm() {
   const setStep = (v: number | ((prev: number) => number)) => {
     setStepState((prev) => {
       const n = typeof v === "function" ? v(prev) : v;
+      setMaxStepReached((m) => Math.max(m, n));
       update((s) => ({ ...s, onboardingStep: n }));
       return n;
     });
@@ -211,6 +237,9 @@ export function EligibilityForm() {
     setFirstName((prev) => prev || state.preferences.firstName || profile.fullName || "");
     setEmail((prev) => prev || state.preferences.email || "");
     setWhatsapp((prev) => prev || state.preferences.whatsapp || "");
+    if (profile.budgetNgn != null && !budgetText) {
+      setBudgetText(formatBudgetDisplay(profile.budgetNgn));
+    }
 
     const c = params.get("country");
     const pw = params.get("pathway");
@@ -253,6 +282,7 @@ export function EligibilityForm() {
 
     if (savedStep > 0 && savedStep < STEPS.length) {
       setStepState(savedStep);
+      setMaxStepReached(savedStep);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
@@ -443,10 +473,17 @@ export function EligibilityForm() {
   const rcipFocus = params.get("pathway") === RCIP_PATHWAY_SLUG || state.selectedPathway === RCIP_PATHWAY_SLUG;
   const germanySelected = selectedCountries.length === 0 || selectedCountries.includes("germany");
 
+  const needsEarlyWorkConfirm =
+    profile.age != null &&
+    profile.experienceYears != null &&
+    profile.age >= 16 &&
+    profile.experienceYears > Math.max(0, profile.age - 18) &&
+    profile.experienceYears <= Math.max(0, profile.age - 14);
+
   const validate = (i: number): string[] => {
     const e: string[] = [];
     if (i === 0) {
-      if (selectedCountries.length === 0) e.push("Choose at least one country, or tap All 5 countries.");
+      if (selectedCountries.length === 0) e.push("Choose at least one country, or tap Compare all 5 countries.");
     }
     if (i === 1) {
       if (profile.age == null || profile.age < 16 || profile.age > 80) e.push("Please enter your age (between 16 and 80).");
@@ -468,13 +505,29 @@ export function EligibilityForm() {
         e.push("Please tell us whether your professional registration is currently active.");
       }
       if (!profile.occupation) e.push("Please choose your main work field.");
-      if (profile.experienceYears == null) e.push("Please enter how many years of work experience you have (0 if none).");
+      if (profile.experienceYears == null) {
+        e.push("Please enter how many years of work experience you have (0 if none).");
+      } else if (profile.experienceYears < 0 || profile.experienceYears > 60) {
+        e.push("Please enter a valid number of years of paid work experience (0 to 60).");
+      } else if (profile.age != null && profile.age >= 16 && profile.experienceYears > Math.max(0, profile.age - 14)) {
+        e.push(
+          `Work experience (${profile.experienceYears} years) is not plausible for age ${profile.age}. Please check your age or years of experience.`,
+        );
+      } else if (needsEarlyWorkConfirm && !earlyWorkConfirmed) {
+        e.push(
+          `You entered ${profile.experienceYears} years of paid work experience at age ${profile.age}. Please tick the confirmation box below or update the number.`,
+        );
+      }
     }
     if (i === 3) {
       if (!profile.languageTest) e.push("Please tell us whether you have taken an English test.");
       else if (profile.languageTest !== "none" && profile.languageBand === 0) e.push("Please choose your English test score.");
       if (!profile.objective) e.push("Please choose your main goal.");
-      if (profile.budgetNgn == null) e.push("Please enter your rough budget in naira (an estimate is fine).");
+      if (budgetInvalid) {
+        e.push("Enter your budget using numbers only (for example 8,000,000). Words like 'eight million' cannot be calculated.");
+      } else if (profile.budgetNgn == null) {
+        e.push("Please enter your rough budget in naira using numbers (an estimate is fine, for example 8,000,000).");
+      }
     }
     if (i === 4) {
       if (!firstName.trim()) e.push("Please enter your first name.");
@@ -544,7 +597,7 @@ export function EligibilityForm() {
       });
       const data = (await res.json()) as {
         token?: string;
-        freeReport?: { possibleOptions?: Array<{ pathwaySlug: string }> };
+        freeReport?: { possibleOptions?: Array<{ pathwaySlug: string; country?: CountrySlug }> };
         error?: string;
       };
       if (!res.ok || !data.token) {
@@ -554,6 +607,7 @@ export function EligibilityForm() {
       }
 
       const topPathway = rcipFocus ? RCIP_PATHWAY_SLUG : data.freeReport?.possibleOptions?.[0]?.pathwaySlug || state.selectedPathway;
+      const topCountry = getPathway(topPathway)?.country ?? selectedCountries[0] ?? "";
       update((s) => ({
         ...s,
         selectedPathway: topPathway,
@@ -563,7 +617,7 @@ export function EligibilityForm() {
           ...s.profile,
           fullName: firstName.trim(),
           interestedCountries: selectedCountries,
-          preferredCountry: selectedCountries[0] ?? "",
+          preferredCountry: topCountry,
           updatedAt: new Date().toISOString(),
         },
         preferences: {
@@ -586,6 +640,25 @@ export function EligibilityForm() {
   }
 
   const StepIcon = STEPS[step].icon;
+  const completedStepsCount = submitting ? STEPS.length : step;
+  const progressPct = Math.round((completedStepsCount / STEPS.length) * 100);
+
+  const jumpToStep = (target: number) => {
+    if (target === step) return;
+    if (target < step) {
+      setErrors([]);
+      setStep(target);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    if (target <= maxStepReached) {
+      const e = validate(step);
+      setErrors(e);
+      if (e.length) return;
+      setStep(target);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -595,25 +668,26 @@ export function EligibilityForm() {
             <StepIcon className="size-4 text-accent-600" />
             Step {step + 1} of {STEPS.length}: {STEPS[step].label}
           </span>
-          <span className="font-mono text-xs text-muted">{Math.round(((step + 1) / STEPS.length) * 100)}%</span>
+          <span className="font-mono text-xs text-muted">{progressPct}% complete</span>
         </div>
-        <Progress value={((step + 1) / STEPS.length) * 100} />
-        <ol className="mt-3 hidden flex-wrap gap-2 sm:flex">
+        <Progress value={progressPct} />
+        <ol className="mt-3 flex flex-wrap gap-1.5 sm:gap-2">
           {STEPS.map((s, i) => {
             const Icon = s.icon;
+            const reachable = i <= Math.max(step, maxStepReached);
             return (
               <li key={s.label}>
                 <button
                   type="button"
-                  disabled={i > step}
-                  onClick={() => i <= step && setStep(i)}
+                  disabled={!reachable}
+                  onClick={() => jumpToStep(i)}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition-colors",
+                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition-colors sm:px-3",
                     i === step
                       ? "bg-navy-950 font-medium text-white"
-                      : i < step
+                      : reachable
                         ? "bg-brand-50 font-medium text-brand-700 hover:bg-brand-100"
-                        : "text-muted",
+                        : "cursor-not-allowed text-muted",
                   )}
                 >
                   <Icon className="size-3" />
@@ -655,6 +729,9 @@ export function EligibilityForm() {
           {/* STEP 0: COUNTRIES */}
           {step === 0 && (
             <>
+              <div className="rounded-xl border border-brand-200/70 bg-brand-50/45 p-3.5 text-xs leading-relaxed text-navy-800">
+                <strong className="text-navy-950">What to expect (about 3 minutes):</strong> We ask about your target countries, age, education, work experience, English test status and rough naira budget. On the final step we ask for your email so we can save and email your free report link. WhatsApp and marketing tips are completely optional.
+              </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 {countries.map((c) => {
                   const active = selectedCountries.includes(c.slug);
@@ -672,7 +749,7 @@ export function EligibilityForm() {
                           : "bg-white hover:border-navy-500/35 hover:bg-surface/60",
                       )}
                     >
-                      <div className="relative size-16 shrink-0 overflow-hidden rounded-lg bg-navy-900">
+                      <div className="relative size-16 shrink-0 overflow-hidden rounded-lg bg-surface-2">
                         <Image
                           src={media.image}
                           alt={media.alt}
@@ -770,7 +847,7 @@ export function EligibilityForm() {
                   options={[
                     { value: "single", label: "Single" },
                     { value: "married", label: "Married" },
-                    { value: "partnered", label: "With a partner" },
+                    { value: "partner", label: "With a partner" },
                   ]}
                 />
               </Field>
@@ -1151,7 +1228,10 @@ export function EligibilityForm() {
                     id="exp"
                     inputMode="numeric"
                     value={profile.experienceYears ?? ""}
-                    onChange={(e) => set("experienceYears", numOrNull(e.target.value))}
+                    onChange={(e) => {
+                      setEarlyWorkConfirmed(false);
+                      set("experienceYears", numOrNull(e.target.value));
+                    }}
                     placeholder="e.g. 3"
                   />
                 </Field>
@@ -1162,6 +1242,33 @@ export function EligibilityForm() {
                   </NativeSelect>
                 </Field>
               </div>
+
+              {profile.age != null &&
+                profile.experienceYears != null &&
+                profile.age >= 16 &&
+                profile.experienceYears > Math.max(0, profile.age - 14) && (
+                  <Alert variant="danger" role="alert">
+                    <p>
+                      Work experience ({profile.experienceYears} years) is not plausible for age {profile.age}. Please check your age or years of paid work experience.
+                    </p>
+                  </Alert>
+                )}
+
+              {needsEarlyWorkConfirm && (
+                <div className="rounded-xl border border-warn-200 bg-warn-50 p-3.5 text-xs text-warn-800">
+                  <label className="flex cursor-pointer items-start gap-2.5">
+                    <Checkbox
+                      id="confirm-early-work"
+                      checked={earlyWorkConfirmed}
+                      onCheckedChange={(v) => setEarlyWorkConfirmed(v === true)}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      You entered <strong>{profile.experienceYears} years</strong> of paid experience at age <strong>{profile.age}</strong>. Tick to confirm you started paid work before age 18, or adjust the number above.
+                    </span>
+                  </label>
+                </div>
+              )}
 
               {profile.hasJobOffer === "yes" && (
                 <div className="grid gap-4 rounded-xl border border-brand-200 bg-brand-50/40 p-4 sm:grid-cols-2">
@@ -1410,16 +1517,44 @@ export function EligibilityForm() {
                 <Field
                   label="Rough budget available (in naira)"
                   htmlFor="budget"
-                  hint="Include savings you can show in your bank account. A rough estimate is fine."
+                  hint="Include savings you can show in your bank account. Enter numbers only, for example 8,000,000."
                   why="Comparing your budget against typical visa fees and living funds helps highlight realistic options first."
                 >
-                  <Input
-                    id="budget"
-                    inputMode="numeric"
-                    value={profile.budgetNgn ?? ""}
-                    onChange={(e) => set("budgetNgn", numOrNull(e.target.value))}
-                    placeholder="e.g. 8000000"
-                  />
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-muted">
+                      ₦
+                    </span>
+                    <Input
+                      id="budget"
+                      inputMode="numeric"
+                      aria-invalid={budgetInvalid}
+                      className="pl-8 tabular-nums"
+                      value={budgetText || (budgetInvalid ? budgetText : formatBudgetDisplay(profile.budgetNgn))}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const parsed = parseBudgetInput(raw);
+                        if (!parsed.valid) {
+                          setBudgetText(raw);
+                          setBudgetInvalid(true);
+                          set("budgetNgn", null);
+                        } else if (parsed.value == null) {
+                          setBudgetText("");
+                          setBudgetInvalid(false);
+                          set("budgetNgn", null);
+                        } else {
+                          setBudgetText(formatBudgetDisplay(parsed.value));
+                          setBudgetInvalid(false);
+                          set("budgetNgn", parsed.value);
+                        }
+                      }}
+                      placeholder="e.g. 8,000,000"
+                    />
+                  </div>
+                  {budgetInvalid && (
+                    <p className="text-xs text-danger-600" role="alert">
+                      Enter numbers only (for example 8,000,000). Words like &quot;eight million&quot; cannot be calculated.
+                    </p>
+                  )}
                 </Field>
                 <Field label="When do you hope to move?" htmlFor="months">
                   <NativeSelect id="months" value={profile.targetMonths} onChange={(e) => set("targetMonths", Number(e.target.value))}>

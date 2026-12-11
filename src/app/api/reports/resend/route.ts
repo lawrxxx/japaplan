@@ -4,6 +4,7 @@ import { isValidReference, entitlementsFor } from "@/lib/server/entitlements";
 import { REPORT_TOKEN_RE, verifyStatelessReportToken } from "@/lib/server/report-token";
 import { getLeadByEmail, getStoredReport, incrementReportResendCount, type LeadRecord } from "@/lib/server/store";
 import { sendFreeReportDeliveryEmail, sendFullReportDeliveryEmail } from "@/lib/server/followups";
+import { sanitizeEmailErrorForUser } from "@/lib/server/email";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { handleError, json, readJson } from "@/lib/server/http";
 
@@ -99,9 +100,8 @@ export async function POST(req: Request) {
           ok: false,
           status: res?.status ?? "failed",
           error:
-            res?.status === "unconfigured"
-              ? "Email sending is not switched on yet on our server. Please copy and save this page link directly so you do not lose your report."
-              : res?.error || "Could not send the email right now. Please copy and save this page link.",
+            sanitizeEmailErrorForUser(res?.status, res?.error) ||
+            "Could not send the email right now. Please copy and save this page link.",
         },
         res?.status === "unconfigured" ? 503 : 502,
       );

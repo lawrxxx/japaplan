@@ -303,9 +303,9 @@ export function RcipLanding({ pathway }: { pathway: Pathway }) {
                     <li>Personalised document checklist and dated action plan</li>
                     <li>Downloadable PDF copy you can keep</li>
                   </ul>
-                  <p className="text-xs text-muted">One-time payment via Bachs. No subscription.</p>
+                  <p className="text-xs text-muted">One-time payment via Paystack, Bachs or Crypto ($2.50 USDC/USDT). No subscription.</p>
                   <Button asChild className="w-full">
-                    <Link href="/checkout?product=bundle">Get my full report for ₦3,000</Link>
+                    <Link href="/eligibility?country=canada&pathway=canada-rcip">Start my free RCIP assessment</Link>
                   </Button>
                 </CardContent>
               </Card>

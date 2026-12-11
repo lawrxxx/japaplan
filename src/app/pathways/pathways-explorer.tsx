@@ -30,10 +30,24 @@ import { MIGRATION_INTERESTS } from "@/data/guides";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { minimumOfficialNgn } from "@/lib/costs";
+import { Input, NativeSelect } from "@/components/ui/input";
+import { pathwayCostSummary } from "@/lib/costs";
 import { cn, formatMoney, formatNaira } from "@/lib/utils";
-import type { CountrySlug, Pathway } from "@/lib/types";
+import type { CountrySlug, Pathway, PathwayCategory } from "@/lib/types";
+
+const CATEGORY_LABELS: Record<PathwayCategory, string> = {
+  study: "Study",
+  work: "Work visa",
+  "skilled-pr": "Skilled PR",
+  healthcare: "Healthcare",
+  family: "Family & partner",
+  business: "Business & founder",
+  graduate: "Graduate & post-study",
+  regional: "Regional & provincial",
+  "job-seeker": "Job seeker",
+  research: "Research",
+  temporary: "Temporary",
+};
 
 const GOAL_META = {
   all: { label: "All pathways", icon: Compass },
@@ -52,12 +66,37 @@ const GOAL_META = {
 
 type GoalFilter = keyof typeof GOAL_META;
 type StatusFilter = "all" | "open" | "restricted";
+type SortOption = "relevance" | "country" | "cost-asc" | "cost-desc" | "no-offer-first" | "category";
 
 const STATUS_META: Record<StatusFilter, string> = {
   all: "All statuses",
   open: "Open routes only",
   restricted: "Restricted / conditional",
 };
+
+const NON_INDEPENDENT_NO_OFFER_CATEGORIES = new Set<PathwayCategory>(["family", "business", "graduate"]);
+const LOCAL_WORK_ONLY_SLUGS = new Set(["canada-express-entry-cec"]);
+
+/** Occupation and keyword aliases so searches like "software", "developer", "nurse" or "doctor" surface every relevant skilled route. */
+const OCCUPATION_SEARCH_TERMS: Record<string, string> = {
+  technology: "software developer programmer engineer tech it computer data cloud cybersecurity web backend frontend",
+  engineering: "engineer civil mechanical electrical structural chemical industrial",
+  "nursing-midwifery": "nurse nursing midwife rn healthcare clinical",
+  "medical-doctor": "doctor physician medical mbbs mbchb surgeon clinician healthcare",
+  "allied-health": "pharmacist pharmacy physiotherapist physiotherapy radiographer lab scientist healthcare",
+  "finance-business": "accountant accounting finance business analyst auditor banking",
+  education: "teacher teaching lecturer education school",
+  "skilled-trades": "trades electrician plumber carpenter mechanic welder technician",
+};
+
+function requirementBadgeLabel(p: Pathway): string {
+  if (p.category === "family") return "Family sponsor required";
+  if (p.category === "business") return "Business / investment";
+  if (p.category === "graduate" || LOCAL_WORK_ONLY_SLUGS.has(p.slug)) return "Local study/work required";
+  if (p.rules.requiresJobOffer) return "Job offer required";
+  if (p.rules.requiresAdmission) return "School offer required";
+  return "No job offer needed";
+}
 
 function matchesGoal(p: Pathway, goal: GoalFilter): boolean {
   if (goal === "all") return true;
@@ -67,7 +106,15 @@ function matchesGoal(p: Pathway, goal: GoalFilter): boolean {
   if (goal === "graduate") return p.category === "graduate";
   if (goal === "regional") return p.category === "regional";
   if (goal === "healthcare") return p.category === "healthcare" || p.objectives.includes("healthcare-career");
-  if (goal === "no-job-offer") return !p.rules.requiresJobOffer && !p.rules.requiresAdmission;
+  if (goal === "no-job-offer") {
+    return (
+      !p.rules.requiresJobOffer &&
+      !p.rules.requiresAdmission &&
+      !NON_INDEPENDENT_NO_OFFER_CATEGORIES.has(p.category) &&
+      !LOCAL_WORK_ONLY_SLUGS.has(p.slug) &&
+      p.slug !== "nz-rse-seasonal"
+    );
+  }
   if (goal === "family") return p.category === "family" || p.objectives.includes("family");
   if (goal === "business") return p.category === "business";
   if (goal === "research") return p.category === "research";
@@ -82,25 +129,53 @@ function matchesStatus(p: Pathway, status: StatusFilter): boolean {
   return st !== "open";
 }
 
-function matchesQuery(p: Pathway, rawQuery: string): boolean {
-  const q = rawQuery.trim().toLowerCase();
-  if (!q) return true;
-  const terms = q.split(/\s+/).filter(Boolean);
-  const haystack = [
+function searchHaystack(p: Pathway): string {
+  const occAliases: string[] = [];
+  if (p.rules.occupations?.length) {
+    for (const occ of p.rules.occupations) {
+      if (OCCUPATION_SEARCH_TERMS[occ]) occAliases.push(OCCUPATION_SEARCH_TERMS[occ]);
+    }
+  } else if (p.category === "skilled-pr" || p.category === "work" || p.category === "regional" || p.category === "job-seeker") {
+    // Broad skilled worker and PR pathways accept tech, software, engineering, finance and other skilled roles.
+    occAliases.push(
+      OCCUPATION_SEARCH_TERMS.technology,
+      OCCUPATION_SEARCH_TERMS.engineering,
+      OCCUPATION_SEARCH_TERMS["finance-business"],
+      OCCUPATION_SEARCH_TERMS.education,
+      "skilled worker professional",
+    );
+  }
+  if (p.category === "healthcare") {
+    occAliases.push(
+      OCCUPATION_SEARCH_TERMS["nursing-midwifery"],
+      OCCUPATION_SEARCH_TERMS["medical-doctor"],
+      OCCUPATION_SEARCH_TERMS["allied-health"],
+    );
+  }
+  return [
     p.name,
     p.shortName,
     p.slug,
     countryName(p.country),
     p.category,
+    CATEGORY_LABELS[p.category],
     p.summary,
     p.description,
     p.permanentResidencePath ?? "",
     p.programStatusNote ?? "",
     p.rules.languageNote,
     ...p.eligibility,
+    ...occAliases,
   ]
     .join(" ")
     .toLowerCase();
+}
+
+function matchesQuery(p: Pathway, rawQuery: string): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  const terms = q.split(/\s+/).filter(Boolean);
+  const haystack = searchHaystack(p);
   return terms.every((t) => haystack.includes(t));
 }
 
@@ -117,6 +192,7 @@ export function PathwaysExplorer() {
   const urlQuery = params.get("q") || "";
 
   const [queryInput, setQueryInput] = useState(urlQuery);
+  const [sortBy, setSortBy] = useState<SortOption>("relevance");
 
   useEffect(() => {
     setQueryInput(urlQuery);
@@ -149,20 +225,50 @@ export function PathwaysExplorer() {
 
   const resetAll = () => {
     setQueryInput("");
+    setSortBy("relevance");
     router.replace("/pathways", { scroll: false });
   };
 
   const hasActiveFilters =
-    activeGoal !== "all" || activeCountry !== "" || activeStatus !== "all" || queryInput.trim() !== "";
+    activeGoal !== "all" || activeCountry !== "" || activeStatus !== "all" || queryInput.trim() !== "" || sortBy !== "relevance";
 
   const filtered = useMemo(() => {
-    return pathways.filter((p) => {
+    const q = queryInput.trim().toLowerCase();
+    const list = pathways.filter((p) => {
       if (activeCountry && p.country !== activeCountry) return false;
       if (!matchesGoal(p, activeGoal)) return false;
       if (!matchesStatus(p, activeStatus)) return false;
       return matchesQuery(p, queryInput);
     });
-  }, [activeGoal, activeCountry, activeStatus, queryInput]);
+    const withMeta = list.map((p) => ({
+      p,
+      cost: pathwayCostSummary(p),
+      nameMatch: q ? (p.name.toLowerCase().includes(q) || p.summary.toLowerCase().includes(q) ? 1 : 0) : 0,
+      openRank: pathwayStatusOf(p) === "open" ? 0 : 1,
+    }));
+    withMeta.sort((a, b) => {
+      if (sortBy === "country") {
+        return countryName(a.p.country).localeCompare(countryName(b.p.country)) || a.p.name.localeCompare(b.p.name);
+      }
+      if (sortBy === "cost-asc") {
+        return (a.cost.grandTotalNgn || Number.MAX_SAFE_INTEGER) - (b.cost.grandTotalNgn || Number.MAX_SAFE_INTEGER);
+      }
+      if (sortBy === "cost-desc") {
+        return b.cost.grandTotalNgn - a.cost.grandTotalNgn;
+      }
+      if (sortBy === "no-offer-first") {
+        const aNo = !a.p.rules.requiresJobOffer && !a.p.rules.requiresAdmission && !NON_INDEPENDENT_NO_OFFER_CATEGORIES.has(a.p.category) ? 0 : 1;
+        const bNo = !b.p.rules.requiresJobOffer && !b.p.rules.requiresAdmission && !NON_INDEPENDENT_NO_OFFER_CATEGORIES.has(b.p.category) ? 0 : 1;
+        return aNo - bNo || a.openRank - b.openRank;
+      }
+      if (sortBy === "category") {
+        return CATEGORY_LABELS[a.p.category].localeCompare(CATEGORY_LABELS[b.p.category]) || a.p.name.localeCompare(b.p.name);
+      }
+      // Default relevance: open routes first, direct name/summary matches first
+      return a.openRank - b.openRank || b.nameMatch - a.nameMatch;
+    });
+    return withMeta;
+  }, [activeGoal, activeCountry, activeStatus, queryInput, sortBy]);
 
   const statusCounts = useMemo(() => {
     const base = pathways.filter((p) => {
@@ -180,31 +286,51 @@ export function PathwaysExplorer() {
     <div className="space-y-8">
       {/* Search + Multi-Facet Filter Bar */}
       <div className="space-y-4 rounded-2xl border bg-white p-5 shadow-[var(--shadow-card)]">
-        {/* Keyword Search */}
-        <div>
-          <label htmlFor="pathway-search" className="text-xs font-semibold uppercase tracking-wider text-muted">
-            Search visa pathways
-          </label>
-          <div className="relative mt-2">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            <Input
-              id="pathway-search"
-              type="search"
-              value={queryInput}
-              onChange={(e) => handleQueryChange(e.target.value)}
-              placeholder="Search by visa name, subclass, occupation or keyword (e.g. Blue Card, 190, PGWP, nursing, partner)..."
-              className="pl-10 pr-10"
-            />
-            {queryInput && (
-              <button
-                type="button"
-                aria-label="Clear pathway search"
-                onClick={() => handleQueryChange("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted hover:bg-surface hover:text-navy-950"
-              >
-                <X className="size-3.5" />
-              </button>
-            )}
+        {/* Keyword Search + Sort */}
+        <div className="grid gap-4 sm:grid-cols-[1fr_220px]">
+          <div>
+            <label htmlFor="pathway-search" className="text-xs font-semibold uppercase tracking-wider text-muted">
+              Search visa pathways
+            </label>
+            <div className="relative mt-2">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
+              <Input
+                id="pathway-search"
+                type="search"
+                value={queryInput}
+                onChange={(e) => handleQueryChange(e.target.value)}
+                placeholder="Search by job, visa or keyword (e.g. software, Blue Card, 190, nursing, partner)..."
+                className="pl-10 pr-10"
+              />
+              {queryInput && (
+                <button
+                  type="button"
+                  aria-label="Clear pathway search"
+                  onClick={() => handleQueryChange("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted hover:bg-surface hover:text-navy-950"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+          <div>
+            <label htmlFor="pathway-sort" className="text-xs font-semibold uppercase tracking-wider text-muted">
+              Sort results
+            </label>
+            <NativeSelect
+              id="pathway-sort"
+              className="mt-2"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+            >
+              <option value="relevance">Relevance (open first)</option>
+              <option value="no-offer-first">No job offer first</option>
+              <option value="cost-asc">Estimated cost: low to high</option>
+              <option value="cost-desc">Estimated cost: high to low</option>
+              <option value="country">Country (A to Z)</option>
+              <option value="category">Pathway type</option>
+            </NativeSelect>
           </div>
         </div>
 
@@ -347,14 +473,13 @@ export function PathwaysExplorer() {
         </Card>
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
-          {filtered.map((p) => {
+          {filtered.map(({ p, cost }) => {
             const media = COUNTRY_MEDIA[p.country];
             const mainFee = p.fees[0];
             const pStatus = pathwayStatusOf(p);
-            const estTotal = minimumOfficialNgn(p);
             return (
               <Card key={p.slug} className="card-interactive flex flex-col overflow-hidden">
-                <div className="relative h-32 w-full overflow-hidden bg-navy-900">
+                <div className="relative h-32 w-full overflow-hidden bg-surface-2">
                   <Image
                     src={media.image}
                     alt={media.alt}
@@ -371,11 +496,7 @@ export function PathwaysExplorer() {
                       <h3 className="font-display text-lg font-semibold leading-snug text-white">{p.name}</h3>
                     </div>
                     <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
-                      {p.rules.requiresJobOffer
-                        ? "Job offer required"
-                        : p.rules.requiresAdmission
-                          ? "School offer required"
-                          : "No job offer needed"}
+                      {requirementBadgeLabel(p)}
                     </span>
                   </div>
                 </div>
@@ -387,9 +508,7 @@ export function PathwaysExplorer() {
                     ) : (
                       <Badge variant="brand">Open</Badge>
                     )}
-                    <Badge variant="outline" className="capitalize">
-                      {p.category.replace(/-/g, " ")}
-                    </Badge>
+                    <Badge variant="outline">{CATEGORY_LABELS[p.category]}</Badge>
                   </div>
                   <CardDescription className="text-sm leading-relaxed text-navy-800">{p.summary}</CardDescription>
                 </CardHeader>
@@ -414,10 +533,13 @@ export function PathwaysExplorer() {
                       </div>
                       <div>
                         <p className="inline-flex items-center gap-1 text-muted">
-                          <Wallet className="size-3" /> Fees + living funds
+                          <Wallet className="size-3" /> Full relocation est.
                         </p>
                         <p className="mt-0.5 font-semibold tabular-nums text-navy-950">
-                          {estTotal > 0 ? formatNaira(estTotal) : "Confirm on official site"}
+                          {cost.grandTotalNgn > 0 ? formatNaira(cost.grandTotalNgn) : "Confirm on official site"}
+                        </p>
+                        <p className="text-[10px] text-muted">
+                          {cost.hasProofOfFunds ? "Incl. held living funds" : "Fees + relocation est."}
                         </p>
                       </div>
                     </div>

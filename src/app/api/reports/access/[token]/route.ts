@@ -10,6 +10,7 @@ import {
   markFreeReportViewed,
   recordAnalyticsEvent,
 } from "@/lib/server/store";
+import { sanitizeEmailErrorForUser } from "@/lib/server/email";
 import { handleError, json } from "@/lib/server/http";
 
 export const runtime = "nodejs";
@@ -93,6 +94,9 @@ export async function GET(req: Request, context: { params: Promise<{ token: stri
       }
     }
 
+    const deliveryStatus = stored?.emailDeliveryStatus ?? lead?.emailDeliveryStatus ?? null;
+    const rawDeliveryError = stored?.emailDeliveryError ?? lead?.emailDeliveryError ?? null;
+
     return NextResponse.json(
       {
         token,
@@ -104,8 +108,8 @@ export async function GET(req: Request, context: { params: Promise<{ token: stri
         unlocked,
         unlockedReference,
         fullReport,
-        emailDeliveryStatus: stored?.emailDeliveryStatus ?? lead?.emailDeliveryStatus ?? null,
-        emailDeliveryError: stored?.emailDeliveryError ?? lead?.emailDeliveryError ?? null,
+        emailDeliveryStatus: deliveryStatus,
+        emailDeliveryError: sanitizeEmailErrorForUser(deliveryStatus, rawDeliveryError),
         createdAt,
       },
       { headers: { "Cache-Control": "no-store" } },

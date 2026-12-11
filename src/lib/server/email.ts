@@ -188,3 +188,27 @@ export async function sendEmail(input: EmailSendInput): Promise<EmailSendResult>
 
   return { ok: false, status: "failed", error: lastError, attempts: maxAttempts };
 }
+
+/**
+ * Converts internal email provider or server errors into safe, plain-English messages
+ * suitable for display to customers (never leaking Resend error payloads, API key status
+ * or internal HTTP status codes).
+ */
+export function sanitizeEmailErrorForUser(
+  status?: EmailDeliveryStatus | string | null,
+  rawError?: string | null,
+): string | null {
+  if (!rawError && status !== "failed" && status !== "bounced" && status !== "unconfigured") {
+    return null;
+  }
+  if (status === "unconfigured") {
+    return "Email sending is temporarily paused on our server. Your report is safely saved at this link, so please bookmark or copy it.";
+  }
+  if (status === "bounced") {
+    return "The receiving inbox rejected or bounced this email address. Check for typos below and update your email to resend.";
+  }
+  if (rawError && /invalid recipient|typo|ending of your email/i.test(rawError)) {
+    return "That email address could not be reached. Check for typos below and update your email to resend.";
+  }
+  return "We could not deliver your report email just now. Check your email address below to update it, or copy this page link directly.";
+}

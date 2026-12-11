@@ -1,20 +1,58 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Alert } from "@/components/ui/alert";
 import { DestinationStamp } from "@/components/site/brand-visuals";
 import { LockedFeatureCard } from "@/components/premium/locked-feature-card";
 import { countries, getCountry } from "@/data/countries";
 import { COUNTRY_MEDIA } from "@/data/country-media";
-import { pathwaysFor } from "@/data/pathways";
+import { pathwaysFor, pathwayStatusOf } from "@/data/pathways";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
 import { useEntitlements } from "@/lib/payments-client";
-import { minimumOfficialNgn } from "@/lib/costs";
+import { pathwayCostSummary } from "@/lib/costs";
 import { formatMoney, formatNaira } from "@/lib/utils";
 import type { CountrySlug } from "@/lib/types";
+
+const INDEPENDENT_NO_OFFER_EXCLUDE = new Set([
+  "family",
+  "business",
+  "graduate",
+]);
+
+function independentNoOfferRoutes(c: CountrySlug) {
+  return pathwaysFor(c).filter(
+    (p) =>
+      pathwayStatusOf(p) === "open" &&
+      !p.rules.requiresJobOffer &&
+      !p.rules.requiresAdmission &&
+      !INDEPENDENT_NO_OFFER_EXCLUDE.has(p.category) &&
+      p.slug !== "canada-express-entry-cec" &&
+      p.slug !== "nz-rse-seasonal",
+  );
+}
+
+function countryCostRangeLabel(c: CountrySlug): string {
+  const vals = pathwaysFor(c)
+    .filter((p) => pathwayStatusOf(p) === "open" && p.slug !== "nz-rse-seasonal")
+    .map((p) => pathwayCostSummary(p).grandTotalNgn)
+    .filter((n) => n > 0);
+  if (!vals.length) return "Confirm on official site";
+  return `${formatNaira(Math.min(...vals))} to ${formatNaira(Math.max(...vals))}`;
+}
+
+function countryOfficialFeeRange(c: CountrySlug): string {
+  const vals = pathwaysFor(c)
+    .filter((p) => pathwayStatusOf(p) === "open" && p.slug !== "nz-rse-seasonal")
+    .map((p) => pathwayCostSummary(p).officialFeesNgn)
+    .filter((n) => n > 0);
+  if (!vals.length) return "Varies by stream (confirm on official site)";
+  return `${formatNaira(Math.min(...vals))} to ${formatNaira(Math.max(...vals))}`;
+}
 
 const FREE_ROWS: { label: string; get: (c: CountrySlug) => React.ReactNode }[] = [
   {
@@ -27,25 +65,69 @@ const FREE_ROWS: { label: string; get: (c: CountrySlug) => React.ReactNode }[] =
   },
   { label: "Currency", get: (c) => getCountry(c)!.currency },
   {
-    label: "Options in JapaPlan",
+    label: "Skilled & open options",
+    get: (c) => {
+      const openList = pathwaysFor(c).filter((p) => pathwayStatusOf(p) === "open" && p.slug !== "nz-rse-seasonal");
+      return (
+        <ul className="space-y-1">
+          {openList.slice(0, 6).map((p) => (
+            <li key={p.slug}>
+              <Link className="hover:text-brand-700 hover:underline" href={`/countries/${c}/${p.slug}`}>
+                {p.shortName}
+              </Link>
+            </li>
+          ))}
+          {openList.length > 6 && (
+            <li className="text-xs text-muted">
+              <Link className="font-medium text-brand-700 hover:underline" href={`/countries/${c}`}>
+                + {openList.length - 6} more routes in {getCountry(c)?.name}
+              </Link>
+            </li>
+          )}
+        </ul>
+      );
+    },
+  },
+  {
+    label: "Skilled routes without a job offer",
+    get: (c) => {
+      const noOffer = independentNoOfferRoutes(c);
+      return noOffer.length
+        ? noOffer.map((p) => p.shortName).join(", ")
+        : "Work and residence options here generally require a qualifying employer job offer";
+    },
+  },
+  {
+    label: "Uses a points test",
+    get: (c) =>
+      pathwaysFor(c).some((p) => p.rules.pointsTest)
+        ? "Yes, on skilled points-based routes"
+        : c === "germany"
+          ? "Points grid on Opportunity Card; job offer & degree for EU Blue Card / Skilled Worker"
+          : c === "new-zealand"
+            ? "6-point system on Skilled Migrant Category; accredited job offer for AEWV & Green List"
+            : "Mainly based on licensed employer sponsorship and salary thresholds",
+  },
+  {
+    label: "Typical official visa fees (1 adult)",
+    get: (c) => countryOfficialFeeRange(c),
+  },
+  {
+    label: "Full relocation estimate range (1 adult)",
     get: (c) => (
-      <ul className="space-y-0.5">
-        {pathwaysFor(c).map((p) => (
-          <li key={p.slug}>
-            <Link className="hover:text-brand-700" href={`/countries/${c}/${p.slug}`}>
-              {p.shortName}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <div>
+        <p className="font-medium tabular-nums">{countryCostRangeLabel(c)}</p>
+        <p className="mt-0.5 text-xs text-muted">Includes fees, estimated relocation and published living funds</p>
+      </div>
     ),
   },
   {
-    label: "Option without a job offer",
-    get: (c) => {
-      const noOffer = pathwaysFor(c).filter((p) => !p.rules.requiresJobOffer && p.category !== "study");
-      return noOffer.length ? noOffer.map((p) => p.shortName).join(", ") : "Work options here need a job offer";
-    },
+    label: "Regulated professions & licensing",
+    get: (c) => (
+      <Link className="text-brand-700 hover:underline" href={`/licensing?country=${c}`}>
+        Check {getCountry(c)?.name} licensing regulators →
+      </Link>
+    ),
   },
 ];
 
@@ -55,14 +137,16 @@ const PREMIUM_ROWS: { label: string; get: (c: CountrySlug) => React.ReactNode }[
     label: "Main government fee (study)",
     get: (c) => {
       const f = pathwaysFor(c).find((p) => p.category === "study")?.fees[0];
-      return f ? formatMoney(f.amount, f.currency) : "Not listed";
+      return f && !f.amountUnverified ? formatMoney(f.amount, f.currency) : "Confirm on official site";
     },
   },
   {
-    label: "Study: fees + living funds",
+    label: "Study: full relocation estimate",
     get: (c) => {
       const p = pathwaysFor(c).find((x) => x.category === "study");
-      return p ? formatNaira(minimumOfficialNgn(p)) : "Not listed";
+      if (!p) return "Not listed";
+      const s = pathwayCostSummary(p);
+      return s.grandTotalNgn > 0 ? formatNaira(s.grandTotalNgn) : "Confirm on official site";
     },
   },
   {
@@ -79,14 +163,10 @@ const PREMIUM_ROWS: { label: string; get: (c: CountrySlug) => React.ReactNode }[
     },
   },
   {
-    label: "Uses a points test",
-    get: (c) => (pathwaysFor(c).some((p) => p.rules.pointsTest) ? "Yes, on points-based routes" : "Mainly based on job offer or qualifications"),
-  },
-  {
     label: "Employer-sponsored work",
     get: (c) =>
       pathwaysFor(c)
-        .filter((p) => p.rules.requiresJobOffer)
+        .filter((p) => p.rules.requiresJobOffer && pathwayStatusOf(p) === "open" && p.slug !== "nz-rse-seasonal")
         .map((p) => p.shortName)
         .join(", ") || "None listed",
   },
@@ -95,16 +175,31 @@ const PREMIUM_ROWS: { label: string; get: (c: CountrySlug) => React.ReactNode }[
 
 export function CompareView() {
   const hydrated = useHydrated();
-  const [a, b] = useAppState((s) => s.preferences.compare) as [CountrySlug, CountrySlug];
+  const [rawA, rawB] = useAppState((s) => s.preferences.compare) as [CountrySlug, CountrySlug];
   const ent = useEntitlements();
   const unlocked = ent.has("bundle") || ent.has("eligibility_report");
+  const [sameCountryNotice, setSameCountryNotice] = useState("");
 
-  const set = (i: 0 | 1, v: CountrySlug) =>
+  // Ensure initial state never silently compares a country against itself
+  const a: CountrySlug = getCountry(rawA) ? rawA : "canada";
+  const b: CountrySlug =
+    getCountry(rawB) && rawB !== a
+      ? rawB
+      : (countries.find((c) => c.slug !== a)?.slug ?? "united-kingdom");
+
+  const set = (i: 0 | 1, v: CountrySlug) => {
+    const other = i === 0 ? b : a;
+    if (v === other) {
+      setSameCountryNotice("Choose two different countries to compare them side by side.");
+      return;
+    }
+    setSameCountryNotice("");
     update((s) => {
-      const next = [...s.preferences.compare] as [string, string];
+      const next: [CountrySlug, CountrySlug] = [a, b];
       next[i] = v;
       return { ...s, preferences: { ...s.preferences, compare: next } };
     });
+  };
   if (!hydrated) return <div className="h-96 animate-pulse rounded-2xl bg-surface" />;
 
   const visibleRows = unlocked ? [...FREE_ROWS, ...PREMIUM_ROWS] : FREE_ROWS;
@@ -114,8 +209,14 @@ export function CompareView() {
       <Card className="overflow-hidden">
         <CardHeader className="border-b bg-surface/50">
           <CardTitle className="font-display text-2xl">Side-by-side comparison</CardTitle>
+          {sameCountryNotice && (
+            <Alert variant="warn" role="alert" className="mt-3">
+              <p>{sameCountryNotice}</p>
+            </Alert>
+          )}
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {[a, b].map((v, i) => {
+              const other = i === 0 ? b : a;
               const media = COUNTRY_MEDIA[v];
               const country = getCountry(v)!;
               return (
@@ -126,13 +227,14 @@ export function CompareView() {
                     </Label>
                     <NativeSelect id={`c${i}`} value={v} onChange={(e) => set(i as 0 | 1, e.target.value as CountrySlug)}>
                       {countries.map((c) => (
-                        <option key={c.slug} value={c.slug}>
+                        <option key={c.slug} value={c.slug} disabled={c.slug === other}>
                           {c.name}
+                          {c.slug === other ? " (already selected)" : ""}
                         </option>
                       ))}
                     </NativeSelect>
                   </div>
-                  <div className="relative aspect-[16/8] w-full overflow-hidden rounded-xl bg-navy-900">
+                  <div className="relative aspect-[16/8] w-full overflow-hidden rounded-xl bg-surface-2">
                     <Image src={media.image} alt={media.alt} fill sizes="(max-width: 640px) 100vw, 480px" className="object-cover" />
                     <div className="absolute inset-0 bg-gradient-to-t from-navy-950/75 via-navy-950/20 to-transparent" />
                     <div className="absolute left-3 top-3">
@@ -162,7 +264,7 @@ export function CompareView() {
             ))}
           </dl>
           <p className="border-t bg-surface/40 px-5 py-3.5 text-xs text-muted sm:px-6">
-            Naira amounts use planning exchange rates. Always check the official government links above for current fees and rules.
+            Naira amounts use our central planning exchange rates and reconcile with our calculator and pathway pages. Always check official government links above for current fees and rules.
           </p>
         </CardContent>
       </Card>
@@ -170,10 +272,10 @@ export function CompareView() {
       {!unlocked && (
         <LockedFeatureCard
           title={`Compare ${getCountry(a)?.name} vs ${getCountry(b)?.name} (and all 5 countries) for your exact profile`}
-          description="This free overview shows basic destination facts. Unlock your Full Migration Report for side-by-side fee comparisons in naira, points-test checks, sponsor requirements, and which country ranks strongest for your situation."
+          description="This free tool compares key routes, fees and relocation ranges. Unlock your Full Migration Report for personalised scoring across all 5 countries, Met vs Missing requirement checks, an itemised budget and a downloadable PDF."
           highlights={[
             "Personalised ranking across all 5 countries based on your answers",
-            "Side-by-side naira cost and living funds comparisons",
+            "Side-by-side naira cost, proof-of-funds and shortfall comparisons",
             "Requirement-by-requirement eligibility breakdown (Met vs Still needed)",
             "Document checklist, dated roadmap and downloadable PDF",
           ]}

@@ -77,14 +77,16 @@ export function buildCostLines(pathway: Pathway, state: CalculatorState): CostLi
     const id = "official-proof-of-funds";
     const userValue = overrides[id];
     const isEdited = typeof userValue === "number" && Number.isFinite(userValue);
+    const scaledFunds =
+      f.amountUnverified ? 0 : f.amount + (f.perAdditionalPerson && applicants > 1 ? f.perAdditionalPerson * (applicants - 1) : 0);
     lines.push({
       id,
       label: "Money you need to show to support yourself when you arrive",
       category: "funds",
       kind: "official",
-      amountNgn: isEdited ? userValue : f.amountUnverified ? 0 : toNaira(f.amount, f.currency, rates),
+      amountNgn: isEdited ? userValue : f.amountUnverified ? 0 : toNaira(scaledFunds, f.currency, rates),
       edited: isEdited || undefined,
-      original: f.amountUnverified ? undefined : { amount: f.amount, currency: f.currency },
+      original: f.amountUnverified ? undefined : { amount: scaledFunds, currency: f.currency },
       note: f.basis,
       status: f.status,
       sourceUrl: f.sourceUrl,
@@ -114,13 +116,125 @@ export function totals(lines: CostLine[]): CostTotals {
   return { official, estimates, variable, spend, held, grand: spend + held };
 }
 
+export function roundTo50k(n: number): number {
+  return Math.max(0, Math.round(n / 50_000) * 50_000);
+}
+
 /** Official fees + required living funds for a quick budget check. Amounts that vary by applicant count as 0 until entered. */
 export function minimumOfficialNgn(pathway: Pathway, rates: ExchangeRates = DEFAULT_RATES, applicants = 1): number {
   const years = pathway.defaultVisaYears || 1;
   let total = 0;
   for (const fee of pathway.fees) if (!fee.amountUnverified) total += toNaira(officialFeeAmount(fee, applicants, years), fee.currency, rates);
-  if (pathway.proofOfFunds && !pathway.proofOfFunds.amountUnverified) total += toNaira(pathway.proofOfFunds.amount, pathway.proofOfFunds.currency, rates);
+  if (pathway.proofOfFunds && !pathway.proofOfFunds.amountUnverified) {
+    const scaled =
+      pathway.proofOfFunds.amount +
+      (pathway.proofOfFunds.perAdditionalPerson && applicants > 1
+        ? pathway.proofOfFunds.perAdditionalPerson * (applicants - 1)
+        : 0);
+    total += toNaira(scaled, pathway.proofOfFunds.currency, rates);
+  }
   return total;
+}
+
+export interface PathwayCostSummary {
+  officialFeesNgn: number;
+  proofOfFundsNgn: number;
+  relocationEstimatesNgn: number;
+  officialPlusFundsNgn: number;
+  spendTotalNgn: number;
+  grandTotalNgn: number;
+  rangeLowNgn: number;
+  rangeHighNgn: number;
+  hasUnverifiedOfficialFees: boolean;
+  hasUnverifiedProofOfFunds: boolean;
+  hasProofOfFunds: boolean;
+  applicants: number;
+  visaYears: number;
+  ratesDate: string;
+  totals: CostTotals;
+  lines: CostLine[];
+}
+
+/**
+ * Single authoritative cost summary used across pathway cards, detail pages,
+ * comparisons, plans, calculators, free reports and full reports so every surface
+ * shows consistent, reconciled numbers.
+ */
+export function pathwayCostSummary(
+  pathway: Pathway,
+  opts: {
+    applicants?: number;
+    visaYears?: number;
+    rates?: ExchangeRates;
+    overrides?: Record<string, number>;
+    includeProofOfFunds?: boolean;
+  } = {},
+): PathwayCostSummary {
+  const applicants = Math.max(1, opts.applicants ?? 1);
+  const visaYears = Math.max(1, opts.visaYears ?? pathway.defaultVisaYears ?? 1);
+  const rates = opts.rates ?? DEFAULT_RATES;
+  const state: CalculatorState = {
+    pathwaySlug: pathway.slug,
+    applicants,
+    visaYears,
+    rates,
+    overrides: opts.overrides ?? {},
+    includeProofOfFunds: opts.includeProofOfFunds ?? true,
+    updatedAt: rates.updatedAt,
+  };
+  const lines = buildCostLines(pathway, state);
+  const t = totals(lines);
+  const hasUnverifiedOfficialFees = pathway.fees.some((f) => f.amountUnverified);
+  const hasUnverifiedProofOfFunds = Boolean(pathway.proofOfFunds?.amountUnverified);
+  const hasProofOfFunds = Boolean(pathway.proofOfFunds && !pathway.proofOfFunds.amountUnverified && t.held > 0);
+  return {
+    officialFeesNgn: t.official,
+    proofOfFundsNgn: t.held,
+    relocationEstimatesNgn: t.estimates + t.variable,
+    officialPlusFundsNgn: t.official + t.held,
+    spendTotalNgn: t.spend,
+    grandTotalNgn: t.grand,
+    rangeLowNgn: t.grand > 0 ? roundTo50k(t.grand * 0.9) : 0,
+    rangeHighNgn: t.grand > 0 ? roundTo50k(t.grand * 1.15) : 0,
+    hasUnverifiedOfficialFees,
+    hasUnverifiedProofOfFunds,
+    hasProofOfFunds,
+    applicants,
+    visaYears,
+    ratesDate: rates.updatedAt,
+    totals: t,
+    lines,
+  };
+}
+
+export interface BudgetGapSummary {
+  hasBudget: boolean;
+  coversGrandTotal: boolean;
+  coversSpendTotal: boolean;
+  shortfallGrandNgn: number;
+  shortfallSpendNgn: number;
+}
+
+export function evaluateBudgetGap(
+  budgetNgn: number | null | undefined,
+  summary: Pick<PathwayCostSummary, "spendTotalNgn" | "grandTotalNgn">,
+): BudgetGapSummary {
+  if (budgetNgn == null || !Number.isFinite(budgetNgn) || budgetNgn <= 0) {
+    return {
+      hasBudget: false,
+      coversGrandTotal: false,
+      coversSpendTotal: false,
+      shortfallGrandNgn: summary.grandTotalNgn,
+      shortfallSpendNgn: summary.spendTotalNgn,
+    };
+  }
+  return {
+    hasBudget: true,
+    coversGrandTotal: budgetNgn >= summary.grandTotalNgn,
+    coversSpendTotal: budgetNgn >= summary.spendTotalNgn,
+    shortfallGrandNgn: Math.max(0, summary.grandTotalNgn - budgetNgn),
+    shortfallSpendNgn: Math.max(0, summary.spendTotalNgn - budgetNgn),
+  };
 }
 
 /** Display groups for the calculator and budget report, in the order a person pays them. */

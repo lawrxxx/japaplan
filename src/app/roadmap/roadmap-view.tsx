@@ -267,19 +267,35 @@ export function RoadmapView() {
           {firstStage && (
             <Card>
               <CardHeader>
-                <div className="flex items-center gap-3">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-sm font-semibold text-white">1</span>
-                  <div>
-                    <CardTitle>Stage 1 preview: {firstStage.title}</CardTitle>
-                    <CardDescription>{firstStage.description}</CardDescription>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-sm font-semibold text-white">1</span>
+                    <div>
+                      <CardTitle>Stage 1 starter checklist: {firstStage.title}</CardTitle>
+                      <CardDescription>{firstStage.description} (Progress saves automatically on this device.)</CardDescription>
+                    </div>
                   </div>
+                  <Badge variant="outline">
+                    {firstStagePreview.filter((t) => completed[t.id]).length}/{firstStagePreview.length} done
+                  </Badge>
                 </div>
               </CardHeader>
               <CardContent>
                 <ul className="space-y-2">
                   {firstStagePreview.map((t) => (
-                    <li key={t.id} className="rounded-xl border bg-surface/40 px-4 py-3 text-sm font-medium text-navy-900">
-                      {t.title}
+                    <li key={t.id} className="flex items-start gap-3 rounded-xl border bg-white px-4 py-3 text-sm font-medium text-navy-900">
+                      <Checkbox
+                        id={`free-task-${t.id}`}
+                        checked={!!completed[t.id]}
+                        onCheckedChange={(v) => toggle(t.id, v === true)}
+                        className="mt-0.5"
+                      />
+                      <label
+                        htmlFor={`free-task-${t.id}`}
+                        className={cn("flex-1 cursor-pointer leading-snug", completed[t.id] && "text-muted line-through")}
+                      >
+                        {t.title}
+                      </label>
                     </li>
                   ))}
                 </ul>
@@ -301,7 +317,7 @@ export function RoadmapView() {
 
           <LockedFeatureCard
             title={`Unlock all ${stages.length} stages and ${tasks.length} step-by-step actions for ${pathway.shortName}`}
-            description="Your free view previews Stage 1. Unlock your Full Migration Report to get the complete stage-by-stage checklist, What/Why/How action guides, personal gap tasks and target dates."
+            description="Your free view lets you start Stage 1 right away. Unlock your Full Migration Report to get the complete stage-by-stage checklist, What/Why/How action guides, personal gap tasks and target dates."
             highlights={[
               `All ${stages.length} stages (${tasks.length} ordered steps) with progress tracking`,
               "Detailed What, why and how guides with official links",

@@ -32,13 +32,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
+import { Input } from "@/components/ui/input";
 import { ReportContent } from "@/components/premium/report-view";
 import { Disclaimer } from "@/components/site/disclaimer";
 import { DestinationStamp, SectionEyebrow } from "@/components/site/brand-visuals";
+import { countryCode } from "@/data/countries";
 import { COUNTRY_MEDIA } from "@/data/country-media";
 import type { FreeReport, PremiumReport } from "@/lib/report-types";
 import { products } from "@/data/products";
 import { downloadTokenReportPdf, tokenReportPdfUrls } from "@/lib/pdf";
+import { suggestEmailCorrection } from "@/lib/email-typo";
 import { cn, formatDate, formatNaira } from "@/lib/utils";
 import { update } from "@/lib/storage/local-store";
 import type { MigrationProfile } from "@/lib/types";
@@ -74,7 +77,7 @@ function emailStatusCopy(status: EmailStatus, email: string, error?: string | nu
       return {
         tone: "success" as const,
         title: `Report link sent to ${email}`,
-        detail: "Sent from reports@japaplan.xyz. Check your Inbox, Spam, or Promotions folder in a moment, or click Resend below.",
+        detail: "Sent from reports@japaplan.xyz. Check your Inbox, Spam, or Promotions folder in a moment, or resend below.",
       };
     case "simulated":
       return {
@@ -85,21 +88,21 @@ function emailStatusCopy(status: EmailStatus, email: string, error?: string | nu
     case "unconfigured":
       return {
         tone: "warn" as const,
-        title: `Email delivery is currently paused on this server`,
-        detail: `Your report is safely loaded here. Copy this page link so you do not lose it${error ? ` (${error})` : ""}.`,
+        title: `Email delivery is temporarily paused`,
+        detail: "Your report is safely loaded here. Copy this page link so you do not lose it.",
       };
     case "bounced":
     case "failed":
       return {
         tone: "warn" as const,
         title: `We could not deliver your report email to ${email}`,
-        detail: error || "Try resending below, or copy this link so you can come back later.",
+        detail: error || "Check your email address below to fix a typo, try resending, or copy this link directly.",
       };
     default:
       return {
         tone: "info" as const,
         title: `Your report is saved at this secure link`,
-        detail: `Use Resend to send another copy to ${email}, or copy this page link directly.`,
+        detail: `Use Resend to send another copy to ${email}, update your email address, or copy this page link directly.`,
       };
   }
 }
@@ -146,6 +149,9 @@ export function ReportTokenView({ token }: { token: string }) {
   const [copied, setCopied] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendFeedback, setResendFeedback] = useState<string>("");
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [newEmailInput, setNewEmailInput] = useState("");
+  const [updatingEmail, setUpdatingEmail] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfNotice, setPdfNotice] = useState("");
   const [pdfError, setPdfError] = useState("");
@@ -265,8 +271,78 @@ export function ReportTokenView({ token }: { token: string }) {
     }
   };
 
+  const updateEmailAndResend = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!data) return;
+    const candidate = newEmailInput.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(candidate)) {
+      setResendFeedback("Please enter a valid email address.");
+      return;
+    }
+    setUpdatingEmail(true);
+    setResendFeedback("");
+    try {
+      const refParam = new URLSearchParams(window.location.search).get("ref") || data.unlockedReference || undefined;
+      const res = await fetch("/api/reports/update-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: data.token, email: candidate, ref: refParam }),
+      });
+      const body = (await res.json()) as {
+        ok?: boolean;
+        email?: string;
+        token?: string;
+        status?: EmailStatus;
+        message?: string;
+        error?: string;
+      };
+      if (body.email) {
+        const nextTok = body.token || data.token;
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                email: body.email!,
+                token: nextTok,
+                emailDeliveryStatus: body.status ?? prev.emailDeliveryStatus,
+                emailDeliveryError: body.ok ? null : body.error ?? null,
+              }
+            : prev,
+        );
+        update((s) => ({
+          ...s,
+          latestReportToken: nextTok,
+          preferences: { ...s.preferences, email: body.email! },
+        }));
+        if (nextTok !== data.token && typeof window !== "undefined") {
+          window.history.replaceState(null, "", `/report/${encodeURIComponent(nextTok)}${window.location.search}`);
+        }
+      }
+      if (!res.ok || !body.ok) {
+        setResendFeedback(body.error || "Could not send to the updated email right now.");
+      } else {
+        setResendFeedback(body.message || `Email updated to ${candidate} and a fresh report link was sent.`);
+        setEditingEmail(false);
+      }
+    } catch {
+      setResendFeedback("Network error while updating your email. Please try again.");
+    } finally {
+      setUpdatingEmail(false);
+    }
+  };
+
   if (loading) {
-    return <div className="mx-auto h-96 max-w-5xl animate-pulse rounded-2xl bg-surface" aria-busy="true" />;
+    return (
+      <Card className="mx-auto max-w-2xl text-center" aria-busy="true">
+        <CardContent className="flex flex-col items-center gap-3 py-14">
+          <Loader2 className="size-7 animate-spin text-brand-700" />
+          <p className="font-display text-lg font-semibold text-navy-950">Preparing your migration report...</p>
+          <p className="max-w-md text-sm text-muted">
+            Loading your saved profile, matched countries, pathways and estimated relocation costs.
+          </p>
+        </CardContent>
+      </Card>
+    );
   }
 
   if (error || !data) {
@@ -482,7 +558,7 @@ export function ReportTokenView({ token }: { token: string }) {
                   </p>
                   <p className="inline-flex items-center gap-1.5 text-xs text-muted">
                     <ShieldCheck className="size-3.5 text-brand-700" />
-                    Secure payment via Paystack or Bachs · Reuses your saved answers automatically
+                    Secure payment via Paystack, Bachs or Crypto ($2.50 USDC/USDT) · Reuses your saved answers automatically
                   </p>
                 </div>
 
@@ -491,7 +567,7 @@ export function ReportTokenView({ token }: { token: string }) {
                     <span className="text-xs font-medium uppercase tracking-wider text-muted">Full report</span>
                     <span className="font-display text-3xl font-semibold tabular-nums text-navy-950">{priceLabel}</span>
                   </div>
-                  <p className="text-[11px] text-muted">One-time payment. No subscription.</p>
+                  <p className="text-[11px] text-muted">One-time payment (or $2.50 USDC/USDT). No subscription.</p>
                   <Button asChild variant="accent" size="lg" className="mt-1 w-full">
                     <Link href={checkoutHref}>
                       <Lock /> Unlock my full report · {priceLabel}
@@ -501,10 +577,10 @@ export function ReportTokenView({ token }: { token: string }) {
               </div>
             </section>
 
-            {/* Honest Email Delivery Status Bar + Resend Action */}
+            {/* Honest Email Delivery Status Bar + Resend + Email Correction */}
             <div
               className={cn(
-                "flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between",
+                "space-y-3 rounded-2xl border p-4",
                 emailInfo.tone === "success"
                   ? "border-brand-200 bg-brand-50/60"
                   : emailInfo.tone === "warn"
@@ -512,24 +588,80 @@ export function ReportTokenView({ token }: { token: string }) {
                     : "bg-surface",
               )}
             >
-              <div className="flex items-start gap-3">
-                {emailInfo.tone === "success" ? (
-                  <CheckCircle2 className="mt-0.5 size-4.5 shrink-0 text-brand-700" />
-                ) : emailInfo.tone === "warn" ? (
-                  <AlertCircle className="mt-0.5 size-4.5 shrink-0 text-warn-700" />
-                ) : (
-                  <Mail className="mt-0.5 size-4.5 shrink-0 text-navy-700" />
-                )}
-                <div className="text-sm">
-                  <p className="font-medium text-navy-950">{emailInfo.title}</p>
-                  <p className="mt-0.5 text-xs text-muted">{emailInfo.detail}</p>
-                  {resendFeedback && <p className="mt-1 text-xs font-medium text-navy-900">{resendFeedback}</p>}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  {emailInfo.tone === "success" ? (
+                    <CheckCircle2 className="mt-0.5 size-4.5 shrink-0 text-brand-700" />
+                  ) : emailInfo.tone === "warn" ? (
+                    <AlertCircle className="mt-0.5 size-4.5 shrink-0 text-warn-700" />
+                  ) : (
+                    <Mail className="mt-0.5 size-4.5 shrink-0 text-navy-700" />
+                  )}
+                  <div className="text-sm">
+                    <p className="font-medium text-navy-950">{emailInfo.title}</p>
+                    <p className="mt-0.5 text-xs text-muted">{emailInfo.detail}</p>
+                    {resendFeedback && <p className="mt-1 text-xs font-medium text-navy-900">{resendFeedback}</p>}
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={resendEmail} disabled={resending} className="bg-white">
+                    {resending ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                    {resending ? "Sending..." : "Resend email"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setEditingEmail((v) => !v);
+                      setNewEmailInput(data.email);
+                      setResendFeedback("");
+                    }}
+                  >
+                    {editingEmail ? "Cancel" : "Change email"}
+                  </Button>
                 </div>
               </div>
-              <Button variant="outline" size="sm" onClick={resendEmail} disabled={resending} className="shrink-0 bg-white">
-                {resending ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-                {resending ? "Sending..." : "Resend to my email"}
-              </Button>
+
+              {editingEmail && (
+                <form onSubmit={updateEmailAndResend} className="border-t pt-3">
+                  <p className="text-xs font-medium text-navy-900">
+                    Entered the wrong email? Update it below and we will send your saved report link there right away without redoing your assessment.
+                  </p>
+                  <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      type="email"
+                      value={newEmailInput}
+                      onChange={(e) => setNewEmailInput(e.target.value)}
+                      placeholder="your-correct-email@example.com"
+                      aria-label="Updated email address"
+                      className="bg-white"
+                      required
+                    />
+                    <Button type="submit" size="sm" variant="brand" disabled={updatingEmail} className="shrink-0">
+                      {updatingEmail ? <Loader2 className="animate-spin" /> : <Mail />}
+                      {updatingEmail ? "Updating..." : "Update & resend"}
+                    </Button>
+                  </div>
+                  {(() => {
+                    const suggestion = suggestEmailCorrection(newEmailInput);
+                    if (!suggestion) return null;
+                    return (
+                      <p className="mt-1.5 text-xs text-warn-700" role="status">
+                        Did you mean{" "}
+                        <button
+                          type="button"
+                          onClick={() => setNewEmailInput(suggestion)}
+                          className="font-semibold text-brand-700 underline"
+                        >
+                          {suggestion}
+                        </button>
+                        ?
+                      </p>
+                    );
+                  })()}
+                </form>
+              )}
             </div>
 
             {/* SECTION 2: Free Migration Report (All 5 sections preserved cleanly) */}
@@ -605,7 +737,7 @@ export function ReportTokenView({ token }: { token: string }) {
                         href={`/countries/${c.country}`}
                         className="group card-interactive flex flex-col overflow-hidden rounded-xl border bg-white"
                       >
-                        <div className="relative aspect-[16/10] w-full overflow-hidden bg-navy-900">
+                        <div className="relative aspect-[16/10] w-full overflow-hidden bg-surface-2">
                           <Image
                             src={media.image}
                             alt={media.alt}
@@ -615,7 +747,7 @@ export function ReportTokenView({ token }: { token: string }) {
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-navy-950/75 via-navy-950/15 to-transparent" />
                           <div className="absolute left-3 top-3">
-                            <DestinationStamp code={media.slug.slice(0, 2).toUpperCase()} />
+                            <DestinationStamp code={countryCode(c.country)} />
                           </div>
                           <p className="font-display absolute bottom-2.5 left-3 text-lg font-semibold text-white">
                             {c.countryName}
@@ -802,7 +934,7 @@ export function ReportTokenView({ token }: { token: string }) {
                   <p className="font-mono text-xs uppercase tracking-wider text-accent-200">One-time purchase</p>
                   <p className="font-display text-4xl font-semibold tabular-nums text-white">{priceLabel}</p>
                   <p className="text-xs leading-relaxed text-white/75">
-                    One-time purchase. No subscription. Unlocks this exact saved report link automatically once Bachs verifies payment.
+                    One-time purchase (or $2.50 USDC/USDT). No subscription. Unlocks this exact saved report link automatically once our server verifies payment.
                   </p>
                   <Button asChild size="lg" variant="accent" className="mt-2 w-full">
                     <Link href={checkoutHref}>
@@ -810,7 +942,7 @@ export function ReportTokenView({ token }: { token: string }) {
                     </Link>
                   </Button>
                   <p className="flex items-center justify-center gap-1.5 text-xs text-white/70">
-                    <ShieldCheck className="size-3.5 text-brand-100" /> Secure payment via Paystack or Bachs
+                    <ShieldCheck className="size-3.5 text-brand-100" /> Secure payment via Paystack, Bachs or Crypto
                   </p>
                 </div>
               </div>
@@ -831,7 +963,7 @@ export function ReportTokenView({ token }: { token: string }) {
                 </p>
                 <div className="mt-2 flex items-baseline gap-2">
                   <span className="font-display text-3xl font-semibold tabular-nums text-navy-950">{priceLabel}</span>
-                  <span className="text-xs text-muted">one-time</span>
+                  <span className="text-xs text-muted">or $2.50 crypto · one-time</span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-muted">
                   No subscription. Unlocks your complete 5-country analysis, budget, checklists, licensing and PDF roadmap.
@@ -860,7 +992,7 @@ export function ReportTokenView({ token }: { token: string }) {
                   </Link>
                 </Button>
                 <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] text-muted">
-                  <ShieldCheck className="size-3.5 text-brand-700" /> Secure payment via Paystack or Bachs
+                  <ShieldCheck className="size-3.5 text-brand-700" /> Secure payment via Paystack, Bachs or Crypto
                 </p>
               </div>
 

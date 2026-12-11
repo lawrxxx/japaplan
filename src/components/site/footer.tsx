@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { Logo } from "./logo";
+import { pathways } from "@/data/pathways";
 
 const groups = [
   {
@@ -22,29 +23,35 @@ const groups = [
       { href: "/pathways?goal=study", label: "Study routes" },
       { href: "/pathways?goal=healthcare", label: "Healthcare careers" },
       { href: "/pathways?goal=no-job-offer", label: "Routes without a job offer" },
-      { href: "/pathways", label: "All 15 pathways" },
+      { href: "/pathways", label: `All ${pathways.length} pathways` },
     ],
   },
   {
-    title: "Guides & tools",
+    title: "Planning & tools",
     links: [
-      { href: "/guides", label: "Migration guides" },
       { href: "/eligibility", label: "Free migration report" },
+      { href: "/dashboard", label: "My dashboard" },
+      { href: "/plan", label: "My migration plan" },
+      { href: "/reports", label: "Saved reports" },
       { href: "/calculator", label: "Cost calculator" },
       { href: "/documents", label: "Document tracker" },
       { href: "/roadmap", label: "Migration roadmap" },
-      { href: "/pricing", label: "Pricing (₦0 / ₦3,000)" },
+      { href: "/licensing", label: "Professional licensing" },
+      { href: "/guides", label: "Migration guides" },
+      { href: "/glossary", label: "Terms explained" },
     ],
   },
   {
     title: "About & support",
     links: [
-      { href: "/glossary", label: "Terms explained" },
-      { href: "/settings", label: "Restore a purchase" },
+      { href: "/about", label: "About JapaPlan" },
+      { href: "/pricing", label: "Pricing (₦0 / ₦3,000)" },
+      { href: "/settings", label: "Data & restore purchase" },
+      { href: "/refund-policy", label: "Refund policy" },
       { href: "/privacy", label: "Privacy policy" },
       { href: "/terms", label: "Terms of service" },
       { href: "/disclaimer", label: "Disclaimer" },
-      { href: "/contact", label: "Contact" },
+      { href: "/contact", label: "Contact support" },
     ],
   },
 ];
@@ -81,7 +88,7 @@ export function SiteFooter() {
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-white/60 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <span>© {new Date().getFullYear()} JapaPlan. Built for people planning their move abroad.</span>
           <span className="inline-flex items-center gap-1.5 text-white/70">
-            <ShieldCheck className="size-3.5 text-brand-200" /> Secure naira payments processed by Bachs
+            <ShieldCheck className="size-3.5 text-brand-200" /> Server-verified payments via Paystack, Bachs &amp; Crypto
           </span>
         </div>
       </div>

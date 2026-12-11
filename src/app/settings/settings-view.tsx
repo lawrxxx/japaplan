@@ -35,7 +35,7 @@ export function SettingsView() {
       const text = await file.text();
       await repo.importAll(JSON.parse(text));
       await refreshEntitlements(true);
-      setMsg({ kind: "success", text: "Backup restored. Purchases are being re-verified with Bachs." });
+      setMsg({ kind: "success", text: "Backup restored. Purchases are being re-verified on our server." });
     } catch (e) {
       setMsg({ kind: "danger", text: e instanceof Error ? e.message : "Could not read this file." });
     }

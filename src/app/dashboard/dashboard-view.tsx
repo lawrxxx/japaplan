@@ -76,7 +76,7 @@ export function DashboardView() {
           <Clock className="size-4 text-warn-700" /> Payments awaiting confirmation
         </CardTitle>
         <CardDescription>
-          Bank transfers can take a few minutes. Check the status here. Nothing unlocks until Bachs confirms the payment. If you did not finish paying, you can continue or dismiss it.
+          Bank transfers and blockchain confirmations can take a few minutes. Check the status here. Nothing unlocks until our server confirms your payment. If you did not finish paying, you can continue or dismiss it.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -141,6 +141,11 @@ export function DashboardView() {
     );
   }
 
+  const chosenCountriesLabel = s.profile.interestedCountries?.length
+    ? s.profile.interestedCountries.map((c) => countryName(c)).join(", ")
+    : countryName(pathway ? pathway.country : s.profile.preferredCountry);
+  const primaryDestinationLabel = pathway ? countryName(pathway.country) : chosenCountriesLabel;
+
   return (
     <div className="space-y-6">
       <StorageNotice />
@@ -162,7 +167,12 @@ export function DashboardView() {
               <div>
                 <CardDescription>Main destination and visa option</CardDescription>
                 <CardTitle className="mt-1 text-lg">{pathway ? pathway.name : "No option chosen yet"}</CardTitle>
-                <p className="text-sm text-muted">{pathway ? countryName(pathway.country) : countryName(s.profile.preferredCountry)}</p>
+                <p className="text-sm text-muted">
+                  {primaryDestinationLabel}
+                  {s.profile.interestedCountries && s.profile.interestedCountries.length > 1
+                    ? ` (Selected countries: ${chosenCountriesLabel})`
+                    : ""}
+                </p>
               </div>
               {assessment && <span className={cn("w-fit rounded-full px-2.5 py-1 text-xs font-medium", LEVEL_STYLE[assessment.level])}>{LEVEL_LABEL[assessment.level]}</span>}
             </CardHeader>
@@ -254,7 +264,10 @@ export function DashboardView() {
                   ["Education", s.profile.education ? EDUCATION_LABEL[s.profile.education] : "Not set"],
                   ["Experience", s.profile.experienceYears != null ? `${s.profile.experienceYears} yrs` : "Not set"],
                   ["Budget", s.profile.budgetNgn != null ? formatNaira(s.profile.budgetNgn) : "Not set"],
-                  ["Destination", countryName(s.profile.preferredCountry)],
+                  ["Active pathway destination", primaryDestinationLabel],
+                  ...(s.profile.interestedCountries && s.profile.interestedCountries.length > 1
+                    ? [["Selected countries", chosenCountriesLabel]]
+                    : []),
                 ].map(([k, v]) => (
                   <div key={k as string} className="flex justify-between gap-3">
                     <dt className="text-muted">{k}</dt>

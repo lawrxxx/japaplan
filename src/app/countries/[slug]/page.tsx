@@ -20,7 +20,7 @@ import {
   ShieldCheck,
   Wallet,
 } from "lucide-react";
-import { countries, getCountry } from "@/data/countries";
+import { countries, countryInSentence, getCountry } from "@/data/countries";
 import { pathwaysFor, pathwayStatusOf, PROGRAM_STATUS_LABEL } from "@/data/pathways";
 import { COUNTRY_MEDIA } from "@/data/country-media";
 import { GUIDE_CATEGORY_LABEL, guidesForCountry } from "@/data/guides";
@@ -30,8 +30,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DestinationStamp, SectionEyebrow } from "@/components/site/brand-visuals";
 import { OfficialSourceNote, SourceList } from "@/components/site/info-status";
-import { formatMoney, formatNaira } from "@/lib/utils";
-import { minimumOfficialNgn } from "@/lib/costs";
+import { formatDate, formatMoney, formatNaira } from "@/lib/utils";
+import { pathwayCostSummary } from "@/lib/costs";
 import { RCIP_PATHWAY_SLUG } from "@/data/rcip";
 import type { CountrySlug, PathwayCategory } from "@/lib/types";
 
@@ -137,10 +137,12 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
   const media = COUNTRY_MEDIA[country.slug];
   const spotlight = COUNTRY_SPOTLIGHT[country.slug];
   const relatedGuides = guidesForCountry(country.slug).slice(0, 3);
-  const minCost = Math.min(...list.map((p) => minimumOfficialNgn(p)).filter((n) => n > 0));
-  const maxCost = Math.max(...list.map((p) => minimumOfficialNgn(p)));
+  const costTotals = list.map((p) => pathwayCostSummary(p).grandTotalNgn).filter((n) => n > 0);
+  const minCost = costTotals.length ? Math.min(...costTotals) : 0;
+  const maxCost = costTotals.length ? Math.max(...costTotals) : 0;
   const commonDocs = [...new Set(list.flatMap((p) => p.documents))].slice(0, 6);
   const otherCountries = countries.filter((c) => c.slug !== country.slug);
+  const countryPhrase = countryInSentence(country.slug);
 
   return (
     <>
@@ -174,7 +176,7 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
           </div>
 
           <h1 className="font-display mt-4 max-w-3xl text-4xl font-semibold tracking-tight text-white sm:text-5xl">
-            Moving to {country.name}
+            Moving to {countryPhrase}
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/85 sm:text-lg">
             {country.overview}
@@ -225,13 +227,13 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
               <Wallet className="size-4" />
             </span>
             <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-muted">Starting cost range</p>
+              <p className="text-xs font-medium uppercase tracking-wider text-muted">Full relocation range (1 adult)</p>
               <p className="mt-0.5 text-sm font-semibold tabular-nums text-navy-950">
-                {Number.isFinite(minCost) && maxCost > 0
+                {minCost > 0 && maxCost > 0
                   ? `${formatNaira(minCost)} to ${formatNaira(maxCost)}`
                   : "Varies by visa route"}
               </p>
-              <p className="text-xs text-muted">Official fees + living funds (approx.)</p>
+              <p className="text-xs text-muted">Fees, estimated relocation &amp; held living funds</p>
             </div>
           </div>
         </div>
@@ -261,7 +263,7 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
           <div>
             <SectionEyebrow accent="dot">Destination overview</SectionEyebrow>
             <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-navy-950 sm:text-3xl">
-              What to know before choosing {country.name}
+              What to know before choosing {countryPhrase}
             </h2>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {country.highlights.map((h) => (
@@ -279,17 +281,17 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
           <div>
             <SectionEyebrow tone="brand" accent="pathway">Migration options</SectionEyebrow>
             <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-navy-950 sm:text-3xl">
-              Visa pathways in {country.name}
+              Visa pathways in {countryPhrase}
             </h2>
             <p className="mt-2 text-sm text-muted">
-              Review who each route suits, core eligibility rules and official application fees.
+              Review who each route suits, core eligibility rules and reconciled naira cost estimates.
             </p>
             <div className="mt-5 space-y-5">
               {list.map((p) => {
                 const cat = CATEGORY_META[p.category];
                 const CatIcon = cat.icon;
                 const pStatus = pathwayStatusOf(p);
-                const estTotalNgn = minimumOfficialNgn(p);
+                const cost = pathwayCostSummary(p);
                 return (
                   <Card key={p.slug} className="overflow-hidden">
                     <CardHeader className="border-b bg-surface/50">
@@ -359,11 +361,28 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
                               </li>
                             ))}
                           </ul>
-                          <div className="mt-3 border-t pt-2.5 text-xs text-muted">
-                            Fees + living funds estimate:{" "}
-                            <strong className="text-navy-950">
-                              {estTotalNgn > 0 ? formatNaira(estTotalNgn) : "Confirm on official site"}
-                            </strong>
+                          <div className="mt-3 space-y-1 border-t pt-2.5 text-xs text-muted">
+                            <p className="flex justify-between gap-2">
+                              <span>Official fees (1 adult)</span>
+                              <strong className="tabular-nums text-navy-950">
+                                {cost.officialFeesNgn > 0 ? formatNaira(cost.officialFeesNgn) : "Confirm on official site"}
+                              </strong>
+                            </p>
+                            {cost.hasProofOfFunds && (
+                              <p className="flex justify-between gap-2">
+                                <span>Proof of funds (held)</span>
+                                <strong className="tabular-nums text-navy-950">{formatNaira(cost.proofOfFundsNgn)}</strong>
+                              </p>
+                            )}
+                            <p className="flex justify-between gap-2">
+                              <span>Full relocation estimate</span>
+                              <strong className="tabular-nums text-navy-950">
+                                {cost.grandTotalNgn > 0 ? formatNaira(cost.grandTotalNgn) : "Confirm on official site"}
+                              </strong>
+                            </p>
+                            <p className="pt-0.5 text-[11px]">
+                              Includes fees, tests, flights{cost.hasProofOfFunds ? " & held living funds" : ""} (rates dated {formatDate(cost.ratesDate)}).
+                            </p>
                           </div>
                         </div>
 

@@ -16,7 +16,7 @@ import { LEVEL_STYLE } from "@/components/site/assessment-ui";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
 import { useEntitlements, generateReport } from "@/lib/payments-client";
 import { assessAll, assessPathway, LEVEL_LABEL, profileCompleteness } from "@/lib/eligibility";
-import { buildCostLines, defaultCalculatorState, totals } from "@/lib/costs";
+import { evaluateBudgetGap, pathwayCostSummary } from "@/lib/costs";
 import { pathways, getPathway } from "@/data/pathways";
 import { countryName } from "@/data/countries";
 import { products } from "@/data/products";
@@ -39,12 +39,19 @@ export function PlanView() {
   const preview = useMemo(() => {
     if (!pathway) return null;
     const a = assessPathway(profile, pathway);
-    const state = calculator?.pathwaySlug === pathway.slug ? calculator : defaultCalculatorState(pathway, 1 + (profile.dependants || 0));
-    const t = totals(buildCostLines(pathway, state));
+    const calcMatch = calculator?.pathwaySlug === pathway.slug ? calculator : null;
+    const cost = pathwayCostSummary(pathway, {
+      applicants: calcMatch?.applicants ?? 1 + (profile.dependants || 0),
+      visaYears: calcMatch?.visaYears ?? pathway.defaultVisaYears ?? 1,
+      rates: calcMatch?.rates,
+      overrides: calcMatch?.overrides,
+      includeProofOfFunds: calcMatch?.includeProofOfFunds ?? true,
+    });
+    const gap = evaluateBudgetGap(profile.budgetNgn, cost);
     const all = assessAll(profile);
     const realistic = all.filter((x) => x.level === "strong" || x.level === "possible").length;
     const gaps = a.checks.filter((c) => c.outcome !== "met").length;
-    return { a, t, realistic, gaps };
+    return { a, cost, gap, t: cost.totals, realistic, gaps };
   }, [pathway, profile, calculator]);
 
   if (!hydrated) return <div className="h-[500px] animate-pulse rounded-2xl bg-surface" aria-busy="true" />;
@@ -130,11 +137,22 @@ export function PlanView() {
             </Card>
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Estimated total (including living funds)</CardDescription>
+                <CardDescription>
+                  Total access needed ({preview.t.held > 0 ? "fees, relocation & held living funds" : "fees & relocation estimate"})
+                </CardDescription>
                 <p className="text-2xl font-semibold tabular-nums">{formatNaira(preview.t.grand)}</p>
               </CardHeader>
-              <CardContent className="text-sm text-muted">
-                <Link href={`/calculator?pathway=${pathway.slug}`} className="text-brand-700 hover:underline">
+              <CardContent className="space-y-1 text-xs text-muted">
+                <p>
+                  Spend: {formatNaira(preview.t.spend)}
+                  {preview.t.held > 0 ? ` + Living funds held: ${formatNaira(preview.t.held)}` : ""}
+                </p>
+                {preview.gap.hasBudget && !preview.gap.coversGrandTotal && (
+                  <p className="font-medium text-warn-700">
+                    Your budget ({formatNaira(profile.budgetNgn!)}) is {formatNaira(preview.gap.shortfallGrandNgn)} short of this estimate.
+                  </p>
+                )}
+                <Link href={`/calculator?pathway=${pathway.slug}`} className="inline-block text-brand-700 hover:underline">
                   Adjust numbers in calculator
                 </Link>
               </CardContent>

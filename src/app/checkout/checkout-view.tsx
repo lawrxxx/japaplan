@@ -94,6 +94,9 @@ export function CheckoutView() {
   const ent = useEntitlements();
   const savedEmail = useAppState((s) => s.preferences.email);
   const savedReportToken = useAppState((s) => s.latestReportToken);
+  const hasSavedProfile = useAppState((s) =>
+    Boolean(s.profile.updatedAt || s.profile.age != null || s.profile.education || s.profile.occupation || s.selectedPathway),
+  );
   const pendingList = useAppState((s) => s.pending);
 
   const [info, setInfo] = useState<MethodsInfo | null>(null);
@@ -417,6 +420,41 @@ export function CheckoutView() {
               </div>
             </div>
           </Alert>
+        </div>
+      ) : hydrated && !effectiveReportToken && !hasSavedProfile ? (
+        <div className="px-4 pt-5 sm:px-6">
+          <div className="space-y-4 rounded-2xl border bg-white p-6 shadow-[var(--shadow-card)]" data-testid="checkout-assessment-gate">
+            <div className="space-y-1.5">
+              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-brand-700">Step 1 before payment</p>
+              <h2 className="font-display text-xl font-semibold text-navy-950">Create your free migration report first</h2>
+              <p className="text-sm leading-relaxed text-muted">
+                Your Full Migration Report is built directly from your own assessment answers (countries, age, education, work experience, language score and budget). Complete the quick 3-minute assessment first so you can preview your free report and unlock your full personalised report right after.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2.5 sm:flex-row">
+              <Button asChild size="lg" variant="brand" className="flex-1">
+                <Link href="/eligibility">Start my free 3-minute assessment</Link>
+              </Button>
+              <Button asChild size="lg" variant="outline">
+                <Link href="/settings">Already paid? Restore access</Link>
+              </Button>
+            </div>
+            <p className="text-xs text-muted">
+              No payment is taken until you have generated your report and confirmed checkout. Read our{" "}
+              <Link href="/refund-policy" className="underline">
+                Refund policy
+              </Link>
+              ,{" "}
+              <Link href="/terms" className="underline">
+                Terms
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" className="underline">
+                Privacy policy
+              </Link>
+              .
+            </p>
+          </div>
         </div>
       ) : (
         <>
@@ -808,10 +846,23 @@ export function CheckoutView() {
               <Link href="/dashboard#restore" className="font-medium text-brand-700 underline">
                 Restore access with your payment reference
               </Link>
-              . Your plan answers (not your name) are saved with the payment so you can restore the report on another device.{" "}
-              <Link href="/privacy" className="underline">
-                Privacy
+              . By continuing, you confirm you have reviewed our{" "}
+              <Link href="/refund-policy" className="underline">
+                Refund policy
               </Link>
+              ,{" "}
+              <Link href="/terms" className="underline">
+                Terms of service
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" className="underline">
+                Privacy policy
+              </Link>
+              . Need help?{" "}
+              <Link href="/contact" className="underline">
+                Contact support
+              </Link>
+              .
             </p>
           </div>
         </>

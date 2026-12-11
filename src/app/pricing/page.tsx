@@ -13,7 +13,7 @@ import { emptyProfile } from "@/lib/storage/schema";
 import { assessPathway, LEVEL_LABEL } from "@/lib/eligibility";
 import { actionsFor } from "@/lib/next-actions";
 import { getPathway } from "@/data/pathways";
-import { buildCostLines, COST_GROUPS, defaultCalculatorState, totals } from "@/lib/costs";
+import { COST_GROUPS, evaluateBudgetGap, pathwayCostSummary } from "@/lib/costs";
 import { standardTasks } from "@/lib/roadmap";
 import { OutcomeIcon } from "@/components/site/assessment-ui";
 import type { MigrationProfile } from "@/lib/types";
@@ -39,11 +39,12 @@ function SamplePreview() {
   const p = getPathway("uk-health-care-worker")!;
   const a = assessPathway(SAMPLE, p);
   const actions = actionsFor(a, p, SAMPLE).slice(0, 3);
-  const lines = buildCostLines(p, defaultCalculatorState(p, 1));
-  const t = totals(lines);
+  const cost = pathwayCostSummary(p, { applicants: 1 });
+  const t = cost.totals;
+  const gap = evaluateBudgetGap(SAMPLE.budgetNgn, cost);
   const groups = COST_GROUPS.map((g) => ({
     ...g,
-    total: lines.filter((l) => g.categories.includes(l.category) && !l.isHeldFunds).reduce((s, l) => s + l.amountNgn, 0),
+    total: cost.lines.filter((l) => g.categories.includes(l.category) && !l.isHeldFunds).reduce((s, l) => s + l.amountNgn, 0),
   })).filter((g) => g.total > 0);
   const tasks = standardTasks(p).slice(0, 4);
   return (
@@ -79,10 +80,27 @@ function SamplePreview() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 flex justify-between border-t pt-2.5 text-sm font-semibold">
-            <span>Estimated total</span>
-            <span className="font-mono tabular-nums">{formatNaira(t.grand)}</span>
-          </p>
+          <div className="mt-3 space-y-1.5 border-t pt-2.5 text-sm">
+            <p className="flex justify-between gap-3 text-navy-900">
+              <span>Money you spend (subtotal)</span>
+              <span className="font-mono tabular-nums">{formatNaira(t.spend)}</span>
+            </p>
+            {t.held > 0 && (
+              <p className="flex justify-between gap-3 text-muted">
+                <span>Proof of funds (held in your account)</span>
+                <span className="font-mono tabular-nums">{formatNaira(t.held)}</span>
+              </p>
+            )}
+            <p className="flex justify-between gap-3 border-t pt-2 font-semibold text-navy-950">
+              <span>Total access needed</span>
+              <span className="font-mono tabular-nums">{formatNaira(t.grand)}</span>
+            </p>
+          </div>
+          {gap.hasBudget && !gap.coversGrandTotal && (
+            <p className="mt-2 rounded-lg bg-warn-50 px-2.5 py-1.5 text-xs text-warn-800">
+              Estimated shortfall vs ₦6,000,000 budget: <strong className="font-mono">{formatNaira(gap.shortfallGrandNgn)}</strong>
+            </p>
+          )}
           <p className="mt-1.5 text-xs text-muted">Includes a monthly savings target based on your move timeline.</p>
         </CardContent>
       </Card>
@@ -110,8 +128,8 @@ export const metadata: Metadata = { title: "Pricing" };
 
 const freeFeatures = [
   "Basic summary of your migration profile",
-  "Countries worth exploring from Canada, UK, Australia, New Zealand and Germany",
-  "One or two initial visa pathway suggestions",
+  "Countries worth exploring from Canada, the UK, Australia, New Zealand and Germany",
+  "Initial visa pathway suggestions matched to your background",
   "Broad eligibility indication",
   "General relocation cost range in naira",
   "Basic recommended next steps and saved link by email",
@@ -125,7 +143,7 @@ export default function PricingPage() {
         eyebrow="Simple pricing"
         eyebrowAccent="cost"
         title="Start free. Unlock the full report for ₦3,000 once."
-        description="JapaPlan has only two options. Get your Free Migration Report at ₦0, and pay ₦3,000 once only if you want the complete 5-country analysis, checklist, roadmap and PDF."
+        description="JapaPlan has only two options. Get your Free Migration Report at ₦0, and pay ₦3,000 once (or $2.50 in USDC/USDT) only if you want the complete 5-country analysis, checklist, roadmap and PDF."
       />
       <Section className="space-y-12">
         <div className="grid gap-6 lg:grid-cols-2">
@@ -164,12 +182,12 @@ export default function PricingPage() {
               <Lock className="size-4 text-accent-200" />
             </div>
             <h2 className="font-display mt-4 text-2xl font-semibold text-white">{fullReport.name}</h2>
-            <div className="mt-2 flex items-baseline gap-2">
+            <div className="mt-2 flex flex-wrap items-baseline gap-2">
               <p className="font-display text-4xl font-semibold text-white">{formatNaira(fullReport.priceNgn)}</p>
-              <span className="text-xs text-white/65">one-time payment</span>
+              <span className="text-xs text-white/75">or $2.50 USDC/USDT · one-time payment</span>
             </div>
             <p className="mt-2 text-sm text-white/75">
-              No subscriptions. Everything you need to prepare across Canada, the UK, Australia, New Zealand and Germany in one report and PDF.
+              No subscriptions. Everything you need to prepare across Canada, the UK, Australia, New Zealand and Germany in one report and downloadable PDF.
             </p>
             <ul className="mt-6 flex-1 space-y-3 border-t border-white/10 pt-6">
               {fullReport.includes.map((f) => (
@@ -199,7 +217,7 @@ export default function PricingPage() {
             <Badge variant="outline">Example profile</Badge>
           </div>
           <p className="mt-1.5 max-w-2xl text-sm text-muted">
-            Example for a 29-year-old nurse with 4 years of experience, no English test yet and a ₦6m budget. Your report is built from your own answers.
+            Example for a 29-year-old nurse with 4 years of experience, no English test yet and a ₦6,000,000 budget. Your report is built from your own answers.
           </p>
           <div className="mt-5">
             <SamplePreview />
@@ -212,22 +230,26 @@ export default function PricingPage() {
         <div className="grid gap-4 rounded-2xl border bg-surface p-6 text-sm text-navy-800 md:grid-cols-3">
           <div>
             <p className="flex items-center gap-1.5 font-semibold text-navy-950">
-              <ShieldCheck className="size-4 text-brand-700" /> Secure Bachs checkout
+              <ShieldCheck className="size-4 text-brand-700" /> Flexible, transparent checkout
             </p>
             <p className="mt-1 text-muted">
-              Pay once in naira by bank transfer or card. The Bachs processing fee and exact total are shown clearly before you pay.
+              Pay ₦3,000 with Paystack (no extra fee), pay with Bachs (₦3,000 plus Bachs&apos;s published 1.5% bank transfer or 2% card fee shown before payment), or pay $2.50 in USDC/USDT on Ethereum, Solana, Base or BNB Chain.
             </p>
           </div>
           <div>
-            <p className="font-semibold text-navy-950">Never charged twice</p>
+            <p className="font-semibold text-navy-950">Verified on our server</p>
             <p className="mt-1 text-muted">
-              Every payment is verified with Bachs on our server before unlocking. Updating your answers and regenerating your report is always free.
+              Every payment is verified server-side before unlocking. Updating your answers and regenerating a report you own is always free.{" "}
+              <Link href="/refund-policy" className="font-medium text-brand-700 hover:underline">
+                Read refund policy
+              </Link>
+              .
             </p>
           </div>
           <div>
             <p className="font-semibold text-navy-950">Access on any device</p>
             <p className="mt-1 text-muted">
-              Use the report link from your email, or enter your payment ID (<span className="font-mono">chk_...</span>) on{" "}
+              Use the saved report link from your email, or enter your payment reference (<span className="font-mono">jp-ps-</span>, <span className="font-mono">chk_</span> or <span className="font-mono">jp-cry-</span>) on{" "}
               <Link href="/settings" className="font-medium text-brand-700 hover:underline">
                 Data &amp; purchases
               </Link>

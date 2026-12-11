@@ -96,6 +96,27 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
 
   const { email, clientId, ownedReferences, expectedTotalNgn, reportToken, attemptId, snapshot } = input;
 
+  // 0. Ensure the customer has an assessment or saved report before accepting payment for a personalised Full Report.
+  const hasSnapshotProfile = Boolean(
+    snapshot &&
+      (snapshot.profile.updatedAt ||
+        snapshot.profile.age != null ||
+        snapshot.profile.education ||
+        snapshot.profile.occupation ||
+        snapshot.pathwaySlug),
+  );
+  if (!reportToken && !hasSnapshotProfile) {
+    return {
+      ok: false,
+      status: 400,
+      body: {
+        code: "report_required",
+        error: "Complete your free 3-minute migration assessment first so we can generate and unlock your personalised Full Migration Report.",
+        retryable: false,
+      },
+    };
+  }
+
   // 1. Verify purchases this browser can prove with either provider.
   const proven = await entitlementsFor(ownedReferences);
   const provenProducts = proven.receipts.map((r) => r.productId);

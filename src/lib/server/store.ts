@@ -22,6 +22,7 @@ import {
   neonUnsubscribeLead,
   neonUpdateDeliveryStatusByProviderId,
   neonUpdatePurchaseStatus,
+  neonUpdateReportEmail,
   neonUpsertLead,
 } from "./neon-store";
 import { isValidReportToken } from "./report-token";
@@ -420,6 +421,40 @@ export async function attachFullReportToToken(token: string, reference: string, 
   report.unlockedReference = reference;
   report.unlockedAt = report.unlockedAt ?? now;
   report.updatedAt = now;
+  await writeStore(store);
+  return report;
+}
+
+export async function updateReportEmail(token: string, rawEmail: string): Promise<StoredReport | null> {
+  if (isNeonConfigured()) return neonUpdateReportEmail(token, rawEmail);
+  const store = await readStore();
+  const report = store.reports[token];
+  if (!report) return null;
+  const newEmail = rawEmail.trim().toLowerCase();
+  const oldEmail = report.email.trim().toLowerCase();
+  if (newEmail === oldEmail) return report;
+
+  const now = new Date().toISOString();
+  report.email = newEmail;
+  report.emailDeliveryStatus = undefined;
+  report.emailDeliveryError = undefined;
+  report.updatedAt = now;
+
+  const existingLeadForNew = store.emailIndex[newEmail] ? store.leads[store.emailIndex[newEmail]] : undefined;
+  if (existingLeadForNew) {
+    report.leadId = existingLeadForNew.id;
+    existingLeadForNew.freeReportToken = existingLeadForNew.freeReportToken || token;
+    existingLeadForNew.updatedAt = now;
+  } else if (store.leads[report.leadId]) {
+    const lead = store.leads[report.leadId];
+    delete store.emailIndex[oldEmail];
+    lead.email = newEmail;
+    lead.emailDeliveryStatus = undefined;
+    lead.emailDeliveryError = undefined;
+    lead.updatedAt = now;
+    store.emailIndex[newEmail] = lead.id;
+  }
+
   await writeStore(store);
   return report;
 }

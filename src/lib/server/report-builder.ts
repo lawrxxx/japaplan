@@ -63,14 +63,33 @@ function defaultPrPathFor(p: Pathway): string {
 
 function buildEligibility(profile: MigrationProfile): EligibilitySection {
   const ranked = assessAll(profile, { objective: profile.objective || undefined });
-  // Ensure every country has at least its top 2 pathways represented, plus the overall top ranked routes
+  const targetSet = new Set<CountrySlug>(
+    profile.interestedCountries?.length
+      ? profile.interestedCountries
+      : profile.preferredCountry
+        ? [profile.preferredCountry]
+        : [],
+  );
+  // Ensure every selected country has its top 3 pathways represented (and every other country its top 2)
   const pickedSlugs = new Set<string>();
   const selectedAssessments = [] as typeof ranked;
-  for (const a of ranked.slice(0, 10)) {
-    pickedSlugs.add(a.pathwaySlug);
-    selectedAssessments.push(a);
-  }
   const countryList: CountrySlug[] = ["canada", "united-kingdom", "australia", "new-zealand", "germany"];
+  for (const c of countryList) {
+    if (!targetSet.has(c)) continue;
+    const forCountry = ranked.filter((a) => getPathway(a.pathwaySlug)?.country === c).slice(0, 4);
+    for (const a of forCountry) {
+      if (!pickedSlugs.has(a.pathwaySlug)) {
+        pickedSlugs.add(a.pathwaySlug);
+        selectedAssessments.push(a);
+      }
+    }
+  }
+  for (const a of ranked.slice(0, 10)) {
+    if (!pickedSlugs.has(a.pathwaySlug)) {
+      pickedSlugs.add(a.pathwaySlug);
+      selectedAssessments.push(a);
+    }
+  }
   for (const c of countryList) {
     const forCountry = ranked.filter((a) => getPathway(a.pathwaySlug)?.country === c).slice(0, 2);
     for (const a of forCountry) {

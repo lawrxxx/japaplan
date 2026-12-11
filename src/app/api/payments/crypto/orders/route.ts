@@ -26,7 +26,16 @@ export async function POST(req: Request) {
   }
 
   const reportToken = parsed.data.reportToken?.trim();
-  if (reportToken && !isValidReportToken(reportToken)) {
+  if (!reportToken) {
+    return json(
+      {
+        code: "report_required",
+        error: "Complete your free 3-minute migration assessment first so we can attach your Full Migration Report to this crypto payment.",
+      },
+      400,
+    );
+  }
+  if (!isValidReportToken(reportToken)) {
     return json({ error: "Invalid report link." }, 400);
   }
 
