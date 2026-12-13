@@ -3,7 +3,7 @@ import "server-only";
 import type { CalculatorState, MigrationProfile, ProductId, PurchaseReceipt } from "@/lib/types";
 import { entitlementsFor, verifyReference } from "./entitlements";
 import { verifyStatelessReportToken } from "./report-token";
-import { getReportTokenForPurchase, getStoredReport, type StoredReport } from "./store";
+import { getLeadByEmail, getReportTokenForPurchase, getStoredReport, type StoredReport } from "./store";
 
 export type PaidReportResolution =
   | {
@@ -35,7 +35,9 @@ export async function resolvePaidReport(references: string[], reportToken?: stri
   //  - "request": sent by the browser; only accepted if that report is already unlocked by these payments.
   //  - "purchase": the report our purchase ledger bound this payment to.
   //  - "provider": the report link stored with the payment at checkout; accepted for the buyer's own email.
-  const candidates: Array<{ token: string; source: "request" | "purchase" | "provider" }> = [];
+  //  - "legacy": only for payments made before reports were bound to payments (nothing above found);
+  //    accepted only for a report saved under the buyer's own email.
+  const candidates: Array<{ token: string; source: "request" | "purchase" | "provider" | "legacy" }> = [];
   if (reportToken) candidates.push({ token: reportToken, source: "request" });
   for (const receipt of receipts) {
     const bound = await getReportTokenForPurchase(receipt.reference).catch(() => null);
@@ -43,12 +45,19 @@ export async function resolvePaidReport(references: string[], reportToken?: stri
     const verified = await verifyReference(receipt.reference).catch(() => null);
     if (verified?.ok && verified.reportToken) candidates.push({ token: verified.reportToken, source: "provider" });
   }
+  if (!candidates.some((c) => c.source !== "request")) {
+    if (reportToken) candidates.push({ token: reportToken, source: "legacy" });
+    for (const email of buyerEmails) {
+      const lead = await getLeadByEmail(email).catch(() => null);
+      if (lead?.freeReportToken) candidates.push({ token: lead.freeReportToken, source: "legacy" });
+    }
+  }
 
   for (const { token, source } of candidates) {
     const stored = await getStoredReport(token).catch(() => null);
     if (stored) {
       const unlockedByThese = Boolean(stored.unlockedReference && verifiedRefs.has(stored.unlockedReference));
-      const buyersOwnReport = source === "provider" && buyerEmails.has(stored.email.trim().toLowerCase());
+      const buyersOwnReport = (source === "provider" || source === "legacy") && buyerEmails.has(stored.email.trim().toLowerCase());
       if (unlockedByThese || source === "purchase" || buyersOwnReport) {
         return {
           ok: true,

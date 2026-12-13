@@ -341,3 +341,29 @@ describe("checkout binds payments to the buyer's own report", () => {
     expect((await open(buyer.token)).body.unlocked).toBe(true);
   });
 });
+
+describe("payments made before reports were bound to payments", () => {
+  it("a legacy buyer with no report attached to their payment can still generate and download their own report", async () => {
+    const own = await createReport("legacy@example.com", "Legacy Buyer");
+    paystack.set("jp-ps-legacypaid0001", { status: "success", email: "legacy@example.com" }); // no report_token
+    const gen = await generatePOST(postJson("https://japaplan.xyz/api/reports/generate", { references: ["jp-ps-legacypaid0001"] }));
+    expect(gen.status).toBe(200);
+    const body = await gen.json();
+    expect(body.reportToken).toBe(own.token);
+    expect(body.report.profile.fullName).toBe("Legacy Buyer");
+    const pdf = await pdfPOST(postJson("https://japaplan.xyz/api/reports/pdf", { references: ["jp-ps-legacypaid0001"], reportToken: own.token }));
+    expect(pdf.status).toBe(200);
+  });
+
+  it("a legacy payment cannot be used to open someone else's report", async () => {
+    const victim = await createReport("legacyvictim@example.com", "Victim");
+    paystack.set("jp-ps-legacypaid0002", { status: "success", email: "legacyother@example.com" });
+    const gen = await generatePOST(
+      postJson("https://japaplan.xyz/api/reports/generate", { references: ["jp-ps-legacypaid0002"], reportToken: victim.token }),
+    );
+    expect(gen.status).toBe(403);
+    const pdf = await pdfPOST(postJson("https://japaplan.xyz/api/reports/pdf", { references: ["jp-ps-legacypaid0002"], reportToken: victim.token }));
+    expect(pdf.status).toBe(403);
+    expect((await open(victim.token)).body.unlocked).toBe(false);
+  });
+});
