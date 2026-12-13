@@ -1,3 +1,4 @@
+import { DEFAULT_RATES } from "@/lib/rates";
 import { describe, expect, it } from "vitest";
 import { assessPathway, assessAll } from "@/lib/eligibility";
 import { getPathway, pathwaysFor } from "@/data/pathways";
@@ -39,14 +40,16 @@ describe("RCIP data", () => {
       expect(c.eligibleOccupations).toHaveLength(0);
     }
   });
-  it("marks everything as needing verification", () => {
+  it("marks requirements and funds as needing verification, and uses IRCC's published PR fees", () => {
     expect(rcip.status).toBe("needs-verification");
     expect(rcip.verifiedOn).toBeNull();
     for (const r of RCIP_REQUIREMENTS) expect(r.status).toBe("needs-verification");
-    for (const f of rcip.fees) {
-      expect(f.amountUnverified).toBe(true);
-      expect(f.amount).toBe(0);
-    }
+    // Economic immigration fees from IRCC's fee list (checked 13 December 2026), which names the rural pilots.
+    expect(rcip.fees.map((f) => [f.id, f.amount, f.status])).toEqual([
+      ["ca-rcip-processing", 990, "verified"],
+      ["ca-rcip-rprf", 600, "verified"],
+      ["ca-rcip-biometrics", 85, "verified"],
+    ]);
     expect(rcip.proofOfFunds?.amountUnverified).toBe(true);
   });
   it("records the transition dates from the announcement", () => {
@@ -102,11 +105,11 @@ describe("RCIP assessment", () => {
 });
 
 describe("RCIP costs", () => {
-  it("shows unverified official fees as 0 until the user enters them", () => {
+  it("shows the official fees and lets the user replace them", () => {
     const lines = buildCostLines(rcip, defaultCalculatorState(rcip));
     const fees = lines.filter((l) => l.category === "application");
     expect(fees.length).toBe(3);
-    expect(fees.every((l) => l.unverified && l.amountNgn === 0 && !l.original)).toBe(true);
+    expect(fees.every((l) => !l.unverified && l.amountNgn > 0)).toBe(true);
     const edited = buildCostLines(rcip, { ...defaultCalculatorState(rcip), overrides: { "ca-rcip-processing": 900_000 } });
     expect(edited.find((l) => l.id === "ca-rcip-processing")).toMatchObject({ amountNgn: 900_000, edited: true });
   });
@@ -124,8 +127,9 @@ describe("RCIP costs", () => {
     const cats = new Set(buildCostLines(rcip, defaultCalculatorState(rcip)).map((l) => l.category));
     for (const c of ["exams", "assessment", "documents", "medical", "police", "flights", "accommodation", "settlement"]) expect(cats.has(c as never)).toBe(true);
   });
-  it("does not count unverified amounts in the minimum", () => {
-    expect(minimumOfficialNgn(rcip)).toBe(0);
+  it("counts the official fees in the minimum, at the planning rate", () => {
+    // CAD 990 + 600 + 85 = CAD 1,675 for one person at the CAD planning rate.
+    expect(minimumOfficialNgn(rcip)).toBe(1675 * DEFAULT_RATES.CAD);
   });
 });
 

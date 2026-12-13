@@ -64,9 +64,9 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Complete landing confirmation and update your Social Insurance Number to a permanent SIN" },
     ],
     fees: [
-      { id: "ca-cec-processing", label: "Permanent residence processing fee", amount: 990, currency: "CAD", kind: "official", partnerAmount: 990, childAmount: 270, note: "Fee from 30 April 2026. An accompanying partner pays the same; each dependent child pays CAD 270.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
-      { id: "ca-cec-rprf", label: "Right of Permanent Residence Fee", amount: 600, currency: "CAD", kind: "official", partnerAmount: 600, childAmount: 0, note: "Fee from 30 April 2026. Not charged for dependent children. Can be paid later, before permanent residence is granted.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
-      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying at the same time.", status: NV, sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/campaigns/biometrics.html" },
+      { id: "ca-cec-processing", label: "Permanent residence processing fee", amount: 990, currency: "CAD", kind: "official", partnerAmount: 990, childAmount: 270, note: "Fee from 30 April 2026. An accompanying partner pays the same; each dependent child pays CAD 270.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-cec-rprf", label: "Right of Permanent Residence Fee", amount: 600, currency: "CAD", kind: "official", partnerAmount: 600, childAmount: 0, note: "Fee from 30 April 2026. Not charged for dependent children. Can be paid later, before permanent residence is granted.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying at the same time.", status: "verified", sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/campaigns/biometrics.html" },
     ],
     excludeEstimates: { ids: ["var-flights", "var-accommodation", "var-settlement"], reason: "You apply from inside the country, so there is no relocation flight or first-arrival cost." },
     defaultVisaYears: 0,
@@ -129,9 +129,9 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Complete landing and provincial trade licensing if regulated" },
     ],
     fees: [
-      { id: "ca-fst-processing", label: "Permanent residence processing fee", amount: 990, currency: "CAD", kind: "official", partnerAmount: 990, childAmount: 270, note: "Fee from 30 April 2026. An accompanying partner pays the same; each dependent child pays CAD 270.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
-      { id: "ca-fst-rprf", label: "Right of Permanent Residence Fee", amount: 600, currency: "CAD", kind: "official", partnerAmount: 600, childAmount: 0, note: "Fee from 30 April 2026. Not charged for dependent children. Can be paid later, before permanent residence is granted.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
-      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying at the same time.", status: NV, sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/campaigns/biometrics.html" },
+      { id: "ca-fst-processing", label: "Permanent residence processing fee", amount: 990, currency: "CAD", kind: "official", partnerAmount: 990, childAmount: 270, note: "Fee from 30 April 2026. An accompanying partner pays the same; each dependent child pays CAD 270.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-fst-rprf", label: "Right of Permanent Residence Fee", amount: 600, currency: "CAD", kind: "official", partnerAmount: 600, childAmount: 0, note: "Fee from 30 April 2026. Not charged for dependent children. Can be paid later, before permanent residence is granted.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying at the same time.", status: "verified", sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/campaigns/biometrics.html" },
     ],
     proofOfFunds: {
       amount: 15263,
@@ -140,7 +140,7 @@ export const extendedPathways: Pathway[] = [
       familyTableExtra: 4112,
       basis: "IRCC settlement funds table by family size (table dated 7 July 2025, page checked 11 December 2026). Count your spouse and dependent children even if they are not coming with you.",
       exemption: "Not needed if you are authorised to work in Canada and have a valid job offer.",
-      status: NV,
+      status: "verified",
       sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/proof-funds.html",
     },
     defaultVisaYears: 0,
@@ -205,8 +205,9 @@ export const extendedPathways: Pathway[] = [
     ],
     fees: [
       { id: "ca-pnp-prov", label: "Provincial nomination fee (varies by province)", amount: 0, currency: "CAD", kind: "official", amountUnverified: true, status: NV, sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/provincial-nominees.html", note: "Confirm exact fee on the specific province's website" },
-      { id: "ca-pnp-fed", label: "IRCC PR processing fee", amount: 990, currency: "CAD", kind: "official", partnerAmount: 990, childAmount: 270, note: "Fee from 30 April 2026. An accompanying partner pays the same; each dependent child pays CAD 270.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
-      { id: "ca-pnp-rprf", label: "Right of Permanent Residence Fee", amount: 600, currency: "CAD", kind: "official", partnerAmount: 600, childAmount: 0, note: "Fee from 30 April 2026. Not charged for dependent children. Can be paid later, before permanent residence is granted.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-pnp-fed", label: "IRCC PR processing fee", amount: 990, currency: "CAD", kind: "official", partnerAmount: 990, childAmount: 270, note: "Fee from 30 April 2026. An accompanying partner pays the same; each dependent child pays CAD 270.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-pnp-rprf", label: "Right of Permanent Residence Fee", amount: 600, currency: "CAD", kind: "official", partnerAmount: 600, childAmount: 0, note: "Fee from 30 April 2026. Not charged for dependent children. Can be paid later, before permanent residence is granted.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying together. Checked on IRCC's official fee list on 13 December 2026.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
     ],
     proofOfFunds: {
       amount: 0,
@@ -278,9 +279,9 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Relocate to your Atlantic province and begin work" },
     ],
     fees: [
-      { id: "ca-aip-processing", label: "AIP PR processing fee", amount: 990, currency: "CAD", kind: "official", partnerAmount: 990, childAmount: 270, note: "Fee from 30 April 2026. An accompanying partner pays the same; each dependent child pays CAD 270.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
-      { id: "ca-aip-rprf", label: "Right of Permanent Residence Fee", amount: 600, currency: "CAD", kind: "official", partnerAmount: 600, childAmount: 0, note: "Fee from 30 April 2026. Not charged for dependent children. Can be paid later, before permanent residence is granted.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
-      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying at the same time.", status: NV, sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/campaigns/biometrics.html" },
+      { id: "ca-aip-processing", label: "AIP PR processing fee", amount: 990, currency: "CAD", kind: "official", partnerAmount: 990, childAmount: 270, note: "Fee from 30 April 2026. An accompanying partner pays the same; each dependent child pays CAD 270.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-aip-rprf", label: "Right of Permanent Residence Fee", amount: 600, currency: "CAD", kind: "official", partnerAmount: 600, childAmount: 0, note: "Fee from 30 April 2026. Not charged for dependent children. Can be paid later, before permanent residence is granted.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying at the same time.", status: "verified", sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/campaigns/biometrics.html" },
     ],
     proofOfFunds: {
       amount: 0,
@@ -350,8 +351,9 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Settle in your participating Francophone community" },
     ],
     fees: [
-      { id: "ca-fcip-processing", label: "Permanent residence processing fee", amount: 990, currency: "CAD", kind: "official", partnerAmount: 990, childAmount: 270, note: "Fee from 30 April 2026. An accompanying partner pays the same; each dependent child pays CAD 270.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
-      { id: "ca-fcip-rprf", label: "Right of Permanent Residence Fee", amount: 600, currency: "CAD", kind: "official", partnerAmount: 600, childAmount: 0, note: "Fee from 30 April 2026. Not charged for dependent children. Can be paid later, before permanent residence is granted.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-fcip-processing", label: "Permanent residence processing fee", amount: 990, currency: "CAD", kind: "official", partnerAmount: 990, childAmount: 270, note: "Fee from 30 April 2026. An accompanying partner pays the same; each dependent child pays CAD 270.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-fcip-rprf", label: "Right of Permanent Residence Fee", amount: 600, currency: "CAD", kind: "official", partnerAmount: 600, childAmount: 0, note: "Fee from 30 April 2026. Not charged for dependent children. Can be paid later, before permanent residence is granted.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying together. Checked on IRCC's official fee list on 13 December 2026.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
     ],
     proofOfFunds: {
       amount: 0,
@@ -421,7 +423,7 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Gain qualifying TEER 0 to 3 Canadian work experience toward CEC or PNP" },
     ],
     fees: [
-      { id: "ca-pgwp-fee", label: "Work permit + open work permit holder fee", amount: 255, currency: "CAD", kind: "official", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-pgwp-fee", label: "Work permit + open work permit holder fee", amount: 255, currency: "CAD", kind: "official", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
     ],
     excludeEstimates: { ids: ["var-flights", "var-accommodation", "var-settlement", "est-language-test", "est-eca"], reason: "You apply from inside the country, so there is no relocation flight or first-arrival cost." },
     defaultVisaYears: 2,
@@ -481,10 +483,9 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Receive Confirmation of Permanent Residence and complete landing" },
     ],
     fees: [
-      { id: "ca-fam-sponsor", label: "Sponsorship fee (paid by your sponsor)", amount: 0, currency: "CAD", kind: "official", amountUnverified: true, partnerAmount: 0, childAmount: 0, note: "Last-known CAD 75 before the 30 April 2026 fee change. Confirm the current amount on IRCC's fee list.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
-      { id: "ca-fam-processing", label: "Principal applicant processing fee", amount: 570, currency: "CAD", kind: "official", partnerAmount: null, childAmount: null, note: "Family class fee from 30 April 2026 (IRCC notice). Dependent children pay their own fee; confirm it on IRCC's fee list.", status: NV, sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/news/notices/permanent-residence-fees-increasing.html" },
-      { id: "ca-fam-rprf", label: "Right of Permanent Residence Fee", amount: 600, currency: "CAD", kind: "official", partnerAmount: null, childAmount: 0, note: "Fee from 30 April 2026. Not charged for dependent children.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
-      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying at the same time.", status: NV, sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/campaigns/biometrics.html" },
+      { id: "ca-fam-sponsor", label: "Sponsorship fee + processing fee (paid by your sponsor)", amount: 660, currency: "CAD", kind: "official", partnerAmount: null, childAmount: 180, note: "Sponsoring a spouse or partner: CAD 660 for the sponsorship and processing fees, plus the CAD 600 RPRF below (CAD 1,260 in total). Each dependent child CAD 180. Checked on IRCC's official fee list on 13 December 2026.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-fam-rprf", label: "Right of Permanent Residence Fee", amount: 600, currency: "CAD", kind: "official", partnerAmount: null, childAmount: 0, note: "Fee from 30 April 2026. Not charged for dependent children.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying at the same time.", status: "verified", sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/campaigns/biometrics.html" },
     ],
     defaultVisaYears: 0,
     planningMonths: [10, 18],
@@ -540,7 +541,8 @@ export const extendedPathways: Pathway[] = [
       { stage: "submission", title: "Apply immediately when an eligible intake window is open" },
     ],
     fees: [
-      { id: "ca-care-pr", label: "PR processing fee + Right of Permanent Residence Fee", amount: 1590, currency: "CAD", kind: "official", partnerAmount: 1590, childAmount: 270, note: "CAD 990 + CAD 600 from 30 April 2026. Partner pays the same; each dependent child CAD 270 (no RPRF for children).", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-care-pr", label: "PR processing fee + Right of Permanent Residence Fee", amount: 1260, currency: "CAD", kind: "official", partnerAmount: 1260, childAmount: 180, note: "Caregiver pilot fees: CAD 660 processing + CAD 600 RPRF. Partner pays the same; each dependent child CAD 180. A work permit fee is paid separately. Checked on IRCC's official fee list on 13 December 2026.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying together. Checked on IRCC's official fee list on 13 December 2026.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
     ],
     defaultVisaYears: 0,
     planningMonths: [12, 24],
@@ -598,8 +600,8 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Obtain work permit at the port of entry, apply for SIN and provincial health card" },
     ],
     fees: [
-      { id: "ca-wp-fee", label: "Work permit application fee", amount: 155, currency: "CAD", kind: "official", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
-      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying at the same time.", status: NV, sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/campaigns/biometrics.html" },
+      { id: "ca-wp-fee", label: "Work permit application fee", amount: 155, currency: "CAD", kind: "official", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying at the same time.", status: "verified", sourceUrl: "https://www.canada.ca/en/immigration-refugees-citizenship/campaigns/biometrics.html" },
     ],
     defaultVisaYears: 2,
     planningMonths: [4, 10],
@@ -659,7 +661,8 @@ export const extendedPathways: Pathway[] = [
     ],
     fees: [
       { id: "ca-qc-mifi", label: "Quebec MIFI selection fee (check current indexed fee)", amount: 0, currency: "CAD", kind: "official", amountUnverified: true, status: NV, sourceUrl: "https://www.quebec.ca/en/immigration/permanent/skilled-workers/skilled-worker-selection-program" },
-      { id: "ca-qc-fed", label: "IRCC PR processing fee + Right of Permanent Residence Fee", amount: 1590, currency: "CAD", kind: "official", partnerAmount: 1590, childAmount: 270, note: "CAD 990 + CAD 600 from 30 April 2026. Partner pays the same; each dependent child CAD 270. Quebec's own selection fee is separate.", status: NV, sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-qc-fed", label: "IRCC PR processing fee + Right of Permanent Residence Fee", amount: 1590, currency: "CAD", kind: "official", partnerAmount: 1590, childAmount: 270, note: "CAD 990 + CAD 600 from 30 April 2026. Partner pays the same; each dependent child CAD 270. Quebec's own selection fee is separate.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
+      { id: "ca-biometrics", label: "Biometrics fee", amount: 85, currency: "CAD", kind: "official", perPerson: true, familyCap: 170, note: "CAD 85 per person, CAD 170 maximum for a family applying together. Checked on IRCC's official fee list on 13 December 2026.", status: "verified", sourceUrl: "https://ircc.canada.ca/english/information/fees/fees.asp" },
     ],
     proofOfFunds: {
       amount: 0,
@@ -724,8 +727,8 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Use the unsponsored period to gain UK experience and switch to a settlement-leading route if desired" },
     ],
     fees: [
-      { id: "uk-grad-fee", label: "Graduate visa application fee", amount: 937, currency: "GBP", kind: "official", perPerson: true, note: "Fee from 8 April 2026. You apply from inside the UK.", status: NV, sourceUrl: "https://www.gov.uk/government/publications/visa-regulations-revised-table/home-office-immigration-and-nationality-fees-8-april-2026" },
-      { id: "uk-grad-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: NV, sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
+      { id: "uk-grad-fee", label: "Graduate visa application fee", amount: 937, currency: "GBP", kind: "official", perPerson: true, note: "Fee from 8 April 2026. You apply from inside the UK.", status: "verified", sourceUrl: "https://www.gov.uk/government/publications/visa-regulations-revised-table/home-office-immigration-and-nationality-fees-8-april-2026" },
+      { id: "uk-grad-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: "verified", sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
     ],
     excludeEstimates: { ids: ["var-flights", "var-accommodation", "var-settlement", "est-language-test"], reason: "You apply from inside the country, so there is no relocation flight or first-arrival cost." },
     defaultVisaYears: 2,
@@ -782,8 +785,8 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Track residence days and field earnings toward 3- or 5-year ILR" },
     ],
     fees: [
-      { id: "uk-gt-endorse", label: "Endorsement + visa application fee (total Stage 1 + 2)", amount: 766, currency: "GBP", kind: "official", partnerAmount: 766, childAmount: 766, note: "Unchanged on 8 April 2026. Family members pay GBP 766 each.", status: NV, sourceUrl: "https://www.gov.uk/government/publications/visa-regulations-revised-table/home-office-immigration-and-nationality-fees-8-april-2026" },
-      { id: "uk-gt-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: NV, sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
+      { id: "uk-gt-endorse", label: "Endorsement + visa application fee (total Stage 1 + 2)", amount: 766, currency: "GBP", kind: "official", partnerAmount: 766, childAmount: 766, note: "Unchanged on 8 April 2026. Family members pay GBP 766 each.", status: "verified", sourceUrl: "https://www.gov.uk/government/publications/visa-regulations-revised-table/home-office-immigration-and-nationality-fees-8-april-2026" },
+      { id: "uk-gt-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: "verified", sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
     ],
     defaultVisaYears: 3,
     planningMonths: [4, 10],
@@ -841,14 +844,15 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Hit endorsement checkpoints and review 3-year ILR criteria" },
     ],
     fees: [
-      { id: "uk-if-fee", label: "Innovator Founder visa fee (outside UK)", amount: 0, currency: "GBP", kind: "official", perPerson: true, amountUnverified: true, note: "Last-known GBP 1,274 before the 8 April 2026 fee changes. Confirm the current fee.", status: NV, sourceUrl: "https://www.gov.uk/government/publications/visa-regulations-revised-table/home-office-immigration-and-nationality-fees-8-april-2026" },
-      { id: "uk-if-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: NV, sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
+      { id: "uk-if-fee", label: "Innovator Founder visa fee (outside UK)", amount: 1357, currency: "GBP", kind: "official", perPerson: true, note: "GBP 1,357 per person applying from outside the UK. Checked on gov.uk on 13 December 2026.", status: "verified", sourceUrl: "https://www.gov.uk/innovator-founder-visa" },
+      { id: "uk-if-endorse", label: "Endorsement fee (paid to the endorsing body)", amount: 1000, currency: "GBP", kind: "official", note: "GBP 1,000 for the endorsement, plus GBP 500 for each later checkpoint meeting if your visa is granted. Checked on gov.uk on 13 December 2026.", status: "verified", sourceUrl: "https://www.gov.uk/innovator-founder-visa" },
+      { id: "uk-if-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: "verified", sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
     ],
     proofOfFunds: {
       amount: 1270,
       currency: "GBP",
       basis: "Personal maintenance funds held for 28 consecutive days (excludes business capital)",
-      status: NV,
+      status: "verified",
       sourceUrl: "https://www.gov.uk/innovator-founder-visa/eligibility",
     },
     defaultVisaYears: 3,
@@ -905,14 +909,15 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Plan a switch to a settlement-leading route before the HPI visa ends" },
     ],
     fees: [
-      { id: "uk-hpi-fee", label: "HPI visa application fee", amount: 880, currency: "GBP", kind: "official", perPerson: true, note: "Unchanged on 8 April 2026. Family members pay the same fee.", status: NV, sourceUrl: "https://www.gov.uk/government/publications/visa-regulations-revised-table/home-office-immigration-and-nationality-fees-8-april-2026" },
-      { id: "uk-hpi-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: NV, sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
+      { id: "uk-hpi-fee", label: "HPI visa application fee", amount: 880, currency: "GBP", kind: "official", perPerson: true, note: "Unchanged on 8 April 2026. Family members pay the same fee.", status: "verified", sourceUrl: "https://www.gov.uk/government/publications/visa-regulations-revised-table/home-office-immigration-and-nationality-fees-8-april-2026" },
+      { id: "uk-hpi-ecctis", label: "Ecctis qualification check", amount: 252, currency: "GBP", kind: "official", note: "GBP 252 (including VAT) paid to Ecctis to confirm your degree. Checked on gov.uk on 13 December 2026.", status: "verified", sourceUrl: "https://www.gov.uk/high-potential-individual-visa/how-much-it-costs" },
+      { id: "uk-hpi-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: "verified", sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
     ],
     proofOfFunds: {
       amount: 1270,
       currency: "GBP",
       basis: "Personal savings held for 28 consecutive days",
-      status: NV,
+      status: "verified",
       sourceUrl: "https://www.gov.uk/high-potential-individual-visa/eligibility",
     },
     defaultVisaYears: 2,
@@ -969,7 +974,7 @@ export const extendedPathways: Pathway[] = [
     ],
     fees: [
       { id: "uk-scale-fee", label: "Scale-up visa application fee", amount: 0, currency: "GBP", kind: "official", perPerson: true, amountUnverified: true, note: "Last-known GBP 880 before the 8 April 2026 fee changes. Confirm the current fee.", status: NV, sourceUrl: "https://www.gov.uk/government/publications/visa-regulations-revised-table/home-office-immigration-and-nationality-fees-8-april-2026" },
-      { id: "uk-scale-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: NV, sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
+      { id: "uk-scale-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: "verified", sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
     ],
     proofOfFunds: {
       amount: 0,
@@ -1039,7 +1044,7 @@ export const extendedPathways: Pathway[] = [
     ],
     fees: [
       { id: "uk-fam-fee", label: "Family visa fee (applying from outside UK)", amount: 0, currency: "GBP", kind: "official", perPerson: true, amountUnverified: true, note: "Last-known GBP 1,938. One secondary source reports GBP 2,064 from 8 April 2026. Confirm the current fee.", status: NV, sourceUrl: "https://www.gov.uk/government/publications/visa-regulations-revised-table/home-office-immigration-and-nationality-fees-8-april-2026" },
-      { id: "uk-fam-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: NV, sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
+      { id: "uk-fam-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: "verified", sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
     ],
     defaultVisaYears: 3,
     planningMonths: [4, 9],
@@ -1091,8 +1096,8 @@ export const extendedPathways: Pathway[] = [
       { stage: "submission", title: "Complete TB test and apply online" },
     ],
     fees: [
-      { id: "uk-gbm-fee", label: "Senior or Specialist Worker visa fee (up to 3 years)", amount: 0, currency: "GBP", kind: "official", perPerson: true, amountUnverified: true, note: "Last-known GBP 769 before the 8 April 2026 fee changes. Confirm the current fee.", status: NV, sourceUrl: "https://www.gov.uk/government/publications/visa-regulations-revised-table/home-office-immigration-and-nationality-fees-8-april-2026" },
-      { id: "uk-gbm-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: NV, sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
+      { id: "uk-gbm-fee", label: "Senior or Specialist Worker visa fee (up to 3 years)", amount: 819, currency: "GBP", kind: "official", perPerson: true, note: "GBP 819 per person for up to 3 years from outside the UK (GBP 1,618 for more than 3 years). Checked on gov.uk on 13 December 2026.", status: "verified", sourceUrl: "https://www.gov.uk/senior-specialist-worker-visa/how-much-it-costs" },
+      { id: "uk-gbm-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: "verified", sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
     ],
     proofOfFunds: {
       amount: 0,
@@ -1518,7 +1523,7 @@ export const extendedPathways: Pathway[] = [
       amount: 20000,
       currency: "NZD",
       basis: "Tertiary living funds for 1 year in addition to tuition and return travel",
-      status: NV,
+      status: "verified",
       sourceUrl: "https://www.immigration.govt.nz/new-zealand-visas/visas/visa/full-fee-paying-student-visa",
     },
     defaultVisaYears: 2,
@@ -1580,7 +1585,7 @@ export const extendedPathways: Pathway[] = [
       amount: 5000,
       currency: "NZD",
       basis: "Minimum funds required for Post Study Work Visa",
-      status: NV,
+      status: "verified",
       sourceUrl: "https://www.immigration.govt.nz/new-zealand-visas/visas/visa/post-study-work-visa",
     },
     excludeEstimates: { ids: ["var-flights", "var-accommodation", "var-settlement", "est-language-test"], reason: "You apply from inside the country, so there is no relocation flight or first-arrival cost." },
