@@ -14,6 +14,7 @@ import { emailSchema, profileSchema, referenceList } from "@/lib/validation";
 import { APP_TAG, entitlementsFor } from "./entitlements";
 import { enabledMethod, type EnabledMethod } from "./payment-methods";
 import { REPORT_TOKEN_RE } from "./report-token";
+import { reportTokenBelongsToEmail } from "./store";
 import { randomId } from "@/lib/utils";
 
 export const checkoutBody = z.object({
@@ -112,6 +113,22 @@ export async function preparePurchase(input: CheckoutBody): Promise<Prepared> {
       body: {
         code: "report_required",
         error: "Complete your free 3-minute migration assessment first so we can generate and unlock your personalised Full Migration Report.",
+        retryable: false,
+      },
+    };
+  }
+
+  // 0b. A payment only unlocks a report that belongs to the paying email. A browser can hold
+  // someone else's report link (shared links, shared phones), so a mismatched link is refused
+  // rather than letting this payment unlock another person's report.
+  if (reportToken && !(await reportTokenBelongsToEmail(reportToken, email))) {
+    return {
+      ok: false,
+      status: 409,
+      body: {
+        code: "report_email_mismatch",
+        error:
+          "This report was created with a different email address. Enter the email you used for your assessment, or take the free assessment with your own email first.",
         retryable: false,
       },
     };

@@ -398,4 +398,33 @@ describe("Neon PostgreSQL store delegation (mocked @neondatabase/serverless)", (
     expect(purchases[0]?.reference).toBe("chk_live_123");
     expect(purchases[0]?.status).toBe("verified");
   });
+  it("reuses a saved report token only for the same contact and never inherits a purchase found by email", async () => {
+    const OTHER_TOKEN = "rpt_" + "b".repeat(32);
+    const queries: string[] = [];
+    mockSqlResponder = (sqlText, values) => {
+      queries.push(sqlText);
+      if (sqlText.includes("SELECT access_token, contact_id FROM reports WHERE access_token")) {
+        return values[0] === OTHER_TOKEN ? [{ access_token: OTHER_TOKEN, contact_id: "con_owner" }] : [];
+      }
+      return [];
+    };
+    const profile = { ...SAMPLE_PROFILE, fullName: "Visitor" };
+    const base = {
+      email: "visitor@example.com",
+      firstName: "Visitor",
+      profile,
+      pathwaySlug: "",
+      calculator: null,
+      freeReport: buildFreeReport({ firstName: "Visitor", profile }),
+      existingToken: OTHER_TOKEN,
+    };
+
+    const visitor = await saveStoredReport({ ...base, leadId: "con_visitor" });
+    expect(visitor.token).not.toBe(OTHER_TOKEN);
+    expect(visitor.unlockedReference).toBeUndefined();
+    expect(queries.some((q) => /FROM purchases/.test(q) && /buyer_email/.test(q))).toBe(false);
+
+    const owner = await saveStoredReport({ ...base, leadId: "con_owner" });
+    expect(owner.token).toBe(OTHER_TOKEN);
+  });
 });

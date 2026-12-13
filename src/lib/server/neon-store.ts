@@ -320,13 +320,21 @@ export async function neonSaveStoredReport(input: {
   const email = input.email.trim().toLowerCase();
 
   const isStateless = Boolean(input.existingToken?.startsWith("rpt_s_") && isValidReportToken(input.existingToken));
-  let token = isStateless && input.existingToken ? input.existingToken : newId("rpt");
+  let token = newId("rpt");
 
-  if (!isStateless && input.existingToken && isValidReportToken(input.existingToken)) {
-    const existingByToken = (await sql`SELECT access_token FROM reports WHERE access_token = ${input.existingToken} LIMIT 1`) as Array<{
+  // A saved report link is only reused for the same person. A browser can hold someone else's
+  // link (shared links, shared phones); reusing it would overwrite their report and inherit
+  // their paid unlock, so anything that is not this contact's own report gets a fresh token.
+  if (input.existingToken && isValidReportToken(input.existingToken)) {
+    const existingByToken = (await sql`SELECT access_token, contact_id FROM reports WHERE access_token = ${input.existingToken} LIMIT 1`) as Array<{
       access_token: string;
+      contact_id: string;
     }>;
-    if (existingByToken[0]) token = existingByToken[0].access_token;
+    if (existingByToken[0]) {
+      if (existingByToken[0].contact_id === input.leadId) token = existingByToken[0].access_token;
+    } else if (isStateless) {
+      token = input.existingToken;
+    }
   }
 
   const latestAssessment = (await sql`
@@ -334,18 +342,12 @@ export async function neonSaveStoredReport(input: {
   `) as Array<{ id: string }>;
   const assessmentId = latestAssessment[0]?.id ?? null;
 
-  // Preserve verified purchase reference if this contact already purchased.
-  const verifiedPurchase = (await sql`
-    SELECT payment_reference, verified_at
-    FROM purchases
-    WHERE (contact_id = ${input.leadId} OR LOWER(buyer_email) = ${email}) AND payment_status = 'verified'
-    ORDER BY verified_at DESC NULLS LAST
-    LIMIT 1
-  `) as Array<{ payment_reference: string; verified_at: unknown }>;
-
-  const unlockedRef = verifiedPurchase[0]?.payment_reference ?? null;
-  const unlockedAt = isoOrNull(verifiedPurchase[0]?.verified_at);
-  const reportType = unlockedRef ? "full" : "free";
+  // A new report never inherits a purchase found by email or contact: the email typed into the
+  // assessment is not verified. Paid access stays on the report the payment was bound to
+  // (the ON CONFLICT below keeps it when this person regenerates their own report).
+  const unlockedRef: string | null = null;
+  const unlockedAt: string | null = null;
+  const reportType = "free";
 
   await sql`
     INSERT INTO reports (
@@ -378,6 +380,16 @@ export async function neonSaveStoredReport(input: {
     createdAt: now,
     updatedAt: now,
   };
+}
+
+export async function neonGetReportTokenForPurchase(reference: string): Promise<string | null> {
+  const sql = getSql();
+  const rows = (await sql`
+    SELECT report_token FROM purchases
+    WHERE payment_reference = ${reference} AND payment_status = 'verified'
+    LIMIT 1
+  `) as Array<{ report_token: string | null }>;
+  return rows[0]?.report_token ?? null;
 }
 
 export async function neonGetStoredReport(token: string): Promise<StoredReport | null> {
@@ -719,9 +731,11 @@ export async function neonRecordVerifiedPurchase(input: {
     : [];
 
   const contactId = contactByEmail[0]?.id ?? reportRow[0]?.contact_id ?? existingPurchase[0]?.contact_id ?? null;
+  // Only bind the payment to the report it names when that report belongs to the buyer.
+  const boundReport = reportRow[0] && (!contactByEmail[0] || reportRow[0].contact_id === contactByEmail[0].id) ? reportRow[0] : undefined;
 
-  let resolvedReportId = reportRow[0]?.id ?? existingPurchase[0]?.report_id ?? null;
-  let resolvedReportToken = reportRow[0]?.access_token ?? tokenToFind ?? undefined;
+  let resolvedReportId = boundReport?.id ?? (boundReport || !reportRow[0] ? existingPurchase[0]?.report_id ?? null : null);
+  let resolvedReportToken = boundReport?.access_token ?? (reportRow[0] ? undefined : tokenToFind ?? undefined);
 
   if (!resolvedReportId && contactId) {
     const latestReport = (await sql`

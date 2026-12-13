@@ -1,20 +1,20 @@
 import { z } from "zod";
 import { calculatorSchema, profileSchema, referenceList } from "@/lib/validation";
-import { entitlementsFor } from "@/lib/server/entitlements";
+import { resolvePaidReport } from "@/lib/server/paid-report";
 import { buildPremiumReport } from "@/lib/server/report-builder";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { handleError, json, readJson } from "@/lib/server/http";
-import { attachFullReportToToken, getStoredReport, recordAnalyticsEvent } from "@/lib/server/store";
+import { attachFullReportToToken, recordAnalyticsEvent } from "@/lib/server/store";
 import { REPORT_TOKEN_RE } from "@/lib/server/report-token";
-import type { CalculatorState, MigrationProfile } from "@/lib/types";
 
 export const runtime = "nodejs";
 
 const body = z.object({
   references: referenceList.min(1),
-  profile: profileSchema,
-  pathwaySlug: z.string().max(80).optional().default(""),
-  calculator: calculatorSchema.nullable().optional().default(null),
+  // Accepted for older clients but ignored: the report is always built from the saved answers.
+  profile: profileSchema.optional(),
+  pathwaySlug: z.string().max(80).optional(),
+  calculator: calculatorSchema.nullable().optional(),
   reportToken: z.string().regex(REPORT_TOKEN_RE).optional(),
 });
 
@@ -28,32 +28,29 @@ export async function POST(req: Request) {
   const parsed = body.safeParse(await readJson(req));
   if (!parsed.success) return json({ error: "Invalid request.", issues: parsed.error.issues.slice(0, 3) }, 400);
   try {
-    const { receipts, grants } = await entitlementsFor(parsed.data.references);
-    if (!grants.length) return json({ error: "No verified purchase found for these references." }, 402);
+    const resolved = await resolvePaidReport(parsed.data.references, parsed.data.reportToken);
+    if (!resolved.ok) return json({ error: resolved.error }, resolved.status);
+    const { receipts, grants } = resolved;
     const report = buildPremiumReport({
-      profile: parsed.data.profile as MigrationProfile,
-      pathwaySlug: parsed.data.pathwaySlug,
-      calculator: parsed.data.calculator as CalculatorState | null,
+      profile: resolved.profile,
+      pathwaySlug: resolved.pathwaySlug,
+      calculator: resolved.calculator,
       grants,
       references: receipts.map((r) => r.reference),
     });
-    if (parsed.data.reportToken && receipts[0]) {
-      const targetReport = await getStoredReport(parsed.data.reportToken).catch(() => null);
-      const buyerEmail = receipts[0].email?.trim().toLowerCase();
-      const ownerMatches = !buyerEmail || !targetReport || targetReport.email.toLowerCase() === buyerEmail;
-      if (targetReport && ownerMatches) {
-        await attachFullReportToToken(parsed.data.reportToken, receipts[0].reference, report).catch((err) =>
-          console.error("[reports/generate] Failed to attach full report", err),
-        );
-      }
+    if (resolved.stored) {
+      const unlockRef = resolved.stored.unlockedReference ?? receipts[0].reference;
+      await attachFullReportToToken(resolved.token, unlockRef, report).catch((err) =>
+        console.error("[reports/generate] Failed to attach full report", err),
+      );
     }
     await recordAnalyticsEvent({
       name: "full_report_accessed",
       email: receipts[0]?.email,
       reference: receipts[0]?.reference,
-      country: (parsed.data.profile as MigrationProfile).preferredCountry || "",
+      country: resolved.profile.preferredCountry || "",
     }).catch(() => {});
-    return json({ report, receipts, grants });
+    return json({ report, receipts, grants, reportToken: resolved.token });
   } catch (err) {
     return handleError(err);
   }

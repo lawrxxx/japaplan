@@ -53,7 +53,9 @@ export async function GET(req: Request, context: { params: Promise<{ token: stri
     const queryRef = isValidReference(queryRefRaw) ? queryRefRaw : "";
 
     const lead = await getLeadByEmail(email).catch(() => null);
-    const storeRef = stored?.unlockedReference || lead?.purchaseReference || "";
+    // Paid access comes only from this report's own unlock, never from a purchase found by the
+    // report's email: that email is typed into the assessment and is not verified.
+    const storeRef = stored?.unlockedReference || "";
     const candidateRef = storeRef || queryRef;
     const fromQueryOnly = !storeRef && Boolean(queryRef);
 
@@ -65,9 +67,7 @@ export async function GET(req: Request, context: { params: Promise<{ token: stri
       const { receipts, grants } = await entitlementsFor([candidateRef]);
       const verifiedReceipt = receipts[0];
       const emailMatches =
-        !fromQueryOnly ||
-        !verifiedReceipt?.email ||
-        verifiedReceipt.email.toLowerCase() === email;
+        !fromQueryOnly || (Boolean(verifiedReceipt?.email) && verifiedReceipt?.email?.toLowerCase() === email);
 
       if (grants.length > 0 && verifiedReceipt && emailMatches) {
         unlocked = true;

@@ -1,21 +1,23 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { calculatorSchema, profileSchema, referenceList } from "@/lib/validation";
-import { entitlementsFor } from "@/lib/server/entitlements";
+import { REPORT_TOKEN_RE } from "@/lib/server/report-token";
+import { resolvePaidReport } from "@/lib/server/paid-report";
 import { buildPremiumReport } from "@/lib/server/report-builder";
 import { buildReportPdfBuffer } from "@/lib/server/report-pdf";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { handleError, json, readJson } from "@/lib/server/http";
-import type { CalculatorState, MigrationProfile } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
 const bodySchema = z.object({
   references: referenceList.min(1),
-  profile: profileSchema,
-  pathwaySlug: z.string().max(80).optional().default(""),
-  calculator: calculatorSchema.nullable().optional().default(null),
+  // Accepted for older clients but ignored: the PDF is always built from the saved answers.
+  profile: profileSchema.optional(),
+  pathwaySlug: z.string().max(80).optional(),
+  calculator: calculatorSchema.nullable().optional(),
+  reportToken: z.string().regex(REPORT_TOKEN_RE).optional(),
   disposition: z.enum(["attachment", "inline"]).optional().default("attachment"),
 });
 
@@ -34,15 +36,14 @@ export async function POST(req: Request) {
   }
 
   try {
-    const { receipts, grants } = await entitlementsFor(parsed.data.references);
-    if (!grants.length || !receipts[0]) {
-      return json({ error: "No verified purchase found for these references." }, 402);
-    }
+    const resolved = await resolvePaidReport(parsed.data.references, parsed.data.reportToken);
+    if (!resolved.ok) return json({ error: resolved.error }, resolved.status);
+    const { receipts, grants } = resolved;
 
     const report = buildPremiumReport({
-      profile: parsed.data.profile as MigrationProfile,
-      pathwaySlug: parsed.data.pathwaySlug,
-      calculator: parsed.data.calculator as CalculatorState | null,
+      profile: resolved.profile,
+      pathwaySlug: resolved.pathwaySlug,
+      calculator: resolved.calculator,
       grants,
       references: receipts.map((r) => r.reference),
     });

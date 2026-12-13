@@ -42,6 +42,7 @@ export async function POST(req: Request) {
     const newEmail = parsed.data.email.trim().toLowerCase();
     const stored = await getStoredReport(token);
     const stateless = stored ? null : verifyStatelessReportToken(token);
+    const previousEmail = (stored?.email ?? stateless?.email ?? "").toLowerCase();
     if (!stored && !stateless) {
       return json({ ok: false, error: "We could not find a saved report for this link." }, 404);
     }
@@ -73,12 +74,9 @@ export async function POST(req: Request) {
     }
 
     const existingLead = await getLeadByEmail(newEmail).catch(() => null);
-    if (!unlockedRef && existingLead?.purchaseReference) {
-      unlockedRef = existingLead.purchaseReference;
-    }
     if (!unlockedRef && parsed.data.ref && isValidReference(parsed.data.ref)) {
       const { receipts, grants } = await entitlementsFor([parsed.data.ref]).catch(() => ({ receipts: [], grants: [] }));
-      if (grants.length > 0 && receipts[0]) {
+      if (grants.length > 0 && receipts[0] && [newEmail, previousEmail].includes(receipts[0].email?.toLowerCase() ?? "")) {
         unlockedRef = receipts[0].reference;
       }
     }

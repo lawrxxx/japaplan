@@ -5,6 +5,7 @@ import { handleError, json, readJson } from "@/lib/server/http";
 import { isValidReportToken } from "@/lib/server/report-token";
 import type { CryptoNetworkId, CryptoTokenSymbol } from "@/data/crypto-registry";
 import { createCryptoOrderRecord } from "@/lib/server/crypto-store";
+import { reportTokenBelongsToEmail } from "@/lib/server/store";
 import { publicCryptoOrderPayload } from "@/lib/server/crypto-verifier";
 
 export const runtime = "nodejs";
@@ -37,6 +38,17 @@ export async function POST(req: Request) {
   }
   if (!isValidReportToken(reportToken)) {
     return json({ error: "Invalid report link." }, 400);
+  }
+
+  if (!(await reportTokenBelongsToEmail(reportToken, parsed.data.email).catch(() => false))) {
+    return json(
+      {
+        code: "report_email_mismatch",
+        error:
+          "This report was created with a different email address. Enter the email you used for your assessment, or take the free assessment with your own email first.",
+      },
+      409,
+    );
   }
 
   try {

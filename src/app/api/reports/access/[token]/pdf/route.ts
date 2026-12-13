@@ -5,7 +5,6 @@ import { buildReportPdfBuffer } from "@/lib/server/report-pdf";
 import { isValidReportToken, verifyStatelessReportToken } from "@/lib/server/report-token";
 import {
   attachFullReportToToken,
-  getLeadByEmail,
   getStoredReport,
 } from "@/lib/server/store";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
@@ -47,8 +46,9 @@ export async function GET(req: Request, context: { params: Promise<{ token: stri
     const queryRef = isValidReference(queryRefRaw) ? queryRefRaw : "";
     const disposition = url.searchParams.get("disposition") === "inline" ? "inline" : "attachment";
 
-    const lead = await getLeadByEmail(email).catch(() => null);
-    const storeRef = stored?.unlockedReference || lead?.purchaseReference || "";
+    // Paid access comes only from this report's own unlock, never from a purchase found by the
+    // report's email: that email is typed into the assessment and is not verified.
+    const storeRef = stored?.unlockedReference || "";
     const candidateRef = storeRef || queryRef;
     const fromQueryOnly = !storeRef && Boolean(queryRef);
 
@@ -59,9 +59,7 @@ export async function GET(req: Request, context: { params: Promise<{ token: stri
     const { receipts, grants } = await entitlementsFor([candidateRef]);
     const verifiedReceipt = receipts[0];
     const emailMatches =
-      !fromQueryOnly ||
-      !verifiedReceipt?.email ||
-      verifiedReceipt.email.toLowerCase() === email;
+      !fromQueryOnly || (Boolean(verifiedReceipt?.email) && verifiedReceipt?.email?.toLowerCase() === email);
 
     if (!grants.length || !verifiedReceipt || !emailMatches) {
       return json({ error: "We could not verify a paid Full Migration Report for this link." }, 402);

@@ -45,10 +45,11 @@ export async function POST(req: Request) {
     const attempt = stored ? await incrementReportResendCount(token) : Math.floor(Date.now() / 1000);
     const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || new URL(req.url).origin;
 
-    let unlockedRef = stored?.unlockedReference ?? existingLead?.purchaseReference ?? "";
+    // Full-report email only for this report's own verified unlock (never a purchase found by email).
+    let unlockedRef = stored?.unlockedReference ?? "";
     if (!unlockedRef && parsed.data.ref && isValidReference(parsed.data.ref)) {
       const { receipts, grants } = await entitlementsFor([parsed.data.ref]).catch(() => ({ receipts: [], grants: [] }));
-      if (grants.length > 0 && receipts[0] && (!receipts[0].email || receipts[0].email.toLowerCase() === email)) {
+      if (grants.length > 0 && receipts[0] && receipts[0].email?.toLowerCase() === email) {
         unlockedRef = receipts[0].reference;
       }
     }

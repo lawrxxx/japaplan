@@ -10,6 +10,7 @@ import {
   neonGetDeliveries,
   neonGetLeadByEmail,
   neonGetStoredReport,
+  neonGetReportTokenForPurchase,
   neonIncrementReportResendCount,
   neonListLeads,
   neonListPurchases,
@@ -25,7 +26,7 @@ import {
   neonUpdateReportEmail,
   neonUpsertLead,
 } from "./neon-store";
-import { isValidReportToken } from "./report-token";
+import { isValidReportToken, verifyStatelessReportToken } from "./report-token";
 import type { CalculatorState, CountrySlug, MigrationProfile, ProductId } from "@/lib/types";
 import type { FreeReport, PremiumReport } from "@/lib/report-types";
 
@@ -349,12 +350,16 @@ export async function saveStoredReport(input: {
   const store = await readStore();
   const now = new Date().toISOString();
   const isStateless = Boolean(input.existingToken?.startsWith("rpt_s_") && isValidReportToken(input.existingToken));
-  const token =
-    isStateless && input.existingToken
-      ? input.existingToken
-      : input.existingToken && store.reports[input.existingToken]
-        ? input.existingToken
-        : newSecureToken("rpt");
+  const existingRecord = input.existingToken ? store.reports[input.existingToken] : undefined;
+  // A saved report link is only reused for the same person. A browser can hold someone else's
+  // link (shared links, shared phones); reusing it would overwrite their report and inherit
+  // their paid unlock, so anything that is not this person's own report gets a fresh token.
+  const ownsExisting = existingRecord
+    ? existingRecord.leadId === input.leadId
+    : isStateless && input.existingToken
+      ? verifyStatelessReportToken(input.existingToken)?.email === input.email.trim().toLowerCase()
+      : false;
+  const token = input.existingToken && ownsExisting ? input.existingToken : newSecureToken("rpt");
   const prev = store.reports[token];
   const record: StoredReport = {
     token,
@@ -387,6 +392,25 @@ export async function getStoredReport(token: string): Promise<StoredReport | nul
   if (isNeonConfigured()) return neonGetStoredReport(token);
   const store = await readStore();
   return store.reports[token] ?? null;
+}
+
+/** True only when the saved report behind `token` was created for `email`. */
+export async function reportTokenBelongsToEmail(token: string, email: string): Promise<boolean> {
+  if (!isValidReportToken(token)) return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  const stored = await getStoredReport(token).catch(() => null);
+  if (stored) return stored.email.trim().toLowerCase() === normalized;
+  const stateless = verifyStatelessReportToken(token);
+  return Boolean(stateless && stateless.email === normalized);
+}
+
+/** The saved report a verified purchase was bound to, if any. */
+export async function getReportTokenForPurchase(reference: string): Promise<string | null> {
+  if (isNeonConfigured()) return neonGetReportTokenForPurchase(reference);
+  const store = await readStore();
+  const purchase = store.purchases[reference];
+  return purchase?.status === "verified" && purchase.reportToken ? purchase.reportToken : null;
 }
 
 export async function markFreeReportViewed(token: string): Promise<void> {
@@ -570,7 +594,10 @@ export async function recordVerifiedPurchase(input: {
   const leadIdByEmail = email ? store.emailIndex[email] : undefined;
   const existingPurchase = store.purchases[input.reference];
   const resolvedTokenInput = input.reportToken ?? existingPurchase?.reportToken;
-  const directReport = resolvedTokenInput ? store.reports[resolvedTokenInput] : undefined;
+  const candidateReport = resolvedTokenInput ? store.reports[resolvedTokenInput] : undefined;
+  // Only bind the payment to the report it names when that report belongs to the buyer.
+  const directReport =
+    candidateReport && (!email || candidateReport.email.trim().toLowerCase() === email) ? candidateReport : undefined;
   const lead = (leadIdByEmail ? store.leads[leadIdByEmail] : undefined) ?? (directReport ? store.leads[directReport.leadId] : undefined);
 
   if (lead) {
@@ -579,7 +606,7 @@ export async function recordVerifiedPurchase(input: {
     lead.purchaseReference = input.reference;
     lead.purchaseAmountNgn = input.amountNgn;
     lead.updatedAt = now;
-    if (lead.freeReportToken && store.reports[lead.freeReportToken]) {
+    if (!directReport && lead.freeReportToken && store.reports[lead.freeReportToken]) {
       const rpt = store.reports[lead.freeReportToken];
       rpt.unlockedReference = input.reference;
       rpt.unlockedAt = rpt.unlockedAt ?? now;
