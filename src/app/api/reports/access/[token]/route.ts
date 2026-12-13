@@ -6,6 +6,7 @@ import { isValidReportToken, verifyStatelessReportToken } from "@/lib/server/rep
 import {
   attachFullReportToToken,
   getLeadByEmail,
+  getReportTokenForPurchase,
   getStoredReport,
   markFreeReportViewed,
   recordAnalyticsEvent,
@@ -66,8 +67,13 @@ export async function GET(req: Request, context: { params: Promise<{ token: stri
     if (candidateRef) {
       const { receipts, grants } = await entitlementsFor([candidateRef]);
       const verifiedReceipt = receipts[0];
-      const emailMatches =
-        !fromQueryOnly || (Boolean(verifiedReceipt?.email) && verifiedReceipt?.email?.toLowerCase() === email);
+      // A saved unlock only counts when that payment is really for this report: the payment is bound
+      // to this report, or was made with this report's email. Reports wrongly unlocked by another
+      // person's payment before Dec 13 2026 stay locked without changing any stored record.
+      const receiptEmailMatches = Boolean(verifiedReceipt?.email) && verifiedReceipt?.email?.toLowerCase() === email;
+      const emailMatches = fromQueryOnly
+        ? receiptEmailMatches
+        : receiptEmailMatches || (await getReportTokenForPurchase(candidateRef).catch(() => null)) === token;
 
       if (grants.length > 0 && verifiedReceipt && emailMatches) {
         unlocked = true;

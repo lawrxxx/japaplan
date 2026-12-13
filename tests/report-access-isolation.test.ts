@@ -9,7 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import { emptyProfile } from "@/lib/storage/schema";
 import { buildFreeReport } from "@/lib/server/free-report-builder";
-import { getStoredReport, recordVerifiedPurchase, saveStoredReport, upsertLead } from "@/lib/server/store";
+import { attachFullReportToToken, getStoredReport, recordVerifiedPurchase, saveStoredReport, upsertLead } from "@/lib/server/store";
+import { buildPremiumReport } from "@/lib/server/report-builder";
 import { clearVerificationCacheForTests } from "@/lib/server/entitlements";
 import { GET as accessGET } from "@/app/api/reports/access/[token]/route";
 import { GET as tokenPdfGET } from "@/app/api/reports/access/[token]/pdf/route";
@@ -365,5 +366,31 @@ describe("payments made before reports were bound to payments", () => {
     const pdf = await pdfPOST(postJson("https://japaplan.xyz/api/reports/pdf", { references: ["jp-ps-legacypaid0002"], reportToken: victim.token }));
     expect(pdf.status).toBe(403);
     expect((await open(victim.token)).body.unlocked).toBe(false);
+  });
+});
+
+describe("reports wrongly unlocked before the fix", () => {
+  it("a stored unlock from someone else's payment no longer opens the report or its PDF", async () => {
+    const payer = await createReport("realpayer@example.com", "Real Payer");
+    await pay("jp-ps-wrongunlock001", "realpayer@example.com", payer.token);
+    const other = await createReport("leaked@example.com", "Leaked Viewer");
+    // Simulates a row the old code unlocked with another person's payment.
+    await attachFullReportToToken(
+      other.token,
+      "jp-ps-wrongunlock001",
+      buildPremiumReport({ profile: profileFor("Leaked Viewer"), pathwaySlug: "", calculator: null, grants: ["bundle"], references: ["jp-ps-wrongunlock001"] }),
+    );
+    expect((await getStoredReport(other.token))?.unlockedReference).toBe("jp-ps-wrongunlock001");
+
+    const page = await open(other.token);
+    expect(page.body.unlocked).toBe(false);
+    expect(page.body.fullReport ?? null).toBeNull();
+    const pdf = await tokenPdfGET(new Request(`https://japaplan.xyz/api/reports/access/${other.token}/pdf`), {
+      params: Promise.resolve({ token: other.token }),
+    });
+    expect(pdf.status).toBe(402);
+
+    // The real payer's report is untouched.
+    expect((await open(payer.token)).body.unlocked).toBe(true);
   });
 });
