@@ -1,5 +1,6 @@
 "use client";
 
+import { savedCalculationTarget } from "@/lib/costs";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Circle, Clock, FileText, Loader2, Wallet } from "lucide-react";
@@ -242,7 +243,7 @@ export function DashboardView() {
                       <span className="flex items-center gap-2">
                         <Wallet className="size-4 text-muted" /> {c.label}
                       </span>
-                      <span className="tabular-nums">{formatNaira(c.totalNgn + c.heldNgn)}</span>
+                      <span className="tabular-nums">{formatNaira(savedCalculationTarget(c))}</span>
                     </li>
                   ))}
                 </ul>

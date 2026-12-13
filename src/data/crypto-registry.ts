@@ -283,6 +283,22 @@ export function fixedCryptoAmountAtomic(decimals: number): bigint {
   return CRYPTO_PRICE_CENTS * BigInt(10) ** BigInt(decimals - 2);
 }
 
+/** Largest per-order amount tag, in millionths of a dollar (so the most added is $0.009999). */
+export const CRYPTO_AMOUNT_TAG_MAX = 9999;
+
+/**
+ * Per-order unique amount: $2.50 plus a tag of 0.000001 to 0.009999 (e.g. tag 137 -> 2.500137).
+ * EVM transfers carry no order reference, so this exact amount is what proves which order a
+ * payment belongs to without anyone having to review it.
+ */
+export function uniqueCryptoAmountAtomic(decimals: number, tag: number): bigint {
+  if (!Number.isInteger(tag) || tag < 1 || tag > CRYPTO_AMOUNT_TAG_MAX) {
+    throw new Error(`Invalid crypto amount tag: ${tag}`);
+  }
+  if (decimals < 6) throw new Error(`Unsupported token decimals: ${decimals}`);
+  return fixedCryptoAmountAtomic(decimals) + BigInt(tag) * BigInt(10) ** BigInt(decimals - 6);
+}
+
 /** Formats an exact integer atomic token amount as a human-readable decimal string using BigInt. */
 export function formatAtomicAmount(atomic: string | bigint, decimals: number): string {
   const value = typeof atomic === "bigint" ? atomic : BigInt(atomic);

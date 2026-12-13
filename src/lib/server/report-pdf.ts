@@ -6,7 +6,7 @@ import { countryName } from "@/data/countries";
 import { EDUCATION_LABEL, GERMAN_LABEL, occupationLabel, resultLabel } from "@/lib/eligibility";
 import { getCommunity } from "@/data/rcip";
 import { languageLabel } from "@/lib/language";
-import { KIND_LABEL } from "@/lib/costs";
+import { describeHousehold, KIND_LABEL, NECESSITY_LABEL, normaliseTotals } from "@/lib/costs";
 import { formatDate } from "@/lib/utils";
 import { PROGRAM_STATUS_LABEL } from "@/data/pathways";
 
@@ -582,7 +582,8 @@ export function buildReportPdfBuffer(
   if (report.budget) {
     const b = report.budget;
     heading("Estimated relocation costs & savings plan");
-    const rateLine = `${b.pathwayName} | ${b.applicants} person(s) | Planning exchange rates (NGN): CAD ${b.rates.CAD}, GBP ${b.rates.GBP}, AUD ${b.rates.AUD}, NZD ${b.rates.NZD ?? 920}, EUR ${b.rates.EUR ?? 1700}`;
+    const who = b.household ? describeHousehold(b.household) : `${b.applicants} person(s)`;
+    const rateLine = `${b.pathwayName} | For ${who} | Planning exchange rates (dated ${b.rates.updatedAt}, NGN): CAD ${b.rates.CAD}, GBP ${b.rates.GBP}, AUD ${b.rates.AUD}, NZD ${b.rates.NZD ?? 920}, EUR ${b.rates.EUR ?? 1700}`;
     text(rateLine, { color: MUTED, size: 8.6, gap: 6 });
 
     for (const kind of ["official", "estimate", "variable"] as const) {
@@ -591,31 +592,29 @@ export function buildReportPdfBuffer(
       ensure(32);
       text(KIND_LABEL[kind], { bold: true, size: 10, color: NAVY, gap: 3 });
       items.forEach((l, i) => {
-        const val = l.unverified && !l.edited ? "Confirm on official site" : ngn(l.amountNgn);
-        const label = l.note ? `${l.label} (${l.note})` : l.label;
+        const val = l.unverified && !l.edited ? "Requires confirmation" : ngn(l.amountNgn);
+        const tag = l.necessity && l.necessity !== "mandatory" ? ` [${NECESSITY_LABEL[l.necessity]}]` : "";
+        const label = `${l.label}${tag}${l.basis ? ` (${l.basis})` : l.note ? ` (${l.note})` : ""}`;
         kvRow(label, val, { shade: i % 2 === 1, rightWidth: 145 });
       });
       y += 6;
     }
 
+    const bt = normaliseTotals(b.totals);
     const held = (b.lines ?? []).find((l) => l.isHeldFunds);
-    kvRow("Money you actually pay (fees, tests, travel, setup)", ngn(b.totals.spend), {
-      bold: true,
-      shade: true,
-      rightWidth: 145,
-    });
-    if (held) {
-      kvRow(
-        "Money shown as proof of funds (remains yours)",
-        held.unverified && !held.edited ? "Confirm on official site" : ngn(held.amountNgn),
-        { bold: true, rightWidth: 145 },
-      );
+    kvRow("1. Estimated expenses (money you spend)", ngn(bt.spend), { bold: true, shade: true, rightWidth: 145 });
+    kvRow(
+      "2. Required proof of funds (money you show; it stays yours)",
+      held ? (bt.held > 0 ? ngn(bt.held) : "Requires confirmation") : "Not required for this route",
+      { bold: true, rightWidth: 145 },
+    );
+    if (bt.overlap > 0) {
+      kvRow("Less: arrival costs paid from the money you show (counted once)", `- ${ngn(bt.overlap)}`, { rightWidth: 145 });
     }
-    kvRow("Total funds you need access to", ngn(b.totals.grand), {
-      bold: true,
-      highlight: true,
-      rightWidth: 145,
-    });
+    kvRow("3. Total financial preparation target", ngn(bt.target), { bold: true, highlight: true, rightWidth: 145 });
+    if (bt.unconfirmedCount > 0) {
+      text(`${bt.unconfirmedCount} item(s) still need confirming and are not in these totals.`, { size: 8.3, color: MUTED, gap: 3 });
+    }
     if (b.budgetNgn != null) {
       kvRow("Your stated available budget", ngn(b.budgetNgn), { rightWidth: 145 });
     }

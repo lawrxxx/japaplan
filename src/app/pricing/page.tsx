@@ -14,6 +14,7 @@ import { assessPathway, LEVEL_LABEL } from "@/lib/eligibility";
 import { actionsFor } from "@/lib/next-actions";
 import { getPathway } from "@/data/pathways";
 import { COST_GROUPS, evaluateBudgetGap, pathwayCostSummary } from "@/lib/costs";
+import { CostFigures } from "@/components/site/cost-figures";
 import { standardTasks } from "@/lib/roadmap";
 import { OutcomeIcon } from "@/components/site/assessment-ui";
 import type { MigrationProfile } from "@/lib/types";
@@ -80,21 +81,8 @@ function SamplePreview() {
               </li>
             ))}
           </ul>
-          <div className="mt-3 space-y-1.5 border-t pt-2.5 text-sm">
-            <p className="flex justify-between gap-3 text-navy-900">
-              <span>Money you spend (subtotal)</span>
-              <span className="font-mono tabular-nums">{formatNaira(t.spend)}</span>
-            </p>
-            {t.held > 0 && (
-              <p className="flex justify-between gap-3 text-muted">
-                <span>Proof of funds (held in your account)</span>
-                <span className="font-mono tabular-nums">{formatNaira(t.held)}</span>
-              </p>
-            )}
-            <p className="flex justify-between gap-3 border-t pt-2 font-semibold text-navy-950">
-              <span>Total access needed</span>
-              <span className="font-mono tabular-nums">{formatNaira(t.grand)}</span>
-            </p>
+          <div className="mt-3 border-t pt-2.5">
+            <CostFigures totals={t} fundsStatus={cost.fundsStatus} compact />
           </div>
           {gap.hasBudget && !gap.coversGrandTotal && (
             <p className="mt-2 rounded-lg bg-warn-50 px-2.5 py-1.5 text-xs text-warn-800">

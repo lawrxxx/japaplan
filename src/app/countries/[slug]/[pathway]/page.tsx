@@ -18,6 +18,7 @@ import { pathwayGuides } from "@/data/pathway-guides";
 import { Term } from "@/components/site/term";
 import { DEFAULT_RATES, toNaira } from "@/lib/rates";
 import { officialFeeAmount, pathwayCostSummary } from "@/lib/costs";
+import { CostFigures } from "@/components/site/cost-figures";
 import { stagesFor } from "@/lib/roadmap";
 import { RcipLanding } from "@/components/rcip/rcip-landing";
 
@@ -202,19 +203,14 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">Full relocation estimate (1 adult)</dt>
+                  <dt className="text-xs text-muted">Total financial preparation target (1 adult)</dt>
                   <dd className="font-medium text-navy-900">
-                    {cost.grandTotalNgn > 0 ? (
-                      <>
-                        approx. {formatNaira(cost.grandTotalNgn)}
-                        <span className="block text-xs font-normal text-muted">
-                          Spend: {formatNaira(cost.spendTotalNgn)}
-                          {cost.hasProofOfFunds ? ` + Held funds: ${formatNaira(cost.proofOfFundsNgn)}` : ""}
-                        </span>
-                      </>
-                    ) : (
-                      "Confirm variable fees in calculator"
-                    )}
+                    approx. {formatNaira(cost.targetNgn)}
+                    <span className="block text-xs font-normal text-muted">
+                      Expenses: {formatNaira(cost.expensesNgn)}
+                      {cost.hasProofOfFunds ? ` · Proof of funds: ${formatNaira(cost.proofOfFundsNgn)}` : ""}
+                      {cost.unconfirmedCount > 0 ? ` · ${cost.unconfirmedCount} item(s) still to confirm` : ""}
+                    </span>
                   </dd>
                 </div>
                 <div>
@@ -373,7 +369,7 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
                       ) : (
                         <>
                           {formatMoney(f.amount, f.currency)}
-                          <span className="block text-xs font-normal text-muted">approx. {formatNaira(toNaira(f.amount, f.currency, DEFAULT_RATES))}</span>
+                          <span className="block text-xs font-normal text-muted">approx. {formatNaira(toNaira(f.amount, f.currency, DEFAULT_RATES))} for one adult</span>
                         </>
                       )}
                     </span>
@@ -385,28 +381,12 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
                 </div>
               ))}
             </div>
-            <div className="space-y-1.5 rounded-xl bg-surface p-4 text-sm">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Reconciled planning summary (1 adult)</p>
-              <div className="flex justify-between gap-3">
-                <span className="text-muted">Official government fees</span>
-                <span className="font-mono tabular-nums text-navy-950">
-                  {cost.officialFeesNgn > 0 ? formatNaira(cost.officialFeesNgn) : "Confirm on official site"}
-                </span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-muted">Estimated tests, flights &amp; relocation</span>
-                <span className="font-mono tabular-nums text-navy-950">{formatNaira(cost.relocationEstimatesNgn)}</span>
-              </div>
-              {cost.hasProofOfFunds && (
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted">Proof of funds (held in your account)</span>
-                  <span className="font-mono tabular-nums text-navy-950">{formatNaira(cost.proofOfFundsNgn)}</span>
-                </div>
-              )}
-              <div className="flex justify-between gap-3 border-t pt-2 font-semibold text-navy-950">
-                <span>Total access needed</span>
-                <span className="font-mono tabular-nums">{formatNaira(cost.grandTotalNgn)}</span>
-              </div>
+            <div className="space-y-3 rounded-xl bg-surface p-4 text-sm">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Your three money figures (1 adult)</p>
+              <CostFigures totals={cost.totals} fundsStatus={cost.fundsStatus} />
+              <p className="text-xs text-muted">
+                Government fees are {cost.officialFeesNgn > 0 ? formatNaira(cost.officialFeesNgn) : "not confirmed yet"} of the expenses. Family members change these figures: use the calculator to add a partner or children.
+              </p>
             </div>
             <p className="text-xs text-muted">
               Naira figures use planning exchange rates (CAD ₦{DEFAULT_RATES.CAD.toLocaleString()}, GBP ₦{DEFAULT_RATES.GBP.toLocaleString()}, AUD ₦{DEFAULT_RATES.AUD.toLocaleString()}, NZD ₦{DEFAULT_RATES.NZD.toLocaleString()}, EUR ₦{DEFAULT_RATES.EUR.toLocaleString()}, dated {formatDate(DEFAULT_RATES.updatedAt)}), not live bank rates.

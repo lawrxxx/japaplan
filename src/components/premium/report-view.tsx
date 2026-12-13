@@ -7,7 +7,8 @@ import { countryName } from "@/data/countries";
 import { COUNTRY_MEDIA } from "@/data/country-media";
 import { DETAILED_STATUS_LABEL, EDUCATION_LABEL, GERMAN_LABEL, occupationLabel, resultLabel } from "@/lib/eligibility";
 import { languageLabel } from "@/lib/language";
-import { COST_GROUPS, formatCostLineAmount, KIND_LABEL } from "@/lib/costs";
+import { COST_GROUPS, describeHousehold, formatCostLineAmount, KIND_LABEL, NECESSITY_LABEL, normaliseTotals } from "@/lib/costs";
+import { CostFigures } from "@/components/site/cost-figures";
 import { PROGRAM_STATUS_LABEL } from "@/data/pathways";
 import { LEVEL_STYLE, OutcomeIcon } from "@/components/site/assessment-ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -182,7 +183,9 @@ export function ReportContent({ report }: { report: PremiumReport }) {
           : []),
       ].filter((g) => g.amount > 0)
     : [];
-  const budgetGrand = report.budget?.totals.grand || 1;
+  const budgetTotals = report.budget ? normaliseTotals(report.budget.totals) : null;
+  // Bars show each category's share of everything listed (expenses + proof of funds)
+  const budgetGrand = budgetTotals ? budgetTotals.spend + budgetTotals.held || 1 : 1;
   const docsReadyCount = report.roadmap
     ? report.roadmap.documents.filter((d) => checkedDocs[d]).length
     : 0;
@@ -643,7 +646,7 @@ export function ReportContent({ report }: { report: PremiumReport }) {
               <Wallet className="size-5 text-accent-600" /> 5. Estimated migration costs
             </CardTitle>
             <CardDescription>
-              {report.budget.pathwayName} · {report.budget.applicants} person(s) · Rates dated {formatDate(report.budget.rates.updatedAt)}: CAD ₦{report.budget.rates.CAD}, GBP ₦{report.budget.rates.GBP}, AUD ₦{report.budget.rates.AUD}, NZD ₦{report.budget.rates.NZD ?? 920}, EUR ₦{report.budget.rates.EUR ?? 1700}
+              {report.budget.pathwayName} · {report.budget.household ? describeHousehold(report.budget.household) : `${report.budget.applicants} person(s)`} · Rates dated {formatDate(report.budget.rates.updatedAt)}: CAD ₦{report.budget.rates.CAD}, GBP ₦{report.budget.rates.GBP}, AUD ₦{report.budget.rates.AUD}, NZD ₦{report.budget.rates.NZD ?? 920}, EUR ₦{report.budget.rates.EUR ?? 1700}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -690,6 +693,10 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                               ({formatMoney(l.original.amount, l.original.currency)})
                             </span>
                           )}
+                          {l.necessity && l.necessity !== "mandatory" && (
+                            <span className="ml-1.5 rounded bg-surface px-1.5 py-0.5 text-[11px] text-muted">{NECESSITY_LABEL[l.necessity]}</span>
+                          )}
+                          {l.basis && <span className="block text-xs text-muted">{l.basis}</span>}
                         </span>
                         <span className="whitespace-nowrap font-mono tabular-nums">
                           {formatCostLineAmount(l, formatNaira)}
@@ -702,18 +709,19 @@ export function ReportContent({ report }: { report: PremiumReport }) {
             })}
 
             <div className="space-y-2 rounded-xl bg-navy-950 p-5 text-sm text-white">
-              <div className="flex justify-between text-white/80">
-                <span>Money you actually pay (fees, tests, flights, relocation &amp; contingency)</span>
-                <span className="font-mono tabular-nums text-white">{formatNaira(report.budget.totals.spend)}</span>
-              </div>
-              <div className="flex justify-between text-white/80">
-                <span>Money you show as proof of funds (stays yours on arrival)</span>
-                <span className="font-mono tabular-nums text-white">{formatNaira(report.budget.totals.held)}</span>
-              </div>
-              <div className="flex justify-between border-t border-white/15 pt-2.5 text-base font-semibold">
-                <span>Total you need access to</span>
-                <span className="font-mono tabular-nums text-accent-200">{formatNaira(report.budget.totals.grand)}</span>
-              </div>
+              {budgetTotals && (
+                <CostFigures
+                  totals={budgetTotals}
+                  dark
+                  fundsStatus={
+                    budgetTotals.held > 0
+                      ? "known"
+                      : report.budget.lines.some((l) => l.isHeldFunds)
+                        ? "unconfirmed"
+                        : "none"
+                  }
+                />
+              )}
               {report.budget.budgetNgn != null && (
                 <div className="flex justify-between text-xs text-white/70">
                   <span>Your current budget</span>

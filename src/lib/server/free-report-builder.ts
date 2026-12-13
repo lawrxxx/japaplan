@@ -20,7 +20,7 @@ import {
   professionalFieldDisplay,
   registrationSummary,
 } from "@/lib/qualifications";
-import { evaluateBudgetGap, pathwayCostSummary } from "@/lib/costs";
+import { describeHousehold, evaluateBudgetGap, householdFromProfile, pathwayCostSummary } from "@/lib/costs";
 import { stagesFor } from "@/lib/roadmap";
 import { formatNaira, randomId } from "@/lib/utils";
 
@@ -35,7 +35,7 @@ const OBJECTIVE_TEXT: Record<string, string> = {
 /** Used by the paid Full Migration Report for full 5-country comparisons and recommendations. */
 export function buildCountryRecommendations(profile: MigrationProfile): CountryRecommendation[] {
   const allAssessments = assessAll(profile, { objective: profile.objective || undefined });
-  const applicants = 1 + (profile.dependants ?? 0);
+  const household = householdFromProfile(profile);
   const chosen = new Set<CountrySlug>(
     profile.interestedCountries?.length
       ? profile.interestedCountries
@@ -56,7 +56,7 @@ export function buildCountryRecommendations(profile: MigrationProfile): CountryR
       .slice(0, 4)
       .map((a) => getPathway(a.pathwaySlug))
       .filter((p): p is NonNullable<typeof p> => !!p)
-      .map((p) => pathwayCostSummary(p, { applicants }).grandTotalNgn)
+      .map((p) => pathwayCostSummary(p, { household }).grandTotalNgn)
       .filter((n) => n > 0);
 
     const broadCostMinNgn = costValues.length ? Math.min(...costValues) : 0;
@@ -111,7 +111,7 @@ export function buildCountryRecommendations(profile: MigrationProfile): CountryR
  */
 export function buildFreeReport(input: { firstName: string; profile: MigrationProfile }): FreeReport {
   const { firstName, profile } = input;
-  const applicants = 1 + (profile.dependants ?? 0);
+  const household = householdFromProfile(profile);
   const targetCountries = profile.interestedCountries?.length
     ? profile.interestedCountries
     : profile.preferredCountry
@@ -202,7 +202,7 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
   const candidatePathways = initialPathways
     .map((a) => getPathway(a.pathwaySlug))
     .filter((p): p is NonNullable<typeof p> => !!p);
-  const summaries = candidatePathways.map((p) => pathwayCostSummary(p, { applicants }));
+  const summaries = candidatePathways.map((p) => pathwayCostSummary(p, { household }));
   const totalsList = summaries.map((s) => s.grandTotalNgn).filter((n) => n > 0);
   const lowNgn =
     totalsList.length > 1
@@ -214,7 +214,7 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
       : summaries[0]?.rangeHighNgn ?? (totalsList[0] ?? 0);
 
   const primaryPathway = candidatePathways[0] ?? pathways[0];
-  const primaryCost = summaries[0] ?? pathwayCostSummary(primaryPathway, { applicants });
+  const primaryCost = summaries[0] ?? pathwayCostSummary(primaryPathway, { household });
   const gap = evaluateBudgetGap(profile.budgetNgn, primaryCost);
 
   const nextSteps: string[] = [
@@ -256,7 +256,7 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
   ];
 
   const costNoteBase =
-    "Preliminary planning range combining official government fees, tests, flights, initial relocation costs and published living funds (proof of funds) using our central planning exchange rates.";
+    "Preliminary range of total financial preparation targets for your closest options: estimated expenses (fees, tests, flights, first weeks after arrival) plus any required proof of funds, with arrival costs counted once. Uses our planning exchange rates.";
   const costNote =
     gap.hasBudget && !gap.coversGrandTotal && gap.shortfallGrandNgn > 0
       ? `${costNoteBase} Based on your stated budget of ${formatNaira(profile.budgetNgn!)}, you will likely need additional savings or an eligible employer/funds exemption.`
@@ -278,6 +278,16 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
       lowNgn,
       highNgn,
       note: costNote,
+      primary: {
+        pathwayName: primaryPathway.name,
+        householdLabel: describeHousehold(household),
+        expensesNgn: primaryCost.expensesNgn,
+        proofOfFundsNgn: primaryCost.proofOfFundsNgn,
+        fundsStatus: primaryCost.fundsStatus,
+        overlapNgn: primaryCost.overlapNgn,
+        targetNgn: primaryCost.targetNgn,
+        unconfirmedCount: primaryCost.unconfirmedCount,
+      },
     },
     nextSteps,
     lockedPreview: {

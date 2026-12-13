@@ -5,6 +5,7 @@ import type {
   CostLine,
   CountrySlug,
   ExchangeRates,
+  Household,
   MigrationProfile,
   PathwayAssessment,
   ProductId,
@@ -90,6 +91,17 @@ export interface FreeReport {
     lowNgn: number;
     highNgn: number;
     note: string;
+    /** The three headline figures for the closest option (missing on older free reports). */
+    primary?: {
+      pathwayName: string;
+      householdLabel: string;
+      expensesNgn: number;
+      proofOfFundsNgn: number;
+      fundsStatus: "known" | "none" | "unconfirmed";
+      overlapNgn: number;
+      targetNgn: number;
+      unconfirmedCount: number;
+    };
   };
   nextSteps: string[];
   lockedPreview: {
@@ -121,6 +133,8 @@ export interface BudgetSection {
   pathwaySlug: string;
   pathwayName: string;
   applicants: number;
+  /** Who the figures were worked out for (missing on reports saved before December 2026). */
+  household?: Household;
   visaYears: number;
   rates: ExchangeRates;
   rateSourceNote: string;

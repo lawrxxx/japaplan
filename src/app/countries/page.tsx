@@ -11,7 +11,7 @@ import { DestinationCard } from "@/components/site/destination-card";
 import { SectionEyebrow } from "@/components/site/brand-visuals";
 import { OfficialSourceNote } from "@/components/site/info-status";
 import { formatMoney, formatNaira } from "@/lib/utils";
-import { minimumOfficialNgn } from "@/lib/costs";
+import { pathwayCostSummary } from "@/lib/costs";
 import { EDUCATION_LABEL } from "@/lib/eligibility";
 
 export const metadata: Metadata = { title: "Countries" };
@@ -103,7 +103,7 @@ export default function CountriesPage() {
                           <th className="px-5 py-3 font-medium">Main government fee</th>
                           <th className="px-5 py-3 font-medium">
                             <span className="inline-flex items-center gap-1">
-                              <Wallet className="size-3.5" /> Fees + living funds (approx.)
+                              <Wallet className="size-3.5" /> Preparation target, 1 adult (approx.)
                             </span>
                           </th>
                         </tr>
@@ -135,7 +135,10 @@ export default function CountriesPage() {
                                 <span className="block text-xs text-muted">{main?.label}</span>
                               </td>
                               <td className="px-5 py-3.5 whitespace-nowrap font-medium tabular-nums text-navy-950">
-                                {formatNaira(minimumOfficialNgn(p))}
+                                {formatNaira(pathwayCostSummary(p).targetNgn)}
+                                <span className="block text-xs font-normal text-muted">
+                                  {pathwayCostSummary(p).fundsStatus === "known" ? "Expenses + proof of funds" : "Estimated expenses"}
+                                </span>
                               </td>
                             </tr>
                           );

@@ -16,7 +16,7 @@ import { LEVEL_STYLE } from "@/components/site/assessment-ui";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
 import { useEntitlements, generateReport } from "@/lib/payments-client";
 import { assessAll, assessPathway, LEVEL_LABEL, profileCompleteness } from "@/lib/eligibility";
-import { evaluateBudgetGap, pathwayCostSummary } from "@/lib/costs";
+import { evaluateBudgetGap, householdFromApplicants, householdFromProfile, pathwayCostSummary } from "@/lib/costs";
 import { pathways, getPathway } from "@/data/pathways";
 import { countryName } from "@/data/countries";
 import { products } from "@/data/products";
@@ -41,7 +41,7 @@ export function PlanView() {
     const a = assessPathway(profile, pathway);
     const calcMatch = calculator?.pathwaySlug === pathway.slug ? calculator : null;
     const cost = pathwayCostSummary(pathway, {
-      applicants: calcMatch?.applicants ?? 1 + (profile.dependants || 0),
+      household: calcMatch?.household ?? (calcMatch ? householdFromApplicants(calcMatch.applicants) : householdFromProfile(profile)),
       visaYears: calcMatch?.visaYears ?? pathway.defaultVisaYears ?? 1,
       rates: calcMatch?.rates,
       overrides: calcMatch?.overrides,
@@ -138,15 +138,17 @@ export function PlanView() {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>
-                  Total access needed ({preview.t.held > 0 ? "fees, relocation & held living funds" : "fees & relocation estimate"})
+                  Total financial preparation target
                 </CardDescription>
                 <p className="text-2xl font-semibold tabular-nums">{formatNaira(preview.t.grand)}</p>
               </CardHeader>
               <CardContent className="space-y-1 text-xs text-muted">
                 <p>
-                  Spend: {formatNaira(preview.t.spend)}
-                  {preview.t.held > 0 ? ` + Living funds held: ${formatNaira(preview.t.held)}` : ""}
+                  Estimated expenses: {formatNaira(preview.t.spend)}
+                  {preview.t.held > 0 ? ` · Proof of funds: ${formatNaira(preview.t.held)}` : ""}
+                  {preview.t.overlap > 0 ? ` · Arrival costs counted once: −${formatNaira(preview.t.overlap)}` : ""}
                 </p>
+                {preview.t.unconfirmedCount > 0 && <p>{preview.t.unconfirmedCount} item(s) still need confirming and are not included yet.</p>}
                 {preview.gap.hasBudget && !preview.gap.coversGrandTotal && (
                   <p className="font-medium text-warn-700">
                     Your budget ({formatNaira(profile.budgetNgn!)}) is {formatNaira(preview.gap.shortfallGrandNgn)} short of this estimate.
