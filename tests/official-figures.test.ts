@@ -79,3 +79,28 @@ describe("points boundaries", () => {
     expect([au(24), au(25), au(32), au(33), au(44), au(45)]).toEqual([25, 30, 30, 25, 15, 0]);
   });
 });
+
+describe("Australia visa application charges (Home Affairs pricing table)", () => {
+  const vac = (slug: string) => getPathway(slug)!.fees[0];
+  it.each([
+    ["australia-skilled-independent-189", 6135, 3070, 1540],
+    ["australia-skilled-nominated-190", 6140, 3070, 1535],
+    ["australia-skilled-regional-491", 6140, 3070, 1535],
+    ["australia-employer-nomination-186", 6140, 3070, 1535],
+    ["australia-skills-in-demand-482", 4015, 4015, 1005],
+    ["australia-temporary-graduate-485", 5750, 2875, 1450],
+    ["australia-national-innovation-858", 6235, 3120, 1560],
+    ["australia-partner-309-100", 11710, 5860, 2935],
+    ["australia-student-500", 2500, 1530, 500],
+  ])("%s: main %i, partner %i, child %i", (slug, main, partner, child) => {
+    expect(feeBreakdown(vac(slug), h(true, 2), 1).amount).toBe(main + partner + 2 * child);
+  });
+});
+
+describe("UK Scale-up and family fees", () => {
+  it("Scale-up GBP 937 each and GBP 1,270 maintenance; family visa GBP 2,064 each", () => {
+    expect(getPathway("uk-scale-up")!.fees[0].amount).toBe(937);
+    expect(getPathway("uk-scale-up")!.proofOfFunds!.amount).toBe(1270);
+    expect(getPathway("uk-family-partner")!.fees[0].amount).toBe(2064);
+  });
+});

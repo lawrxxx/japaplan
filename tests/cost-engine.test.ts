@@ -144,7 +144,9 @@ describe("Cost engine: official family rules", () => {
   it("Australia applies partner and child charges where published", () => {
     expect(line("australia-skilled-independent-189", "au-189-base", { partner: true, children: 1 })!.original!.amount).toBe(6135 + 3070 + 1540);
     expect(line("australia-student-500", "official-proof-of-funds", family4)!.original!.amount).toBe(29710 + 10394 + 4449 * 2);
-    expect(line("australia-skilled-regional-491", "official-family-fees", family4)).toMatchObject({ unverified: true, amountNgn: 0 });
+    // 491 family charges are now published on the Home Affairs pricing table.
+    expect(line("australia-skilled-regional-491", "au-491-vac", family4)!.original!.amount).toBe(6140 + 3070 + 1535 * 2);
+    expect(line("australia-skilled-regional-491", "official-family-fees", family4)).toBeUndefined();
   });
 
   it("New Zealand residence fees cover the whole family", () => {

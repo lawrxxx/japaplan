@@ -576,7 +576,7 @@ export const pathways: Pathway[] = [
       { stage: "settlement", title: "Register for Medicare, a Tax File Number and a bank account" },
     ],
     fees: [
-      { id: "au-189-base", label: "Visa application charge", amount: 6135, currency: "AUD", kind: "official", partnerAmount: 3070, childAmount: 1540, status: NV, sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing", note: "From 1 July 2026, as reported by several migration law firms. Confirm on the Home Affairs pricing page before paying. Partner AUD 3,070; each child under 18 AUD 1,540." },
+      { id: "au-189-base", label: "Visa application charge", amount: 6135, currency: "AUD", kind: "official", partnerAmount: 3070, childAmount: 1540, note: "Main applicant AUD 6,135; partner or other applicant 18+ AUD 3,070; each child under 18 AUD 1,540. Points-tested stream. Checked on the Home Affairs visa pricing table on 13 December 2026.", status: "verified", sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
     ],
     defaultVisaYears: 0,
     planningMonths: [12, 24],
@@ -643,7 +643,7 @@ export const pathways: Pathway[] = [
       { stage: "settlement", title: "Enrol, update your address with your provider and open a bank account" },
     ],
     fees: [
-      { id: "au-500-base", label: "Visa application charge", amount: 2500, currency: "AUD", kind: "official", note: "From 1 July 2026, as reported by several migration law firms. Confirm on the Home Affairs pricing page before paying. One source reports AUD 2,050 for some courses. Family member charges not confirmed.", status: "verified", sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing"},
+      { id: "au-500-base", label: "Visa application charge", amount: 2500, currency: "AUD", kind: "official", partnerAmount: 1530, childAmount: 500, note: "Main applicant AUD 2,500; partner or other applicant 18+ AUD 1,530; each child under 18 AUD 500. A new AUD 1,500 Onshore Application Charge applies to some applications made in Australia from 28 November 2026. Checked on the Home Affairs visa pricing table on 13 December 2026.", status: "verified", sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
     ],
     proofOfFunds: {
       amount: 29710,
@@ -711,7 +711,7 @@ export const pathways: Pathway[] = [
       { stage: "settlement", title: "Register for a Tax File Number and open a bank account" },
     ],
     fees: [
-      { id: "au-482-base", label: "Visa application charge (Core Skills stream)", amount: 4015, currency: "AUD", kind: "official", partnerAmount: 4015, childAmount: 1005, note: "From 1 July 2026, as reported by several migration law firms. Confirm on the Home Affairs pricing page before paying. Partner AUD 4,015; each child under 18 AUD 1,005.", status: NV, sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing"},
+      { id: "au-482-base", label: "Visa application charge (Core Skills stream)", amount: 4015, currency: "AUD", kind: "official", partnerAmount: 4015, childAmount: 1005, note: "Main applicant AUD 4,015; partner or other applicant 18+ AUD 4,015; each child under 18 AUD 1,005. Checked on the Home Affairs visa pricing table on 13 December 2026.", status: "verified", sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
     ],
     defaultVisaYears: 2,
     planningMonths: [6, 12],

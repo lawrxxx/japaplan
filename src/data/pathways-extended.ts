@@ -973,17 +973,16 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Complete the initial 6 months, renew unsponsored after 2 years, and work toward 5-year ILR" },
     ],
     fees: [
-      { id: "uk-scale-fee", label: "Scale-up visa application fee", amount: 0, currency: "GBP", kind: "official", perPerson: true, amountUnverified: true, note: "Last-known GBP 880 before the 8 April 2026 fee changes. Confirm the current fee.", status: NV, sourceUrl: "https://www.gov.uk/government/publications/visa-regulations-revised-table/home-office-immigration-and-nationality-fees-8-april-2026" },
+      { id: "uk-scale-fee", label: "Scale-up visa application fee", amount: 937, currency: "GBP", kind: "official", perPerson: true, note: "GBP 937 for you, your partner and each child. Checked on gov.uk on 13 December 2026.", status: "verified", sourceUrl: "https://www.gov.uk/scale-up-worker-visa/how-much-it-costs" },
       { id: "uk-scale-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: "verified", sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
     ],
     proofOfFunds: {
-      amount: 0,
+      amount: 1270,
       currency: "GBP",
-      amountUnverified: true,
-      basis: "Personal savings held for 28 days in a row. Confirm the current amount on GOV.UK.",
-      exemption: "Not needed if you have been in the UK for 12 months or more.",
-      status: NV,
-      sourceUrl: "https://www.gov.uk/scale-up-worker-visa",
+      basis: "At least GBP 1,270 held for 28 days in a row. Your partner and children also need to show funds. Checked on gov.uk on 13 December 2026.",
+      exemption: "Not needed if you have been in the UK for 12 months or more, or your employer covers your first month's costs.",
+      status: "verified",
+      sourceUrl: "https://www.gov.uk/scale-up-worker-visa/how-much-it-costs",
     },
     defaultVisaYears: 2,
     planningMonths: [3, 6],
@@ -1043,7 +1042,7 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Extend after 2.5 years and apply for ILR after 5 years" },
     ],
     fees: [
-      { id: "uk-fam-fee", label: "Family visa fee (applying from outside UK)", amount: 0, currency: "GBP", kind: "official", perPerson: true, amountUnverified: true, note: "Last-known GBP 1,938. One secondary source reports GBP 2,064 from 8 April 2026. Confirm the current fee.", status: NV, sourceUrl: "https://www.gov.uk/government/publications/visa-regulations-revised-table/home-office-immigration-and-nationality-fees-8-april-2026" },
+      { id: "uk-fam-fee", label: "Family visa fee (applying from outside UK)", amount: 2064, currency: "GBP", kind: "official", perPerson: true, note: "GBP 2,064 per person applying from outside the UK (GBP 1,407 from inside the UK). Checked on gov.uk on 13 December 2026.", status: "verified", sourceUrl: "https://www.gov.uk/uk-family-visa" },
       { id: "uk-fam-ihs", label: "Immigration Health Surcharge (per year)", amount: 1035, currency: "GBP", kind: "official", perPerson: true, perYear: true, childAmount: 776, note: "GBP 1,035 per adult per year; GBP 776 per child under 18 per year.", status: "verified", sourceUrl: "https://www.gov.uk/healthcare-immigration-application/how-much-pay" },
     ],
     defaultVisaYears: 3,
@@ -1168,7 +1167,7 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Arrive in Australia and reside in your nominating state as committed" },
     ],
     fees: [
-      { id: "au-190-vac", label: "Visa application charge", amount: 6140, currency: "AUD", kind: "official", partnerAmount: 3070, childAmount: 1540, note: "From 1 July 2026, as reported by several migration law firms. Confirm on the Home Affairs pricing page before paying. Partner AUD 3,070; each child under 18 AUD 1,540.", status: NV, sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
+      { id: "au-190-vac", label: "Visa application charge", amount: 6140, currency: "AUD", kind: "official", partnerAmount: 3070, childAmount: 1535, note: "Main applicant AUD 6,140; partner or other applicant 18+ AUD 3,070; each child under 18 AUD 1,535. Checked on the Home Affairs visa pricing table on 13 December 2026.", status: "verified", sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
     ],
     defaultVisaYears: 0,
     planningMonths: [12, 24],
@@ -1229,7 +1228,7 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Live and work in regional Australia for 3 years to qualify for Subclass 191 PR" },
     ],
     fees: [
-      { id: "au-491-vac", label: "Visa application charge", amount: 6140, currency: "AUD", kind: "official", note: "From 1 July 2026, as reported by several migration law firms. Confirm on the Home Affairs pricing page before paying. Family member charges not confirmed.", status: NV, sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
+      { id: "au-491-vac", label: "Visa application charge", amount: 6140, currency: "AUD", kind: "official", partnerAmount: 3070, childAmount: 1535, note: "Main applicant AUD 6,140; partner or other applicant 18+ AUD 3,070; each child under 18 AUD 1,535. Checked on the Home Affairs visa pricing table on 13 December 2026.", status: "verified", sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
     ],
     defaultVisaYears: 5,
     planningMonths: [12, 24],
@@ -1288,7 +1287,7 @@ export const extendedPathways: Pathway[] = [
       { stage: "submission", title: "Lodge your Subclass 186 visa application within 6 months of nomination" },
     ],
     fees: [
-      { id: "au-186-vac", label: "Visa application charge", amount: 6140, currency: "AUD", kind: "official", childAmount: 1535, note: "From 1 July 2026, as reported by several migration law firms. Confirm on the Home Affairs pricing page before paying. Each child under 18 AUD 1,535; partner charge not confirmed.", status: NV, sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
+      { id: "au-186-vac", label: "Visa application charge", amount: 6140, currency: "AUD", kind: "official", partnerAmount: 3070, childAmount: 1535, note: "Main applicant AUD 6,140; partner or other applicant 18+ AUD 3,070; each child under 18 AUD 1,535. Nomination and SAF levy fees are paid by the employer. Checked on the Home Affairs visa pricing table on 13 December 2026.", status: "verified", sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
     ],
     defaultVisaYears: 0,
     planningMonths: [9, 18],
@@ -1346,7 +1345,7 @@ export const extendedPathways: Pathway[] = [
       { stage: "submission", title: "Lodge your Subclass 485 application within 6 months of graduation" },
     ],
     fees: [
-      { id: "au-485-vac", label: "Subclass 485 visa application charge (main applicant)", amount: 0, currency: "AUD", kind: "official", amountUnverified: true, note: "The last-known AUD 2,235 is out of date (the charge rose in March and July 2026). One source reports AUD 5,750. Confirm the current fee.", status: NV, sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
+      { id: "au-485-vac", label: "Subclass 485 visa application charge", amount: 5750, currency: "AUD", kind: "official", partnerAmount: 2875, childAmount: 1450, note: "Main applicant AUD 5,750; partner or other applicant 18+ AUD 2,875; each child under 18 AUD 1,450. Post-Higher Education Work stream (AUD 2,265 for the second Post-Higher Education Work stream). Checked on the Home Affairs visa pricing table on 13 December 2026.", status: "verified", sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
     ],
     excludeEstimates: { ids: ["var-flights", "var-accommodation", "var-settlement"], reason: "You apply from inside the country, so there is no relocation flight or first-arrival cost." },
     defaultVisaYears: 2,
@@ -1405,7 +1404,7 @@ export const extendedPathways: Pathway[] = [
       { stage: "submission", title: "Lodge your Subclass 858 PR application if invited" },
     ],
     fees: [
-      { id: "au-858-vac", label: "Subclass 858 visa application charge (main applicant)", amount: 0, currency: "AUD", kind: "official", amountUnverified: true, note: "Last-known AUD 4,840 before the 1 July 2026 increase. Confirm the current fee.", status: NV, sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
+      { id: "au-858-vac", label: "Subclass 858 visa application charge", amount: 6235, currency: "AUD", kind: "official", partnerAmount: 3120, childAmount: 1560, note: "Main applicant AUD 6,235; partner or other applicant 18+ AUD 3,120; each child under 18 AUD 1,560. Checked on the Home Affairs visa pricing table on 13 December 2026.", status: "verified", sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
     ],
     defaultVisaYears: 0,
     planningMonths: [6, 18],
@@ -1460,7 +1459,7 @@ export const extendedPathways: Pathway[] = [
       { stage: "settlement", title: "Enter Australia on Subclass 309 and provide Stage 2 evidence for Subclass 100 PR" },
     ],
     fees: [
-      { id: "au-309-vac", label: "Partner visa charge (combined 309/100, main applicant)", amount: 0, currency: "AUD", kind: "official", amountUnverified: true, note: "Last-known AUD 9,095. One source reports AUD 11,710 from 1 July 2026. Confirm the current fee.", status: NV, sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
+      { id: "au-309-vac", label: "Partner visa charge (combined 309/100)", amount: 11710, currency: "AUD", kind: "official", partnerAmount: 5860, childAmount: 2935, note: "Main applicant AUD 11,710; partner or other applicant 18+ AUD 5,860; each child under 18 AUD 2,935. Checked on the Home Affairs visa pricing table on 13 December 2026.", status: "verified", sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/fees-and-charges/current-visa-pricing" },
     ],
     defaultVisaYears: 0,
     planningMonths: [12, 24],
