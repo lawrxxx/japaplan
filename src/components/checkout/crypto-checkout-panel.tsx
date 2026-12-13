@@ -522,6 +522,35 @@ export function CryptoCheckoutPanel(props: {
   const isExpired = order.paymentStatus === "expired" || (remainingMs === 0 && !order.transactionHash && !isVerified);
   const wallet = detectWalletSupport(order.network);
   const isFailed = FAILED_STATUSES.has(order.paymentStatus);
+  const txPasteBox = (
+    <div className="rounded-xl border bg-white p-4 space-y-2.5">
+      <Label htmlFor="crypto-tx-hash" className="text-xs font-medium text-navy-900">
+        Already sent? Paste your {order.network === "solana" ? "Solana signature" : "transaction hash"} to confirm faster
+      </Label>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input
+          id="crypto-tx-hash"
+          value={manualTx}
+          onChange={(e) => setManualTx(e.target.value)}
+          placeholder={order.network === "solana" ? "Solana Base58 signature..." : "0x..."}
+          className="font-mono text-xs"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          disabled={submittingTx || !manualTx.trim()}
+          onClick={() => submitTxHash(manualTx)}
+          className="shrink-0"
+        >
+          {submittingTx ? <Loader2 className="animate-spin" /> : <ShieldCheck />}
+          {submittingTx ? "Verifying..." : "Verify hash"}
+        </Button>
+      </div>
+      <p className="text-[11px] text-muted">
+        You can also close this page. We keep checking in the background and email your report link once the payment is confirmed.
+      </p>
+    </div>
+  );
   // A transaction is already attached and being checked: show progress only, not payment methods.
   const isChecking =
     !isVerified && !isFailed && Boolean(order.transactionHash) &&
@@ -613,8 +642,10 @@ export function CryptoCheckoutPanel(props: {
         <div className="space-y-3 rounded-xl border border-warn-200 bg-warn-50 p-4 text-sm">
           <p className="font-medium text-navy-950">This 15-minute payment quote has expired.</p>
           <p className="text-xs text-navy-800">
-            Do not send funds to an expired quote. If you already sent the exact amount, you do not need to do anything: we will still confirm it and email your report link.
+            Do not send funds to an expired quote. If you already sent the exact amount, paste your transaction below, or do nothing: we keep checking for a day and email your report link.
           </p>
+          {order.statusReason && <p className="text-xs text-navy-800">{order.statusReason}</p>}
+          {txPasteBox}
           <Button type="button" variant="brand" className="w-full" onClick={startFreshQuote}>
             Generate a fresh $2.50 quote
           </Button>
@@ -635,6 +666,7 @@ export function CryptoCheckoutPanel(props: {
               </p>
             </div>
           </div>
+          {txPasteBox}
           <Button type="button" variant="brand" className="w-full" onClick={startFreshQuote}>
             Start a new payment
           </Button>
@@ -806,36 +838,11 @@ export function CryptoCheckoutPanel(props: {
               <p>
                 Send <strong>exact {order.expectedAmountDisplay} {order.tokenSymbol}</strong> on{" "}
                 <strong>{order.networkName} Mainnet</strong> only. Do not send native {order.nativeGasSymbol} or tokens on another network.
+                Exchanges often deduct a withdrawal fee: add it on top so exactly {order.expectedAmountDisplay} {order.tokenSymbol} arrives.
               </p>
             </div>
           </div>
-          <div className="rounded-xl border bg-white p-4 space-y-2.5">
-            <Label htmlFor="crypto-tx-hash" className="text-xs font-medium text-navy-900">
-              Already sent? Paste your {order.network === "solana" ? "Solana signature" : "transaction hash"} to confirm faster
-            </Label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input
-                id="crypto-tx-hash"
-                value={manualTx}
-                onChange={(e) => setManualTx(e.target.value)}
-                placeholder={order.network === "solana" ? "Solana Base58 signature..." : "0x..."}
-                className="font-mono text-xs"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={submittingTx || !manualTx.trim()}
-                onClick={() => submitTxHash(manualTx)}
-                className="shrink-0"
-              >
-                {submittingTx ? <Loader2 className="animate-spin" /> : <ShieldCheck />}
-                {submittingTx ? "Verifying..." : "Verify hash"}
-              </Button>
-            </div>
-            <p className="text-[11px] text-muted">
-              You can also close this page. We keep checking in the background and email your report link once the payment is confirmed.
-            </p>
-          </div>
+          {txPasteBox}
         </>
       )}
 

@@ -379,6 +379,8 @@ export async function scanRecentEvmTransfers(input: {
   lookbackBlocks?: number;
   /** Scan the blocks produced in this time window (the order's payment window) instead of only the latest blocks. */
   window?: { fromIso: string; toIso: string };
+  /** Scan the newest blocks first, so a long window still covers the most recent payments within the chunk cap. */
+  newestFirst?: boolean;
 }): Promise<DetectedEvmTransferLog[]> {
   if (!isValidEvmAddress(input.tokenContract) || !isValidEvmAddress(input.recipientAddress)) {
     return [];
@@ -403,7 +405,10 @@ export async function scanRecentEvmTransfers(input: {
   const CHUNK = 1000;
   const MAX_CHUNKS = 10;
   const logs: EvmLog[] = [];
-  for (let start = fromBlock, n = 0; start <= toBlock && n < MAX_CHUNKS; start += CHUNK, n += 1) {
+  const chunkStarts: number[] = [];
+  for (let start = fromBlock; start <= toBlock; start += CHUNK) chunkStarts.push(start);
+  if (input.newestFirst) chunkStarts.reverse();
+  for (const start of chunkStarts.slice(0, MAX_CHUNKS)) {
     const end = Math.min(toBlock, start + CHUNK - 1);
     const chunk = await callJsonRpc<EvmLog[]>(input.network, "eth_getLogs", [
       {

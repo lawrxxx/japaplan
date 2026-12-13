@@ -18,7 +18,7 @@ import {
   upsertCryptoTransactionRecord,
   type CryptoPaymentOrderRecord,
 } from "./crypto-store";
-import { UNMATCHED_PAYMENT_REASON, scanRecentEvmTransfers, verifyEvmTransactionOnChain } from "./crypto-evm";
+import { LATE_PAYMENT_GRACE_SEC, UNMATCHED_PAYMENT_REASON, scanRecentEvmTransfers, verifyEvmTransactionOnChain } from "./crypto-evm";
 import { findSolanaSignaturesByReference, verifySolanaTransactionOnChain } from "./crypto-solana";
 import { CryptoRpcUnavailableError } from "./crypto-rpc";
 import { recordVerifiedPurchase } from "./store";
@@ -183,12 +183,73 @@ async function decideOwnership(order: CryptoPaymentOrderRecord, receivedAtomic: 
   }
   if (!exactForThis) {
     const received = BigInt(receivedAtomic);
+    // Only quotes that are still live could explain an overpayment. Abandoned quotes keep an open
+    // status until the daily reconcile marks them expired, so their expiry time is checked here.
+    const nowMs = Date.now();
     const couldBeOthers = others.some(
-      (o) => OPEN_STATUSES.has(o.paymentStatus) && BigInt(o.expectedAmountAtomic) <= received,
+      (o) =>
+        OPEN_STATUSES.has(o.paymentStatus) &&
+        new Date(o.quoteExpiresAt).getTime() > nowMs &&
+        BigInt(o.expectedAmountAtomic) <= received,
     );
     if (!couldBeOthers) return { owned: true };
   }
   return { owned: false, reason: UNMATCHED_PAYMENT_REASON, otherOrder: false };
+}
+
+/** How long after a quote expires an attached hash may stay unfound before it is released. */
+const HASH_NOT_FOUND_GRACE_MS = 10 * 60 * 1000;
+
+function hashNotFoundReason(order: CryptoPaymentOrderRecord): string {
+  return `We could not find this transaction on ${CRYPTO_NETWORKS[order.network].name}. Check that you chose the network you actually paid on, then paste the hash again, or start a new payment. Your report has not been unlocked.`;
+}
+
+/**
+ * The same customer's other quote whose unique amount exactly matches a received payment. Customers
+ * who pay an older quote late often paste the hash into a fresh quote with a different amount; the
+ * payment is then credited to the quote it really paid, never to someone else's order.
+ */
+async function findSameCustomerOrderForAmount(
+  order: CryptoPaymentOrderRecord,
+  receivedAtomic: string,
+): Promise<CryptoPaymentOrderRecord | null> {
+  if (!receivedAtomic || receivedAtomic === "0") return null;
+  const since = new Date(Date.now() - CRYPTO_AMOUNT_TAG_RESERVE_MS).toISOString();
+  const others = await listCorridorOrdersSince(order.network, order.tokenSymbol, since);
+  const email = order.buyerEmail.trim().toLowerCase();
+  return (
+    others.find(
+      (o) =>
+        o.id !== order.id &&
+        o.expectedAmountAtomic === receivedAtomic &&
+        o.buyerEmail.trim().toLowerCase() === email &&
+        (o.reportToken ?? null) === (order.reportToken ?? null) &&
+        o.paymentStatus !== "verified" &&
+        o.paymentStatus !== "refunded",
+    ) ?? null
+  );
+}
+
+/** Moves a pasted transaction from `order` to the customer's own matching quote and verifies it there. */
+async function creditSameCustomerOrder(
+  order: CryptoPaymentOrderRecord,
+  sibling: CryptoPaymentOrderRecord,
+  txHash: string,
+  opts: { origin?: string; depth: number },
+): Promise<VerifyOrderResult> {
+  const expired = Date.now() > new Date(order.quoteExpiresAt).getTime();
+  await updateCryptoOrderState(order.uniqueReference, {
+    paymentStatus: expired ? "expired" : "awaiting_payment",
+    transactionHash: null,
+    statusReason: `This transaction paid your earlier quote (${sibling.uniqueReference}), so it was credited to that order instead.`,
+  });
+  await updateCryptoOrderState(sibling.uniqueReference, {
+    transactionHash: txHash,
+    paymentStatus: "detecting",
+    confirmationStatus: "detecting",
+    statusReason: "Transaction matched this quote's exact amount. Verifying independently on-chain.",
+  });
+  return verifyCryptoOrderByReference(sibling.uniqueReference, { origin: opts.origin, depth: opts.depth + 1 });
 }
 
 /**
@@ -280,8 +341,9 @@ export interface VerifyOrderResult {
  */
 export async function verifyCryptoOrderByReference(
   uniqueReference: string,
-  opts: { origin?: string } = {},
+  opts: { origin?: string; depth?: number } = {},
 ): Promise<VerifyOrderResult> {
+  const depth = opts.depth ?? 0;
   let order = await getCryptoOrderByReference(uniqueReference);
   if (!order) {
     throw new Error("Crypto payment order not found.");
@@ -326,6 +388,19 @@ export async function verifyCryptoOrderByReference(
             toIso: new Date(expiresMs + 120_000).toISOString(),
           },
         });
+        // Late payments are accepted for a day after expiry, so keep looking past the quote window,
+        // newest blocks first.
+        const lateUntilMs = Math.min(nowMs, expiresMs + LATE_PAYMENT_GRACE_SEC * 1000);
+        if (lateUntilMs > expiresMs + 120_000) {
+          const late = await scanRecentEvmTransfers({
+            network: order.network,
+            tokenContract: order.tokenContractOrMint,
+            recipientAddress: order.receivingAddress,
+            window: { fromIso: new Date(expiresMs).toISOString(), toIso: new Date(lateUntilMs).toISOString() },
+            newestFirst: true,
+          });
+          recent.push(...late);
+        }
         let match: (typeof recent)[number] | null = null;
         for (const ev of recent) {
           if (BigInt(ev.amountAtomic) < BigInt(order.expectedAmountAtomic)) continue;
@@ -392,6 +467,15 @@ export async function verifyCryptoOrderByReference(
       });
 
       if (outcome.status === "detecting") {
+        if (nowMs > expiresMs + HASH_NOT_FOUND_GRACE_MS) {
+          order = (await updateCryptoOrderState(order.uniqueReference, {
+            paymentStatus: "expired",
+            transactionHash: null,
+            confirmationStatus: "not_found",
+            statusReason: hashNotFoundReason(order),
+          }))!;
+          return { order };
+        }
         order = (await updateCryptoOrderState(order.uniqueReference, {
           paymentStatus: "detecting",
           confirmationStatus: outcome.confirmationStatus,
@@ -413,6 +497,11 @@ export async function verifyCryptoOrderByReference(
 
       if (outcome.status === "verified") {
         if (!outcome.referenceMatched) {
+          // An exact match for the same customer's other quote wins over a near match for this one.
+          if (depth === 0 && outcome.receivedAmountAtomic !== order.expectedAmountAtomic) {
+            const sibling = await findSameCustomerOrderForAmount(order, outcome.receivedAmountAtomic);
+            if (sibling) return creditSameCustomerOrder(order, sibling, txHash, { origin: opts.origin, depth });
+          }
           const decision = await decideOwnership(order, outcome.receivedAmountAtomic);
           if (!decision.owned) {
             order = await rejectUnownedPayment(order, decision, {
@@ -435,6 +524,10 @@ export async function verifyCryptoOrderByReference(
         return { order: verifiedOrder };
       }
 
+      if (depth === 0) {
+        const sibling = await findSameCustomerOrderForAmount(order, outcome.receivedAmountAtomic);
+        if (sibling) return creditSameCustomerOrder(order, sibling, txHash, { origin: opts.origin, depth });
+      }
       // Failed / underpaid / unmatched -> NEVER unlock, and do not bind the hash to this order so
       // whoever really sent it can still use it for their own order.
       order = (await updateCryptoOrderState(order.uniqueReference, {
@@ -462,6 +555,15 @@ export async function verifyCryptoOrderByReference(
     });
 
     if (outcome.status === "detecting") {
+      if (nowMs > expiresMs + HASH_NOT_FOUND_GRACE_MS) {
+        order = (await updateCryptoOrderState(order.uniqueReference, {
+          paymentStatus: "expired",
+          transactionHash: null,
+          confirmationStatus: "not_found",
+          statusReason: hashNotFoundReason(order),
+        }))!;
+        return { order };
+      }
       order = (await updateCryptoOrderState(order.uniqueReference, {
         paymentStatus: "detecting",
         confirmationStatus: "unconfirmed",
@@ -486,6 +588,11 @@ export async function verifyCryptoOrderByReference(
     if (outcome.status === "verified") {
       // Ownership: EVM transfers carry no order reference, so the order's unique amount proves whose
       // payment this is. A pasted hash for another customer's payment never unlocks this order.
+      // An exact match for the same customer's other quote wins over a near match for this one.
+      if (depth === 0 && outcome.receivedAmountAtomic !== order.expectedAmountAtomic) {
+        const sibling = await findSameCustomerOrderForAmount(order, outcome.receivedAmountAtomic);
+        if (sibling) return creditSameCustomerOrder(order, sibling, txHash, { origin: opts.origin, depth });
+      }
       const decision = await decideOwnership(order, outcome.receivedAmountAtomic);
       if (!decision.owned) {
         order = await rejectUnownedPayment(order, decision, {
@@ -508,6 +615,10 @@ export async function verifyCryptoOrderByReference(
       return { order: verifiedOrder };
     }
 
+    if (depth === 0) {
+      const sibling = await findSameCustomerOrderForAmount(order, outcome.receivedAmountAtomic);
+      if (sibling) return creditSameCustomerOrder(order, sibling, txHash, { origin: opts.origin, depth });
+    }
     // Failed / underpaid / unmatched -> NEVER unlock, and do not bind the hash to this order so
     // whoever really sent it can still use it for their own order.
     order = (await updateCryptoOrderState(order.uniqueReference, {
