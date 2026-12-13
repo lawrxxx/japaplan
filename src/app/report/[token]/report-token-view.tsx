@@ -567,7 +567,7 @@ export function ReportTokenView({ token }: { token: string }) {
                     <span className="text-xs font-medium uppercase tracking-wider text-muted">Full report</span>
                     <span className="font-display text-3xl font-semibold tabular-nums text-navy-950">{priceLabel}</span>
                   </div>
-                  <p className="text-[11px] text-muted">One-time payment (or $2.50 USDC/USDT). No subscription.</p>
+                  <p className="text-xs text-muted">One-time payment (or $2.50 USDC/USDT). No subscription.</p>
                   <Button asChild variant="accent" size="lg" className="mt-1 w-full">
                     <Link href={checkoutHref}>
                       <Lock /> Unlock my full report · {priceLabel}
@@ -745,7 +745,7 @@ export function ReportTokenView({ token }: { token: string }) {
                             sizes="(max-width: 640px) 100vw, 360px"
                             className="object-cover transition-transform duration-500 group-hover:scale-105"
                           />
-                          <div className="absolute inset-0 bg-gradient-to-t from-navy-950/75 via-navy-950/15 to-transparent" />
+                          <div className="absolute inset-0 scrim-bottom" />
                           <div className="absolute left-3 top-3">
                             <DestinationStamp code={countryCode(c.country)} />
                           </div>
@@ -778,7 +778,7 @@ export function ReportTokenView({ token }: { token: string }) {
                     <div key={opt.pathwaySlug} className="rounded-xl border bg-surface/40 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent-600">
+                          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent-600">
                             {opt.countryName}
                           </p>
                           <Link
@@ -958,7 +958,7 @@ export function ReportTokenView({ token }: { token: string }) {
           <aside className="hidden lg:block lg:sticky lg:top-24" aria-label="Full migration report summary">
             <div className="space-y-4">
               <div className="rounded-2xl border bg-white p-5 shadow-[var(--shadow-raised)]">
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-brand-700">
+                <p className="font-mono text-xs font-semibold uppercase tracking-wider text-brand-700">
                   Full Migration Report
                 </p>
                 <div className="mt-2 flex items-baseline gap-2">
@@ -991,13 +991,13 @@ export function ReportTokenView({ token }: { token: string }) {
                     <Lock /> Unlock · {priceLabel}
                   </Link>
                 </Button>
-                <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] text-muted">
+                <p className="mt-2.5 flex items-center justify-center gap-1.5 text-xs text-muted">
                   <ShieldCheck className="size-3.5 text-brand-700" /> Secure payment via Paystack, Bachs or Crypto
                 </p>
               </div>
 
               <nav aria-label="Jump to free report sections" className="rounded-2xl border bg-surface/65 p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">On this page</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted">On this page</p>
                 <ul className="mt-2 space-y-1.5 text-xs">
                   <li>
                     <a href="#free-profile" className="text-navy-800 hover:text-brand-700">1. Migration profile</a>
@@ -1037,7 +1037,7 @@ export function ReportTokenView({ token }: { token: string }) {
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 pt-3">
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-navy-950">Unlock full report</p>
-            <p className="text-[11px] text-muted">One-time payment</p>
+            <p className="text-xs text-muted">One-time payment</p>
           </div>
           <div className="flex shrink-0 items-center gap-2.5">
             <span className="font-display text-lg font-semibold tabular-nums text-navy-950">{priceLabel}</span>

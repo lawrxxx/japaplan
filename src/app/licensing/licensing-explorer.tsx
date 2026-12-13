@@ -207,7 +207,7 @@ export function LicensingExplorer() {
                 <X className="size-3.5" /> Reset filters
               </button>
             )}
-            <Button asChild size="sm" variant="brand">
+            <Button asChild size="sm" variant="brand" className="h-auto min-h-9 whitespace-normal py-2 text-left">
               <Link href={assessmentHref}>
                 Assess my {activeProfession ? DIRECTORY.find((d) => d.field === activeProfession)?.label.toLowerCase() : "profile"}
                 {activeCountry ? ` for ${countryName(activeCountry)}` : ""} <ArrowRight />

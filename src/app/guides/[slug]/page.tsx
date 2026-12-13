@@ -126,7 +126,7 @@ export default async function GuideDetailPage({ params }: { params: Promise<{ sl
                     href={`/countries/${p.country}/${p.slug}`}
                     className="group rounded-xl border bg-white p-4 transition-all hover:border-brand-600/40 hover:shadow-[var(--shadow-soft)]"
                   >
-                    <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent-600">
+                    <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent-600">
                       {countryName(p.country)}
                     </p>
                     <p className="font-display mt-1 text-base font-semibold text-navy-950 group-hover:text-brand-700">
@@ -197,7 +197,7 @@ export default async function GuideDetailPage({ params }: { params: Promise<{ sl
             <CardContent className="space-y-3">
               {otherGuides.map((g) => (
                 <Link key={g.slug} href={`/guides/${g.slug}`} className="group block border-b pb-3 last:border-b-0 last:pb-0">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-accent-600">
+                  <p className="text-xs font-medium uppercase tracking-wider text-accent-600">
                     {GUIDE_CATEGORY_LABEL[g.category]}
                   </p>
                   <p className="mt-0.5 text-sm font-medium text-navy-950 group-hover:text-brand-700">{g.title}</p>

@@ -56,7 +56,7 @@ export default function GuidesIndexPage() {
               sizes="(max-width: 1024px) 100vw, 55vw"
               className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-navy-950/65 via-transparent to-transparent" />
+            <div className="absolute inset-0 scrim-bottom" />
             <div className="absolute left-4 top-4">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-950/80 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
                 <BookOpen className="size-3 text-accent-200" /> Featured guide
@@ -113,8 +113,8 @@ export default function GuidesIndexPage() {
                       sizes="(max-width: 768px) 100vw, 33vw"
                       className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-navy-950/65 via-transparent to-transparent" />
-                    <span className="absolute bottom-3 left-3 rounded-md bg-navy-950/75 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+                    <div className="absolute inset-0 scrim-bottom" />
+                    <span className="absolute bottom-3 left-3 rounded-md bg-navy-950/75 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm">
                       {GUIDE_CATEGORY_LABEL[g.category]}
                     </span>
                   </div>

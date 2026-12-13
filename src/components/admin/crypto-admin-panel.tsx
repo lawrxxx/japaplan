@@ -305,7 +305,7 @@ export function CryptoAdminPanel() {
             <p className="text-muted">Needs manual review</p>
             <p className="mt-1 text-lg font-semibold text-warn-700">{data.summary.manualReviewCount}</p>
           </div>
-          <p className="sm:col-span-4 text-[11px] text-muted">
+          <p className="sm:col-span-4 text-xs text-muted">
             Compliance record: {data.settings.ownerComplianceNote}
           </p>
         </CardContent>
@@ -444,7 +444,7 @@ export function CryptoAdminPanel() {
                     <tr key={key}>
                       <td className="py-2.5 pr-3 font-medium text-navy-950">{CRYPTO_NETWORKS[t.network].name}</td>
                       <td className="py-2.5 pr-3 font-semibold">{t.tokenSymbol} ({t.tokenStandard})</td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-muted">{t.tokenContractOrMint}</td>
+                      <td className="py-2.5 pr-3 font-mono text-xs text-muted">{t.tokenContractOrMint}</td>
                       <td className="py-2.5 pr-3 font-mono">{t.decimals}</td>
                       <td className="py-2.5 pr-3">
                         <Badge variant={t.isBridged ? "warn" : "brand"}>
@@ -547,7 +547,7 @@ export function CryptoAdminPanel() {
                         href={explorerTxUrl(o.network, o.transactionHash)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-mono text-[11px] text-brand-700 hover:underline break-all"
+                        className="inline-flex items-center gap-1 font-mono text-xs text-brand-700 hover:underline break-all"
                       >
                         <ExternalLink className="size-3 shrink-0" /> {o.transactionHash}
                       </a>
@@ -577,7 +577,7 @@ export function CryptoAdminPanel() {
                           <p className="font-medium text-navy-950">Audited manual resolution for {o.uniqueReference}</p>
                           <div className="grid gap-2 sm:grid-cols-2">
                             <div>
-                              <Label className="text-[11px]">Verified on-chain tx hash (required to approve)</Label>
+                              <Label className="text-xs">Verified on-chain tx hash (required to approve)</Label>
                               <Input
                                 value={resolveTxHash}
                                 onChange={(e) => setResolveTxHash(e.target.value)}
@@ -586,7 +586,7 @@ export function CryptoAdminPanel() {
                               />
                             </div>
                             <div>
-                              <Label className="text-[11px]">Documented reason (recorded in audit log)</Label>
+                              <Label className="text-xs">Documented reason (recorded in audit log)</Label>
                               <Input
                                 value={resolveNote}
                                 onChange={(e) => setResolveNote(e.target.value)}

@@ -121,8 +121,8 @@ export function Calculator() {
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-      <div className="space-y-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="min-w-0 space-y-6">
         <Alert variant="warn" className="flex gap-3">
           <Info className="mt-0.5 size-4 shrink-0" />
           <div>

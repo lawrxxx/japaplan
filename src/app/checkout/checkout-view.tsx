@@ -575,12 +575,12 @@ export function CheckoutView() {
                             {prov.label}
                           </span>
                           {prov.recommended && prov.available && (
-                            <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-medium text-brand-800">
+                            <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-800">
                               Recommended
                             </span>
                           )}
                           {!prov.available && (
-                            <span className="rounded-full bg-navy-100 px-2 py-0.5 text-[11px] font-medium text-muted">
+                            <span className="rounded-full bg-navy-100 px-2 py-0.5 text-xs font-medium text-muted">
                               Unavailable right now
                             </span>
                           )}
@@ -630,7 +630,7 @@ export function CheckoutView() {
                         <span data-provider-label className="text-[17px] font-medium text-navy-950">
                           Pay with Crypto
                         </span>
-                        <span className="rounded-full bg-navy-100 px-2 py-0.5 text-[11px] font-medium text-navy-900">
+                        <span className="rounded-full bg-navy-100 px-2 py-0.5 text-xs font-medium text-navy-900">
                           $2.50 fixed
                         </span>
                         <span className="text-xs font-medium text-muted">USDC / USDT</span>
@@ -687,7 +687,7 @@ export function CheckoutView() {
                                 {m.label}
                               </span>
                               {i === 0 && m.id === "bank_transfer" && (
-                                <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-medium text-brand-800">Most popular</span>
+                                <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-800">Most popular</span>
                               )}
                               {hydrated && (
                                 <span className="text-xs font-medium text-muted">

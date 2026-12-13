@@ -433,7 +433,7 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
                     href={`/countries/${rel.country}/${rel.slug}`}
                     className="group rounded-xl border bg-white p-4 transition-all hover:border-brand-600/40 hover:shadow-[var(--shadow-soft)]"
                   >
-                    <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent-600">
+                    <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent-600">
                       {countryName(rel.country)}
                     </p>
                     <p className="font-display mt-1 text-base font-semibold text-navy-950 group-hover:text-brand-700">
@@ -494,7 +494,7 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
                     href={`/guides/${rg.slug}`}
                     className="group block border-b pb-3 last:border-b-0 last:pb-0"
                   >
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-accent-600">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-accent-600">
                       {GUIDE_CATEGORY_LABEL[rg.category]}
                     </p>
                     <p className="mt-0.5 text-sm font-medium text-navy-950 group-hover:text-brand-700">{rg.title}</p>

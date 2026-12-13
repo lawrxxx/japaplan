@@ -21,7 +21,7 @@ export function StorageNotice() {
       <button
         type="button"
         aria-label="Dismiss"
-        className="rounded p-0.5 text-muted hover:bg-surface"
+        className="-m-1.5 rounded-lg p-2 text-muted hover:bg-surface"
         onClick={() => update((s) => ({ ...s, preferences: { ...s.preferences, storageNoticeDismissed: true } }))}
       >
         <X className="size-4" />

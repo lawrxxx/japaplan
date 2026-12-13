@@ -32,13 +32,13 @@ export function DestinationCard({
           sizes={featured ? "(max-width: 768px) 100vw, 66vw" : "(max-width: 768px) 100vw, 33vw"}
           className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-navy-950/80 via-navy-950/20 to-transparent" />
+        <div className="absolute inset-0 scrim-bottom" />
         <div className="absolute left-4 top-4">
           <DestinationStamp code={country.code} coordinates={media.coordinates} />
         </div>
         <div className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-3 text-white">
           <div>
-            <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-accent-200">{media.city}</p>
+            <p className="text-xs font-medium uppercase tracking-[0.12em] text-accent-200">{media.city}</p>
             <h3 className="font-display mt-0.5 text-2xl font-semibold tracking-tight text-white">{country.name}</h3>
           </div>
           <span className="hidden rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm sm:inline-block">

@@ -427,7 +427,7 @@ export function CryptoCheckoutPanel(props: {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-navy-950">{net.name}</span>
-                    <span className="font-mono text-[11px] text-muted">
+                    <span className="font-mono text-xs text-muted">
                       {net.kind === "solana" ? "Mainnet" : `Chain ${net.evmChainId}`}
                     </span>
                   </div>
@@ -460,9 +460,9 @@ export function CryptoCheckoutPanel(props: {
                   >
                     <div className="flex items-center justify-between gap-1.5">
                       <span className="font-semibold text-navy-950">2.50 {tok.symbol}</span>
-                      <Badge variant="outline" className="text-[10px]">{tok.standard}</Badge>
+                      <Badge variant="outline" className="text-xs">{tok.standard}</Badge>
                     </div>
-                    <p className="mt-1 text-[11px] text-muted">
+                    <p className="mt-1 text-xs text-muted">
                       {tok.isBridged ? `Canonical bridged ${tok.symbol} on ${currentNet.name}` : `Official ${tok.symbol} on ${currentNet.name}`}
                     </p>
                   </button>
@@ -610,7 +610,7 @@ export function CryptoCheckoutPanel(props: {
                 <Wallet className="size-4 text-brand-700" />
                 <p className="text-sm font-semibold text-navy-950">Method A: Pay with connected wallet</p>
               </div>
-              <Badge variant="outline" className="text-[10px]">{wallet.walletLabel}</Badge>
+              <Badge variant="outline" className="text-xs">{wallet.walletLabel}</Badge>
             </div>
             <p className="text-xs text-muted">
               Connect Phantom (or a compatible {order.networkName} wallet) to sign the exact{" "}
@@ -647,7 +647,7 @@ export function CryptoCheckoutPanel(props: {
                   height={200}
                   className="rounded-lg bg-white p-2"
                 />
-                <p className="text-center text-[11px] text-muted">
+                <p className="text-center text-xs text-muted">
                   Scan with Phantom or a compatible {order.networkName} wallet
                 </p>
               </div>
@@ -666,7 +666,7 @@ export function CryptoCheckoutPanel(props: {
                     {copiedKey === "address" ? "Copied" : "Copy address"}
                   </button>
                 </div>
-                <p className="mt-1 break-all font-mono text-[11px] text-navy-950">{order.receivingAddress}</p>
+                <p className="mt-1 break-all font-mono text-xs text-navy-950">{order.receivingAddress}</p>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
@@ -699,12 +699,12 @@ export function CryptoCheckoutPanel(props: {
                       {copiedKey === "ref" ? "Copied" : "Copy"}
                     </button>
                   </div>
-                  <p className="mt-1 truncate font-mono text-[11px] font-semibold text-navy-950">{order.uniqueReference}</p>
+                  <p className="mt-1 truncate font-mono text-xs font-semibold text-navy-950">{order.uniqueReference}</p>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-start gap-2 rounded-lg border border-warn-200 bg-warn-50 p-2.5 text-[11px] text-navy-800">
+            <div className="flex items-start gap-2 rounded-lg border border-warn-200 bg-warn-50 p-2.5 text-xs text-navy-800">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn-700" />
               <p>
                 Send <strong>exact {order.expectedAmountDisplay} {order.tokenSymbol}</strong> on{" "}

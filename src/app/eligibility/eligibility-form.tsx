@@ -761,7 +761,7 @@ export function EligibilityForm() {
                       <div className="min-w-0 flex-1">
                         <p className="font-medium text-navy-950">{c.name}</p>
                         <p className="mt-0.5 truncate text-xs text-muted">{media.city}</p>
-                        <p className="mt-0.5 font-mono text-[11px] text-accent-600">{c.currency}</p>
+                        <p className="mt-0.5 font-mono text-xs text-accent-600">{c.currency}</p>
                       </div>
                       <span
                         className={cn(

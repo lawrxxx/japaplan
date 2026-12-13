@@ -53,7 +53,7 @@ export function SectionEyebrow({
     <p className={cn("inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.13em]", textColor, className)}>
       {accent === "dot" && <span className={cn("size-1.5 shrink-0 rounded-full", dotColor)} aria-hidden />}
       {accent === "number" && marker && (
-        <span className={cn("font-mono text-[11px] font-semibold tracking-normal opacity-80", iconColor)} aria-hidden>
+        <span className={cn("font-mono text-xs font-semibold tracking-normal opacity-80", iconColor)} aria-hidden>
           {marker}
         </span>
       )}
@@ -76,7 +76,7 @@ export function DestinationStamp({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border border-white/25 bg-navy-950/75 px-2.5 py-1 font-mono text-[11px] font-medium tracking-wider text-white backdrop-blur-sm",
+        "inline-flex items-center gap-1.5 rounded-md border border-white/25 bg-navy-950/75 px-2.5 py-1 font-mono text-xs font-medium tracking-wider text-white backdrop-blur-sm",
         className,
       )}
     >
@@ -94,7 +94,7 @@ export function DestinationStamp({
 export function RouteArcGraphic({ className }: { className?: string }) {
   return (
     <div className={cn("relative overflow-hidden rounded-2xl border bg-navy-950 p-5 text-white", className)}>
-      <div className="mb-3 flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-white/60">
+      <div className="mb-3 flex items-center justify-between text-xs font-mono uppercase tracking-wider text-white/60">
         <span className="inline-flex items-center gap-1.5">
           <Compass className="size-3.5 text-accent-200" /> 5 Destination Corridors
         </span>

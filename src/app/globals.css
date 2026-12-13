@@ -50,6 +50,8 @@
   /* layered editorial shadows */
   --shadow-card: 0 1px 2px rgb(11 31 42 / 0.04), 0 4px 12px -4px rgb(11 31 42 / 0.04);
   --shadow-raised: 0 2px 6px rgb(11 31 42 / 0.05), 0 14px 32px -12px rgb(11 31 42 / 0.12);
+  --shadow-soft: 0 1px 2px rgb(11 31 42 / 0.04), 0 2px 8px -2px rgb(11 31 42 / 0.05);
+  --shadow-elevated: 0 4px 10px rgb(11 31 42 / 0.06), 0 18px 40px -14px rgb(11 31 42 / 0.18);
   --shadow-editorial: 0 4px 12px rgb(11 31 42 / 0.06), 0 24px 48px -18px rgb(11 31 42 / 0.16);
 }
 
@@ -75,6 +77,27 @@
     font-family: var(--font-display);
     letter-spacing: -0.025em;
   }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  /* distinguishable 0 / O in numbers, references and codes */
+  code,
+  kbd,
+  samp,
+  pre,
+  .font-mono {
+    font-variant-numeric: slashed-zero;
+    font-feature-settings: "zero" 1;
+  }
+  blockquote,
+  q {
+    hanging-punctuation: first last;
+  }
   :focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
@@ -90,6 +113,28 @@
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+/* Eased (non-linear) photo scrims: dark only where text sits, no visible band. */
+.scrim-bottom {
+  background-image: linear-gradient(
+    to top,
+    rgb(11 31 42 / 0.86) 0%,
+    rgb(11 31 42 / 0.74) 14%,
+    rgb(11 31 42 / 0.55) 28%,
+    rgb(11 31 42 / 0.34) 44%,
+    rgb(11 31 42 / 0.16) 62%,
+    rgb(11 31 42 / 0.05) 80%,
+    rgb(11 31 42 / 0) 100%
+  );
+}
+
+/* Shadow tinted to the brand terracotta for buttons and cards on accent surfaces. */
+.shadow-accent-tint {
+  box-shadow: 0 1px 2px rgb(145 65 27 / 0.18), 0 8px 20px -8px rgb(145 65 27 / 0.45);
+}
+.shadow-navy-tint {
+  box-shadow: 0 2px 6px rgb(11 31 42 / 0.12), 0 24px 48px -20px rgb(11 31 42 / 0.45);
 }
 
 .card-interactive {

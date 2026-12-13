@@ -128,7 +128,7 @@ export function SiteHeader() {
         <Logo />
 
         {/* Desktop grouped navigation */}
-        <div ref={navRef} className="hidden items-center gap-1 md:flex" role="navigation" aria-label="Main">
+        <div ref={navRef} className="hidden items-center gap-1 lg:flex" role="navigation" aria-label="Main">
           {NAV_GROUPS.map((group) => {
             const isOpen = openDesktop === group.id;
             const isActive = group.matchPrefixes.some((p) => pathname.startsWith(p));
@@ -214,7 +214,7 @@ export function SiteHeader() {
 
         {/* Right Actions */}
         <div className="flex items-center gap-2">
-          <Button asChild variant="ghost" size="sm" className="hidden text-navy-700 sm:inline-flex">
+          <Button asChild variant="ghost" size="sm" className="hidden text-navy-700 lg:inline-flex">
             <Link href="/dashboard">
               <LayoutDashboard className="size-3.5" /> My plan
             </Link>
@@ -227,7 +227,7 @@ export function SiteHeader() {
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
+            className="lg:hidden"
             onClick={() => setMobileOpen((v) => !v)}
             aria-expanded={mobileOpen}
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
@@ -240,7 +240,7 @@ export function SiteHeader() {
       {/* Mobile grouped expandable menu */}
       {mobileOpen && (
         <nav
-          className="max-h-[calc(100vh-4rem)] overflow-y-auto border-t bg-white px-4 pb-6 pt-3 shadow-[var(--shadow-raised)] md:hidden"
+          className="max-h-[calc(100svh-4rem)] overflow-y-auto border-t bg-white px-4 pb-6 pt-3 shadow-[var(--shadow-raised)] lg:hidden"
           aria-label="Mobile"
         >
           <div className="divide-y">
@@ -289,7 +289,7 @@ export function SiteHeader() {
             })}
 
             <div className="space-y-1 py-2.5">
-              <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">My migration plan</p>
+              <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-muted">My migration plan</p>
               {[
                 { href: "/pricing", label: "Pricing (₦0 / ₦3,000)", icon: Tag },
                 { href: "/dashboard", label: "My dashboard", icon: LayoutDashboard },

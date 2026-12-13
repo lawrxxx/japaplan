@@ -236,7 +236,7 @@ export function CompareView() {
                   </div>
                   <div className="relative aspect-[16/8] w-full overflow-hidden rounded-xl bg-surface-2">
                     <Image src={media.image} alt={media.alt} fill sizes="(max-width: 640px) 100vw, 480px" className="object-cover" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-navy-950/75 via-navy-950/20 to-transparent" />
+                    <div className="absolute inset-0 scrim-bottom" />
                     <div className="absolute left-3 top-3">
                       <DestinationStamp code={country.code} coordinates={media.coordinates} />
                     </div>

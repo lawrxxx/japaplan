@@ -10,7 +10,7 @@ export const buttonVariants = cva(
       variant: {
         default: "bg-navy-950 text-white shadow-[0_1px_2px_rgba(11,31,42,0.18)] hover:bg-navy-800",
         brand: "bg-brand-600 text-white shadow-[0_2px_8px_rgba(15,110,82,0.22)] hover:bg-brand-700",
-        accent: "bg-accent-500 text-white shadow-[0_2px_8px_rgba(200,100,50,0.24)] hover:bg-accent-600",
+        accent: "bg-accent-500 text-white shadow-[0_1px_2px_rgba(145,65,27,0.2),0_8px_20px_-8px_rgba(145,65,27,0.5)] hover:bg-accent-600",
         outline: "border bg-white text-navy-950 shadow-[var(--shadow-card)] hover:bg-surface",
         secondary: "bg-surface-2 text-navy-950 hover:bg-[#e1dad0]",
         ghost: "text-navy-800 hover:bg-surface",
@@ -20,7 +20,7 @@ export const buttonVariants = cva(
       size: {
         default: "h-11 px-5",
         sm: "h-9 px-3.5 text-[13px]",
-        lg: "h-12 px-6 text-[15px]",
+        lg: "min-h-12 whitespace-normal px-6 py-2.5 text-center text-[15px] sm:h-12 sm:whitespace-nowrap sm:py-0",
         icon: "size-10",
       },
     },

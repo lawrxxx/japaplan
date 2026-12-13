@@ -45,7 +45,7 @@ export default function LicensingPage() {
         <div className="flex flex-wrap gap-3">
           <Button asChild variant="brand">
             <Link href="/eligibility">
-              Check your profile in the assessment <ArrowRight />
+              Check my profile <ArrowRight />
             </Link>
           </Button>
           <Button asChild variant="outline">

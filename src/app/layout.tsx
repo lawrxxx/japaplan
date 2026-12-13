@@ -20,7 +20,22 @@ export const metadata: Metadata = {
   },
   description:
     "Explore Canada, the UK, Australia, New Zealand and Germany. Get a free migration report showing where you could go, rough costs in naira and what to do next.",
-  metadataBase: process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL) : undefined,
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://japaplan.xyz"),
+  applicationName: "JapaPlan",
+  openGraph: {
+    type: "website",
+    siteName: "JapaPlan",
+    locale: "en_NG",
+    title: "JapaPlan: Your move abroad starts with a plan",
+    description:
+      "Compare Canada, the UK, Australia, New Zealand and Germany. Free migration report with visa routes, naira costs and next steps.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "JapaPlan: Your move abroad starts with a plan",
+    description:
+      "Compare Canada, the UK, Australia, New Zealand and Germany. Free migration report with visa routes, naira costs and next steps.",
+  },
 };
 
 export const viewport: Viewport = {

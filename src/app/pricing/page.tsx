@@ -51,7 +51,7 @@ function SamplePreview() {
     <div className="grid gap-4 lg:grid-cols-3">
       <Card>
         <CardContent className="p-5">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent-600">Requirements breakdown</p>
+          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent-600">Requirements breakdown</p>
           <p className="font-display mt-2 text-lg font-semibold text-navy-950">{p.name}</p>
           <p className="text-xs text-muted">{LEVEL_LABEL[a.level]} · preliminary check</p>
           <ul className="mt-3 space-y-1.5">
@@ -71,7 +71,7 @@ function SamplePreview() {
       </Card>
       <Card>
         <CardContent className="p-5">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent-600">Itemised relocation costs</p>
+          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent-600">Itemised relocation costs</p>
           <ul className="mt-3 space-y-2 text-sm">
             {groups.map((g) => (
               <li key={g.id} className="flex justify-between gap-3">
@@ -106,11 +106,11 @@ function SamplePreview() {
       </Card>
       <Card>
         <CardContent className="p-5">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent-600">Personalised roadmap</p>
+          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent-600">Personalised roadmap</p>
           <ol className="mt-3 space-y-2 text-sm">
             {tasks.map((x, i) => (
               <li key={x.id} className="flex gap-2">
-                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-surface font-mono text-[11px] text-navy-900">
+                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-surface font-mono text-xs text-navy-900">
                   {i + 1}
                 </span>{" "}
                 {x.title}
@@ -149,7 +149,7 @@ export default function PricingPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Free Report */}
           <div className="flex flex-col rounded-2xl border bg-white p-6 shadow-[var(--shadow-card)] sm:p-8">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Badge variant="outline">Option 1 · Starting point</Badge>
               <span className="font-mono text-xs text-muted">No card needed</span>
             </div>
@@ -175,7 +175,7 @@ export default function PricingPage() {
 
           {/* Full Migration Report */}
           <div className="flex flex-col rounded-2xl bg-navy-950 p-6 text-white shadow-[var(--shadow-elevated)] sm:p-8">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-600/25 px-3 py-1 text-xs font-medium text-brand-100">
                 Option 2 · Only paid product
               </span>

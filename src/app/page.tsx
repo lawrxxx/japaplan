@@ -177,10 +177,10 @@ export default function HomePage() {
                 sizes="(max-width: 1024px) 100vw, 48vw"
                 className="object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-navy-950/75 via-navy-950/15 to-transparent" />
+              <div className="absolute inset-0 scrim-bottom" />
               <div className="absolute inset-x-5 bottom-5 flex flex-wrap items-end justify-between gap-3 text-white">
                 <div>
-                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-accent-200">
+                  <p className="font-mono text-xs uppercase tracking-[0.14em] text-accent-200">
                     Migration planning dossier
                   </p>
                   <p className="font-display mt-1 text-xl font-medium">5 destinations · Official government sources</p>
@@ -199,9 +199,9 @@ export default function HomePage() {
                 { label: "Guides", value: `${MIGRATION_GUIDES.length}`, sub: "Plain English" },
               ].map((item) => (
                 <div key={item.label} className="rounded-xl border bg-white px-3.5 py-3 shadow-[var(--shadow-soft)]">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-muted">{item.label}</p>
+                  <p className="text-xs font-medium uppercase tracking-wider text-muted">{item.label}</p>
                   <p className="font-display mt-0.5 text-xl font-semibold text-navy-950">{item.value}</p>
-                  <p className="text-[11px] text-muted">{item.sub}</p>
+                  <p className="text-xs text-muted">{item.sub}</p>
                 </div>
               ))}
             </div>
@@ -246,7 +246,7 @@ export default function HomePage() {
                     <ArrowRight className="size-3.5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700" />
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-muted">{interest.description}</p>
-                  <p className="mt-2 font-mono text-[11px] text-accent-600">
+                  <p className="mt-2 font-mono text-xs text-accent-600">
                     {interest.countries.slice(0, 3).map(countryName).join(" · ")}
                     {interest.countries.length > 3 ? ` +${interest.countries.length - 3}` : ""}
                   </p>
@@ -325,8 +325,8 @@ export default function HomePage() {
                 sizes="(max-width: 1024px) 100vw, 55vw"
                 className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-navy-950/75 via-navy-950/15 to-transparent" />
-              <span className="absolute left-4 top-4 rounded-md bg-navy-950/75 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+              <div className="absolute inset-0 scrim-bottom" />
+              <span className="absolute left-4 top-4 rounded-md bg-navy-950/75 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm">
                 {GUIDE_CATEGORY_LABEL[leadGuide.category]}
               </span>
             </div>
@@ -367,7 +367,7 @@ export default function HomePage() {
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 text-[11px]">
+                    <div className="flex items-center gap-2 text-xs">
                       <span className="font-semibold uppercase tracking-wider text-accent-600">
                         {GUIDE_CATEGORY_LABEL[g.category]}
                       </span>
@@ -411,7 +411,7 @@ export default function HomePage() {
                   <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface text-brand-700">
                     <s.icon className="size-5" />
                   </span>
-                  <span className="font-mono text-[11px] font-semibold text-accent-600">{s.step}</span>
+                  <span className="font-mono text-xs font-semibold text-accent-600">{s.step}</span>
                 </div>
                 <div>
                   <h3 className="font-display text-lg font-semibold text-navy-950">{s.title}</h3>
@@ -464,7 +464,7 @@ export default function HomePage() {
                   </span>
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent-600">
+                      <span className="font-mono text-xs font-semibold uppercase tracking-wider text-accent-600">
                         {c.name}
                       </span>
                       <span className="text-xs text-muted">· {label}</span>
@@ -500,7 +500,7 @@ export default function HomePage() {
           <div className="mt-9 grid gap-6 lg:grid-cols-2">
             {/* Free Report Card */}
             <div className="flex flex-col rounded-2xl border bg-white p-6 shadow-[var(--shadow-card)] sm:p-8">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Badge variant="outline">Option 1 · Starting point</Badge>
                 <span className="font-mono text-xs text-muted">No payment needed</span>
               </div>
@@ -528,7 +528,7 @@ export default function HomePage() {
 
             {/* Full Migration Report Card: Deep Forest-Navy Editorial Contrast */}
             <div className="flex flex-col rounded-2xl bg-navy-950 p-6 text-white shadow-[var(--shadow-elevated)] sm:p-8">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-600/25 px-3 py-1 text-xs font-medium text-brand-100">
                   Option 2 · Complete plan
                 </span>

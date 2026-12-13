@@ -61,7 +61,7 @@ function TaskDetails({ task, pathway, open }: { task: { stage: RoadmapStageId; t
             ))}
           </div>
         )}
-        <p className="text-[11px] text-muted">General guidance. Check the official page for the current rules, fees and timings.</p>
+        <p className="text-xs text-muted">General guidance. Check the official page for the current rules, fees and timings.</p>
       </div>
     </details>
   );

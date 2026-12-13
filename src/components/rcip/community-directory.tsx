@@ -66,7 +66,7 @@ function CommunityCard({ c, preferred, onPrefer }: { c: RcipCommunity; preferred
             Official application instructions <ExternalLink className="size-3" />
           </a>
         </div>
-        <button type="button" onClick={onPrefer} className="text-xs font-medium text-brand-700 hover:underline">
+        <button type="button" onClick={onPrefer} className="-my-1 py-2 text-left text-xs font-medium text-brand-700 hover:underline">
           {preferred ? "Remove as my preferred community" : "Set as my preferred community"}
         </button>
       </CardContent>

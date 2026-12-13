@@ -380,7 +380,7 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
                                 {cost.grandTotalNgn > 0 ? formatNaira(cost.grandTotalNgn) : "Confirm on official site"}
                               </strong>
                             </p>
-                            <p className="pt-0.5 text-[11px]">
+                            <p className="pt-0.5 text-xs">
                               Includes fees, tests, flights{cost.hasProofOfFunds ? " & held living funds" : ""} (rates dated {formatDate(cost.ratesDate)}).
                             </p>
                           </div>
@@ -426,7 +426,7 @@ export default async function CountryPage({ params }: { params: Promise<{ slug: 
                     href={`/guides/${g.slug}`}
                     className="group flex flex-col rounded-xl border bg-white p-4 transition-all hover:border-brand-600/40 hover:shadow-[var(--shadow-soft)]"
                   >
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-semibold uppercase tracking-wider text-accent-600">
                         {GUIDE_CATEGORY_LABEL[g.category]}
                       </span>

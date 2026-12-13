@@ -435,7 +435,7 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent-600">
+                      <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent-600">
                         {countryName(a.country)}
                         {a.verifiedOn ? ` · Checked ${formatDate(a.verifiedOn)}` : ""}
                       </p>
@@ -489,13 +489,13 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                                 <div className="space-y-0.5">
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     <strong className="text-navy-950">{c.factor}</strong>
-                                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", DETAILED_BADGE_STYLE[ds])}>
+                                    <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", DETAILED_BADGE_STYLE[ds])}>
                                       {DETAILED_STATUS_LABEL[ds]}
                                     </span>
                                   </div>
                                   <p className="text-navy-800">{c.detail}</p>
                                   {c.evidenceNeeded && (
-                                    <p className="text-[11px] text-muted">Evidence to confirm: {c.evidenceNeeded}</p>
+                                    <p className="text-xs text-muted">Evidence to confirm: {c.evidenceNeeded}</p>
                                   )}
                                 </div>
                               </li>
@@ -521,13 +521,13 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                                 <div className="space-y-0.5">
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     <strong className="text-navy-950">{c.factor}</strong>
-                                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", DETAILED_BADGE_STYLE[ds])}>
+                                    <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", DETAILED_BADGE_STYLE[ds])}>
                                       {DETAILED_STATUS_LABEL[ds]}
                                     </span>
                                   </div>
                                   <p className="text-muted">{c.detail}</p>
                                   {c.evidenceNeeded && (
-                                    <p className="text-[11px] text-navy-700">Evidence to confirm: {c.evidenceNeeded}</p>
+                                    <p className="text-xs text-navy-700">Evidence to confirm: {c.evidenceNeeded}</p>
                                   )}
                                 </div>
                               </li>
@@ -626,7 +626,7 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                   <Badge variant="warn">{g.statusLabel}</Badge>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-navy-800">{g.recommendation}</p>
-                {g.evidenceNeeded && <p className="mt-1 text-[11px] text-muted">Evidence needed: {g.evidenceNeeded}</p>}
+                {g.evidenceNeeded && <p className="mt-1 text-xs text-muted">Evidence needed: {g.evidenceNeeded}</p>}
               </div>
             ))}
           </CardContent>
@@ -793,7 +793,7 @@ export function ReportContent({ report }: { report: PremiumReport }) {
                                 )}
                                 <span>
                                   <strong className="block font-medium text-navy-950">{entry.item}</strong>
-                                  {entry.note && <span className="mt-0.5 block text-[11px] text-muted">{entry.note}</span>}
+                                  {entry.note && <span className="mt-0.5 block text-xs text-muted">{entry.note}</span>}
                                 </span>
                               </button>
                             </li>

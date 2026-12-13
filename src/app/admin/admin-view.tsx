@@ -443,7 +443,7 @@ export function AdminView() {
                           <p className="mt-1 font-medium text-navy-900">{EDUCATION_LABEL[l.profile.education]}</p>
                         )}
                         {l.profile && hasRegulatedProfession(l.profile) && (
-                          <p className="mt-0.5 text-[11px] text-navy-700">
+                          <p className="mt-0.5 text-xs text-navy-700">
                             {professionalFieldDisplay(l.profile)} · {registrationSummary(l.profile)}
                           </p>
                         )}
@@ -460,7 +460,7 @@ export function AdminView() {
                           {l.emailDeliveryStatus ?? "pending"}
                         </Badge>
                         {l.emailDeliveryError && (
-                          <p className="mt-1 max-w-[180px] truncate text-[11px] text-danger-600" title={l.emailDeliveryError}>
+                          <p className="mt-1 max-w-[180px] truncate text-xs text-danger-600" title={l.emailDeliveryError}>
                             {l.emailDeliveryError}
                           </p>
                         )}
@@ -531,7 +531,7 @@ export function AdminView() {
                 <tbody className="divide-y">
                   {(data.purchases ?? []).slice(0, 20).map((p) => (
                     <tr key={p.id}>
-                      <td className="px-4 py-3 font-mono text-[11px] text-navy-950">{p.reference}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-navy-950">{p.reference}</td>
                       <td className="px-4 py-3 text-navy-800">{p.email || "Not provided"}</td>
                       <td className="px-4 py-3 text-muted">{p.productId}</td>
                       <td className="px-4 py-3 font-medium tabular-nums text-navy-950">
@@ -571,10 +571,10 @@ export function AdminView() {
                   <span className="font-medium uppercase text-navy-950">{d.channel}</span> · <span className="text-navy-800">{d.step}</span> ·{" "}
                   <span className="text-muted">{d.to}</span>
                   {typeof d.attemptCount === "number" && d.attemptCount > 1 && (
-                    <span className="ml-2 text-[11px] text-muted">(attempt {d.attemptCount})</span>
+                    <span className="ml-2 text-xs text-muted">(attempt {d.attemptCount})</span>
                   )}
                   {d.subject && <p className="text-muted">{d.subject}</p>}
-                  {d.error && <p className="text-[11px] text-danger-600">{d.error}</p>}
+                  {d.error && <p className="text-xs text-danger-600">{d.error}</p>}
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant={deliveryBadgeVariant(d.status)}>{d.status}</Badge>

@@ -487,15 +487,15 @@ export function PathwaysExplorer() {
                     sizes="(max-width: 768px) 100vw, 50vw"
                     className="object-cover"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-navy-950/85 via-navy-950/35 to-transparent" />
+                  <div className="absolute inset-0 scrim-bottom" />
                   <div className="absolute inset-x-4 bottom-3 flex items-end justify-between gap-2 text-white">
                     <div>
-                      <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent-200">
+                      <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent-200">
                         {countryName(p.country)}
                       </p>
                       <h3 className="font-display text-lg font-semibold leading-snug text-white">{p.name}</h3>
                     </div>
-                    <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
+                    <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium text-white backdrop-blur-sm">
                       {requirementBadgeLabel(p)}
                     </span>
                   </div>
@@ -538,7 +538,7 @@ export function PathwaysExplorer() {
                         <p className="mt-0.5 font-semibold tabular-nums text-navy-950">
                           {cost.grandTotalNgn > 0 ? formatNaira(cost.grandTotalNgn) : "Confirm on official site"}
                         </p>
-                        <p className="text-[10px] text-muted">
+                        <p className="text-xs text-muted">
                           {cost.hasProofOfFunds ? "Incl. held living funds" : "Fees + relocation est."}
                         </p>
                       </div>
