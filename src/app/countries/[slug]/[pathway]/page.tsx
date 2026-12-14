@@ -16,6 +16,7 @@ import { Disclaimer } from "@/components/site/disclaimer";
 import { formatDate, formatMoney, formatNaira } from "@/lib/utils";
 import { pathwayGuides } from "@/data/pathway-guides";
 import { Term } from "@/components/site/term";
+import { JourneyTimeline } from "@/components/site/journey-timeline";
 import { DEFAULT_RATES, toNaira } from "@/lib/rates";
 import { officialFeeAmount, pathwayCostSummary } from "@/lib/costs";
 import { CostFigures } from "@/components/site/cost-figures";
@@ -273,6 +274,15 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
               </p>
             )}
           </Block>
+
+          <Card id="journey" className="scroll-mt-24">
+            <CardHeader>
+              <CardTitle className="font-display text-xl">From this visa to citizenship</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <JourneyTimeline p={p} />
+            </CardContent>
+          </Card>
 
           <Block n={2} id="who" title="Who it may suit">
             {g && (

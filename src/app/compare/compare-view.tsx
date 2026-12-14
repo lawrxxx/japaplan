@@ -17,6 +17,8 @@ import { useEntitlements } from "@/lib/payments-client";
 import { pathwayCostSummary } from "@/lib/costs";
 import { formatMoney, formatNaira } from "@/lib/utils";
 import type { CountrySlug } from "@/lib/types";
+import { citizenshipByCountry } from "@/data/citizenship";
+import { RouteCompare } from "./route-compare";
 
 const INDEPENDENT_NO_OFFER_EXCLUDE = new Set([
   "family",
@@ -120,6 +122,20 @@ const FREE_ROWS: { label: string; get: (c: CountrySlug) => React.ReactNode }[] =
         <p className="mt-0.5 text-xs text-muted">Expenses plus required proof of funds, with arrival costs counted once. Items still to confirm are not included.</p>
       </div>
     ),
+  },
+  {
+    label: "Path to citizenship",
+    get: (c) => {
+      const info = citizenshipByCountry[c];
+      return (
+        <div>
+          <p>{info.checkedOn ? info.summary : "Not yet confirmed by JapaPlan."}</p>
+          <a className="text-xs text-brand-700 hover:underline" href={info.source.url} target="_blank" rel="noopener noreferrer">
+            {info.source.label} ↗
+          </a>
+        </div>
+      );
+    },
   },
   {
     label: "Regulated professions & licensing",
@@ -268,6 +284,8 @@ export function CompareView() {
           </p>
         </CardContent>
       </Card>
+
+      <RouteCompare />
 
       {!unlocked && (
         <LockedFeatureCard

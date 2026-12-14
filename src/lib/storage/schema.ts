@@ -45,6 +45,8 @@ export interface LocalState {
     whatsapp: string;
     storageNoticeDismissed: boolean;
     compare: [string, string];
+    /** Pathway slugs picked for the route comparison (up to 3). */
+    compareRoutes: string[];
   };
 }
 
@@ -104,7 +106,7 @@ export function initialState(): LocalState {
     receipts: [],
     pending: [],
     latestReportToken: "",
-    preferences: { firstName: "", email: "", whatsapp: "", storageNoticeDismissed: false, compare: ["canada", "united-kingdom"] },
+    preferences: { firstName: "", email: "", whatsapp: "", storageNoticeDismissed: false, compare: ["canada", "united-kingdom"], compareRoutes: [] },
   };
 }
 
@@ -176,5 +178,6 @@ export function migrate(raw: unknown): LocalState {
   if (!Array.isArray(merged.pending)) merged.pending = [];
   if (!Array.isArray(merged.savedCalculations)) merged.savedCalculations = [];
   if (!Array.isArray(merged.profile.interestedCountries)) merged.profile.interestedCountries = [];
+  if (!Array.isArray(merged.preferences.compareRoutes)) merged.preferences.compareRoutes = [];
   return merged;
 }
