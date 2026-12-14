@@ -932,3 +932,16 @@ export function profileCompleteness(p: MigrationProfile): number {
   return Math.round((fields.filter(Boolean).length / fields.length) * 100);
 }
 
+
+/**
+ * Routes the applicant currently looks closer to than `current`: only routes with a better
+ * match level, in assessAll's ranking order. Empty when `current` is already strong/possible.
+ */
+export function closestAlternatives(profile: MigrationProfile, current: Pathway, limit = 3): PathwayAssessment[] {
+  const order: Record<MatchLevel, number> = { strong: 0, possible: 1, "needs-work": 2, "not-yet": 3 };
+  const base = assessPathway(profile, current).level;
+  if (order[base] <= order.possible) return [];
+  return assessAll(profile)
+    .filter((a) => a.pathwaySlug !== current.slug && order[a.level] < order[base])
+    .slice(0, limit);
+}

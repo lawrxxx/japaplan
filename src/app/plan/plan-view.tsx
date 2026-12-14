@@ -11,11 +11,12 @@ import { Alert } from "@/components/ui/alert";
 import { NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PurchaseButton } from "@/components/premium/purchase-dialog";
+import { LockedFeatureCard } from "@/components/premium/locked-feature-card";
 import { Disclaimer } from "@/components/site/disclaimer";
 import { LEVEL_STYLE } from "@/components/site/assessment-ui";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
 import { useEntitlements, generateReport } from "@/lib/payments-client";
-import { assessAll, assessPathway, LEVEL_LABEL, profileCompleteness } from "@/lib/eligibility";
+import { assessAll, assessPathway, broadEligibilityLabel, closestAlternatives, LEVEL_LABEL, profileCompleteness } from "@/lib/eligibility";
 import { evaluateBudgetGap, householdFromApplicants, householdFromProfile, pathwayCostSummary } from "@/lib/costs";
 import { pathways, getPathway } from "@/data/pathways";
 import { countryName } from "@/data/countries";
@@ -51,7 +52,8 @@ export function PlanView() {
     const all = assessAll(profile);
     const realistic = all.filter((x) => x.level === "strong" || x.level === "possible").length;
     const gaps = a.checks.filter((c) => c.outcome !== "met").length;
-    return { a, cost, gap, t: cost.totals, realistic, gaps };
+    const alternatives = closestAlternatives(profile, pathway);
+    return { a, cost, gap, t: cost.totals, realistic, gaps, alternatives };
   }, [pathway, profile, calculator]);
 
   if (!hydrated) return <div className="h-[500px] animate-pulse rounded-2xl bg-surface" aria-busy="true" />;
@@ -170,6 +172,10 @@ export function PlanView() {
             </Card>
           </div>
 
+          {preview.alternatives.length > 0 && (
+            <ClosestAlternatives current={pathway.shortName} alternatives={preview.alternatives} unlocked={ent.has("bundle")} />
+          )}
+
           <Card className="overflow-hidden border-navy-950">
             <div className="grid gap-0 md:grid-cols-[1.3fr_1fr]">
               <div className="p-6 sm:p-8">
@@ -226,6 +232,64 @@ export function PlanView() {
       )}
 
       <Disclaimer />
+    </div>
+  );
+}
+
+function AlternativeRow({ a }: { a: ReturnType<typeof closestAlternatives>[number] }) {
+  const p = getPathway(a.pathwaySlug)!;
+  const gaps = a.checks.filter((c) => c.outcome !== "met").length;
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+      <div>
+        <p className="font-medium text-navy-950">
+          {countryName(p.country)}: {p.shortName}
+        </p>
+        <p className="text-sm text-muted">
+          {broadEligibilityLabel(a)} · {gaps ? `${gaps} requirement(s) to prepare` : "No obvious gaps in your answers"}
+        </p>
+      </div>
+      <Button variant="outline" size="sm" onClick={() => update((s) => ({ ...s, selectedPathway: p.slug, profile: { ...s.profile, preferredCountry: p.country } }))}>
+        See my numbers
+      </Button>
+    </li>
+  );
+}
+
+/** First alternative is free; the rest are only rendered for Full Migration Report owners. */
+function ClosestAlternatives({
+  current,
+  alternatives,
+  unlocked,
+}: {
+  current: string;
+  alternatives: ReturnType<typeof closestAlternatives>;
+  unlocked: boolean;
+}) {
+  const [first, ...rest] = alternatives;
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Routes you may be closer to</CardTitle>
+          <CardDescription>
+            Based on your answers, these look like a better fit right now than {current}. Preliminary only, not an eligibility decision.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="space-y-3">
+            <AlternativeRow a={first} />
+            {unlocked && rest.map((a) => <AlternativeRow key={a.pathwaySlug} a={a} />)}
+          </ul>
+        </CardContent>
+      </Card>
+      {!unlocked && rest.length > 0 && (
+        <LockedFeatureCard
+          title={`${rest.length} more route${rest.length > 1 ? "s" : ""} you may be closer to`}
+          description="See every closer alternative we found for your profile, with what to prepare for each."
+          highlights={["All closer routes across 5 countries", "Requirements to prepare for each", "Costs in naira"]}
+        />
+      )}
     </div>
   );
 }
