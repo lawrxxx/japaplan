@@ -122,7 +122,7 @@ describe("Server-verified PDF download API endpoints", () => {
   beforeEach(() => {
     clearVerificationCacheForTests();
     tmpFile = path.join(os.tmpdir(), `japaplan-pdf-test-${Date.now()}-${Math.random().toString(16).slice(2)}.json`);
-    process.env.JAPAPLAN_STORE_FILE = tmpFile;
+    process.env.JAPAPLAN_DATA_FILE = tmpFile;
     delete process.env.DATABASE_URL;
     delete process.env.NEON_DATABASE_URL;
     delete process.env.POSTGRES_URL;
