@@ -643,3 +643,16 @@ export function formatCostLineAmount(line: CostLine, formatNairaFn: (n: number) 
   return formatNairaFn(line.amountNgn);
 }
 
+
+export interface SavingsPlan {
+  remainingNgn: number;
+  months: number;
+  monthlyNgn: number;
+}
+
+/** Monthly saving needed to reach `targetNgn` within `months` (minimum 1), starting from `savedNgn`. */
+export function savingsPlan(targetNgn: number, savedNgn: number, months: number): SavingsPlan {
+  const m = Math.max(1, Math.round(months || 0));
+  const remainingNgn = Math.max(0, Math.round(targetNgn - Math.max(0, savedNgn || 0)));
+  return { remainingNgn, months: m, monthlyNgn: Math.ceil(remainingNgn / m) };
+}

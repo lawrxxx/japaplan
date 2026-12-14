@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
-import { NativeSelect } from "@/components/ui/input";
+import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PurchaseButton } from "@/components/premium/purchase-dialog";
 import { LockedFeatureCard } from "@/components/premium/locked-feature-card";
@@ -17,7 +17,7 @@ import { LEVEL_STYLE } from "@/components/site/assessment-ui";
 import { update, useAppState, useHydrated } from "@/lib/storage/local-store";
 import { useEntitlements, generateReport } from "@/lib/payments-client";
 import { assessAll, assessPathway, broadEligibilityLabel, closestAlternatives, LEVEL_LABEL, profileCompleteness } from "@/lib/eligibility";
-import { evaluateBudgetGap, householdFromApplicants, householdFromProfile, pathwayCostSummary } from "@/lib/costs";
+import { evaluateBudgetGap, savingsPlan, householdFromApplicants, householdFromProfile, pathwayCostSummary } from "@/lib/costs";
 import { pathways, getPathway } from "@/data/pathways";
 import { countryName } from "@/data/countries";
 import { products } from "@/data/products";
@@ -172,6 +172,8 @@ export function PlanView() {
             </Card>
           </div>
 
+          <SavingsPlanCard key={pathway.slug} targetNgn={preview.t.grand} budgetNgn={profile.budgetNgn ?? 0} defaultMonths={pathway.planningMonths[0]} />
+
           {preview.alternatives.length > 0 && (
             <ClosestAlternatives current={pathway.shortName} alternatives={preview.alternatives} unlocked={ent.has("bundle")} />
           )}
@@ -291,5 +293,47 @@ function ClosestAlternatives({
         />
       )}
     </div>
+  );
+}
+
+function SavingsPlanCard({ targetNgn, budgetNgn, defaultMonths }: { targetNgn: number; budgetNgn: number; defaultMonths: number }) {
+  const [saved, setSaved] = useState(String(budgetNgn || ""));
+  const [months, setMonths] = useState(String(Math.max(1, defaultMonths)));
+  const plan = savingsPlan(targetNgn, Number(saved.replace(/[^0-9]/g, "")), Number(months));
+  const readyBy = new Date();
+  readyBy.setMonth(readyBy.getMonth() + plan.months);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg">Your savings plan</CardTitle>
+        <CardDescription>How much to put aside each month to reach your financial preparation target.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4 sm:grid-cols-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="sp-saved">Already saved (₦)</Label>
+          <Input id="sp-saved" inputMode="numeric" value={saved} onChange={(e) => setSaved(e.target.value)} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="sp-months">Months to get ready</Label>
+          <Input id="sp-months" type="number" min={1} max={120} value={months} onChange={(e) => setMonths(e.target.value)} />
+        </div>
+        <div className="rounded-xl bg-surface p-4">
+          {plan.remainingNgn === 0 ? (
+            <p className="font-medium text-navy-950">Your savings already cover this target.</p>
+          ) : (
+            <>
+              <p className="text-sm text-muted">Save about</p>
+              <p className="text-2xl font-semibold tabular-nums">{formatNaira(plan.monthlyNgn)}/month</p>
+              <p className="text-xs text-muted">
+                {formatNaira(plan.remainingNgn)} to go · ready by {readyBy.toLocaleDateString("en-NG", { month: "long", year: "numeric" })}
+              </p>
+            </>
+          )}
+        </div>
+        <p className="text-xs text-muted sm:col-span-3">
+          Uses today&apos;s planning exchange rates. Fees and rates change, so recheck your target before you apply.
+        </p>
+      </CardContent>
+    </Card>
   );
 }
