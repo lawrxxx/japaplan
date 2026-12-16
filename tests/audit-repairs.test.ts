@@ -88,7 +88,7 @@ describe("Priority 1: Migration recommendation engine repairs", () => {
     expect(freeSlugs).toContain("de-opportunity-card");
     expect(freeSlugs).not.toContain("canada-family-sponsorship");
     expect(freeSlugs).not.toContain("de-self-employment");
-    expect(free.lockedPreview.pathwaysAnalysed).toBeLessThan(50);
+    expect(free.lockedPreview.pathwaysAnalysed).toBeLessThan(51); // 50 once Australia skilled migration was added
     expect(free.nextSteps.some((s) => /funding gap/i.test(s))).toBe(true);
 
     // Full report includes all 4 key skilled routes for Canada & Germany

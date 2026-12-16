@@ -1,5 +1,6 @@
 import "server-only";
 
+import { buildAuSkilledFree } from "@/lib/au-skilled-report";
 import type { CountrySlug, MigrationProfile } from "@/lib/types";
 import type { CountryRecommendation, FreeReport } from "@/lib/report-types";
 import { DISCLAIMER } from "@/lib/report-types";
@@ -290,6 +291,7 @@ export function buildFreeReport(input: { firstName: string; profile: MigrationPr
       },
     },
     nextSteps,
+    australiaSkilled: targetCountries.length === 0 || targetCountries.includes("australia") ? buildAuSkilledFree(profile) : undefined,
     lockedPreview: {
       countriesCompared: countries.length,
       pathwaysAnalysed: allEligibleRanked.length,

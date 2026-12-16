@@ -57,6 +57,14 @@ export const pathwayGuides: Record<string, PathwayGuide> = {
     leadsTo: "Temporary. Some graduates can switch to other routes afterwards, subject to the rules at the time.",
     terms: ["cas", "licensed-sponsor", "proof-of-funds", "ihs", "tb-test"],
   },
+  "australia-skilled-migration": {
+    meaning:
+      "One check across Australia's main skilled visas. Some are points-tested and need no employer (189, 190, 491); others need an Australian employer (494, 482, 186). They all start with an occupation on the right list and a skills assessment.",
+    whoItsFor: ["Skilled workers with an occupation on Australia's lists", "People who want to see which skilled visa fits before paying for a skills assessment"],
+    notFor: ["People who need certainty: meeting the requirements doesn't guarantee an invitation or a visa", "People whose occupation isn't on any skilled list"],
+    leadsTo: "Permanent residence directly (189, 190, 186), or after 3 years in regional Australia through subclass 191 (491, 494), if eligible.",
+    terms: ["skills-assessment", "eoi", "skillselect", "points-test", "immiaccount"],
+  },
   "australia-skilled-independent-189": {
     meaning:
       "A permanent visa for skilled workers who are invited by Australia based on points. You don't need a job offer or a sponsor, but you need a positive skills assessment and enough points.",

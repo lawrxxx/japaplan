@@ -227,7 +227,7 @@ export interface EligibilityRules {
   occupations?: OccupationGroup[];
   pointsTest?: "canada-fsw" | "australia-skilled";
   /** Use a pathway-specific assessment instead of the generic checks (see src/lib/rcip-assessment.ts). */
-  assessment?: "rcip";
+  assessment?: "rcip" | "au-skilled";
 }
 
 export interface Pathway {
@@ -360,7 +360,28 @@ export interface MigrationProfile {
   targetMonths: number;
   /** Answers only asked for Canada's Rural Community Immigration Program. */
   rcip?: RcipAnswers;
+  /** Answers only asked for Australia skilled migration (see src/lib/au-skilled-assessment.ts). */
+  auSkilled?: AuSkilledAnswers;
   updatedAt: string;
+}
+
+export interface AuSkilledAnswers {
+  /** ANZSCO code from src/data/au-skilled.ts, or "" when not chosen / not listed. */
+  anzsco: string;
+  skillsAssessment: "positive" | "applied" | "no" | "";
+  /** Registration or licence to work, for regulated occupations. */
+  registration: "yes" | "applied" | "no" | "";
+  /** Years of skilled work in Australia in the last 10 years. */
+  australianExperienceYears: number | null;
+  partner: "skilled" | "competent-english" | "neither" | "citizen-or-pr" | "";
+  /** Extra points claims the applicant says they can prove. */
+  extras: ("specialist-education" | "australian-study" | "professional-year" | "community-language" | "regional-study")[];
+  /** Open to state or regional nomination. */
+  nomination: "190" | "491" | "either" | "no" | "";
+  /** Preferred state or territory code, or "". */
+  state: string;
+  /** Is the job offer (if any) in regional Australia? */
+  offerRegional: "yes" | "no" | "unsure" | "";
 }
 
 export type YesNoUnsure = "yes" | "no" | "unsure" | "";

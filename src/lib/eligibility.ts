@@ -14,6 +14,7 @@ import { isPathwayRecommendable, pathways, pathwayStatusOf, PROGRAM_STATUS_LABEL
 import { DEFAULT_RATES } from "./rates";
 import { householdFromProfile, minimumOfficialNgn } from "./costs";
 import { assessRcip } from "./rcip-assessment";
+import { assessAuSkilled, auSkilledPoints } from "./au-skilled-assessment";
 import {
   EDUCATION_LABEL,
   hasRegulatedProfession,
@@ -211,8 +212,20 @@ export function australiaPoints(p: MigrationProfile): PointsEstimate {
   };
 }
 
+const AU_LINE_MAX: Record<string, number> = { Age: 30, English: 20, "Skilled work experience": 20, Qualifications: 20, Partner: 10 };
+
 export function pointsFor(p: MigrationProfile, pathway: Pathway): PointsEstimate | null {
   if (pathway.rules.pointsTest === "canada-fsw") return canadaFswPoints(p);
+  if (pathway.rules.assessment === "au-skilled") {
+    const a = auSkilledPoints(p);
+    return {
+      system: "australia-skilled",
+      total: a.base,
+      passMark: a.passMark,
+      lines: [...a.lines.map((l) => ({ factor: l.factor, points: l.points, max: AU_LINE_MAX[l.factor] ?? l.points, note: l.note })), { factor: "State nomination (190) / regional nomination (491)", points: 0, max: 15, note: `+5 for 190 (${a.with190} total), +15 for 491 (${a.with491} total).` }],
+      sourceUrl: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/skilled-independent-189/points-table",
+    };
+  }
   if (pathway.rules.pointsTest === "australia-skilled") return australiaPoints(p);
   return null;
 }
@@ -325,6 +338,10 @@ function withDetailedStatus(c: EligibilityCheck, profile: MigrationProfile): Eli
 }
 
 export function assessPathway(profile: MigrationProfile, pathway: Pathway): PathwayAssessment {
+  if (pathway.rules.assessment === "au-skilled") {
+    const res = assessAuSkilled(profile, pathway);
+    return { ...res, checks: res.checks.map((c) => withDetailedStatus(c, profile)) };
+  }
   if (pathway.rules.assessment === "rcip") {
     const rcipRes = assessRcip(profile, pathway);
     return {

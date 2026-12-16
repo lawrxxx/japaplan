@@ -29,6 +29,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { getCommunity } from "@/data/rcip";
+import { AuSkilledReport } from "@/components/au-skilled/au-skilled-views";
 import type { DetailedCheckStatus } from "@/lib/types";
 
 const DETAILED_BADGE_STYLE: Record<DetailedCheckStatus, string> = {
@@ -637,6 +638,7 @@ export function ReportContent({ report }: { report: PremiumReport }) {
       )}
 
       {report.rcip && <RcipReport section={report.rcip} />}
+      {report.auSkilled && <AuSkilledReport section={report.auSkilled} />}
 
       {/* 5. Estimated migration costs */}
       {report.budget && (

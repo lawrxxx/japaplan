@@ -46,6 +46,7 @@ import { suggestEmailCorrection } from "@/lib/email-typo";
 import { cn, formatDate, formatNaira } from "@/lib/utils";
 import { update } from "@/lib/storage/local-store";
 import type { MigrationProfile } from "@/lib/types";
+import { AuSkilledFreeCard } from "@/components/au-skilled/au-skilled-views";
 
 type EmailStatus = "queued" | "accepted" | "delivered" | "bounced" | "failed" | "simulated" | "unconfigured" | null;
 
@@ -802,6 +803,8 @@ export function ReportTokenView({ token }: { token: string }) {
                   ))}
                 </CardContent>
               </Card>
+
+              {r.australiaSkilled && <AuSkilledFreeCard s={r.australiaSkilled} />}
 
               {/* 4. Broad cost estimate (range only, no itemised table) */}
               <Card id="free-costs" className="scroll-mt-24">

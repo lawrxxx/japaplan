@@ -104,6 +104,8 @@ export interface FreeReport {
     };
   };
   nextSteps: string[];
+  /** Australia skilled migration summary, when Australia is one of the user's countries. */
+  australiaSkilled?: AuSkilledFreeSummary;
   lockedPreview: {
     countriesCompared: number;
     pathwaysAnalysed: number;
@@ -193,6 +195,48 @@ export interface RoadmapSection {
   documents: string[];
 }
 
+export interface AuSkilledFreeSummary {
+  occupationTitle: string | null;
+  /** Lists the occupation is on, e.g. ["MLTSSL", "CSOL"]. */
+  occupationLists: string[];
+  englishLabel: string;
+  points: { base: number; with190: number; with491: number; passMark: number; incomplete: boolean };
+  /** Subclasses that may suit, e.g. ["189", "190"]. */
+  suitable: string[];
+  missingCount: number;
+  checkedOn: string;
+}
+
+export interface AuSkilledSection {
+  occupation: { title: string; anzsco: string; lists: string[]; visas: string[]; authorities: { code: string; name: string }[] } | null;
+  englishLabel: string;
+  points: { lines: { factor: string; points: number; note?: string }[]; base: number; with190: number; with491: number; passMark: number; incomplete: boolean };
+  visas: {
+    subclass: string;
+    name: string;
+    kind: string;
+    statusLabel: string;
+    status: string;
+    points: number | null;
+    blockers: string[];
+    todo: string[];
+    rules: string[];
+    chargeAud: number;
+    chargeNgn: number;
+    householdChargeAud: number;
+    householdChargeNgn: number;
+    source: SourceLink;
+  }[];
+  regulation: { registeredBy: string; howItWorks: string[] } | null;
+  states: { code: string; name: string; url: string; preferred: boolean }[];
+  missing: string[];
+  nextSteps: { title: string; link?: SourceLink }[];
+  announced: { pageUpdated: string; points: string[]; source: SourceLink };
+  rateNote: string;
+  checkedOn: string;
+  sources: SourceLink[];
+}
+
 export interface RcipSection {
   verdict: AssessmentVerdict;
   gaps: {
@@ -238,6 +282,7 @@ export interface PremiumReport {
   roadmap?: RoadmapSection;
   settlementAndRisks?: SettlementAndRisksSection;
   rcip?: RcipSection;
+  auSkilled?: AuSkilledSection;
   sources: SourceLink[];
   dataset: { compiledOn: string; basis: string };
   disclaimer: string;

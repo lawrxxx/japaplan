@@ -18,6 +18,7 @@ import { buildCostLines, defaultCalculatorState, describeHousehold, householdFro
 import { mapStage, stagesFor, standardTasks } from "@/lib/roadmap";
 import { COMMUNITY_STATUS_LABEL, RCIP_COMMUNITIES, RCIP_LINKS, RCIP_REQUIREMENTS, RCIP_TRANSITION, getCommunity } from "@/data/rcip";
 import { RCIP_FACTORS, emptyRcipAnswers } from "@/lib/rcip-assessment";
+import { buildAuSkilledSection } from "@/lib/au-skilled-report";
 import { DEFAULT_RATES, RATE_SOURCE_NOTE } from "@/lib/rates";
 import { randomId } from "@/lib/utils";
 import { actionsFor } from "@/lib/next-actions";
@@ -536,6 +537,10 @@ export function buildPremiumReport(input: {
     roadmap: has("roadmap") ? buildRoadmap(profile, chosen) : undefined,
     settlementAndRisks,
     rcip: chosen.rules.assessment === "rcip" && has("eligibility_report") ? buildRcipSection(profile, chosen) : undefined,
+    auSkilled:
+      has("eligibility_report") && (chosen.rules.assessment === "au-skilled" || (chosen.country === "australia" && Boolean(profile.auSkilled?.anzsco)))
+        ? buildAuSkilledSection(profile, input.calculator?.rates ?? DEFAULT_RATES)
+        : undefined,
     sources: [...sourceMap.values()],
     dataset: { compiledOn: DATASET_COMPILED_ON, basis: DATASET_BASIS },
     disclaimer: DISCLAIMER,

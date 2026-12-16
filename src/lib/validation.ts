@@ -140,6 +140,19 @@ export const profileSchema = z.object({
       settlementFundsNgn: z.number().min(0).max(1e12).nullable(),
     })
     .optional(),
+  auSkilled: z
+    .object({
+      anzsco: z.string().max(10),
+      skillsAssessment: z.enum(["positive", "applied", "no", ""]),
+      registration: z.enum(["yes", "applied", "no", ""]),
+      australianExperienceYears: z.number().min(0).max(50).nullable(),
+      partner: z.enum(["skilled", "competent-english", "neither", "citizen-or-pr", ""]),
+      extras: z.array(z.enum(["specialist-education", "australian-study", "professional-year", "community-language", "regional-study"])).max(5),
+      nomination: z.enum(["190", "491", "either", "no", ""]),
+      state: z.string().max(5),
+      offerRegional: z.enum(["yes", "no", "unsure", ""]),
+    })
+    .optional(),
 }).superRefine((p, ctx) => {
   if (p.age != null && p.experienceYears != null && p.age >= 16) {
     const maxPlausible = Math.max(0, p.age - 14);

@@ -578,6 +578,52 @@ export function buildReportPdfBuffer(
     }
   }
 
+  // ==================== AUSTRALIA SKILLED MIGRATION (WHEN APPLICABLE) ====================
+  if (report.auSkilled) {
+    const a = report.auSkilled;
+    heading("Australia skilled migration");
+    text(`Rules checked with Home Affairs on ${a.checkedOn}. Preliminary only: this does not guarantee a skills assessment, invitation, nomination or visa.`, { size: 8.8, color: MUTED, gap: 4 });
+    if (a.occupation) {
+      text(`${a.occupation.title} (ANZSCO ${a.occupation.anzsco})`, { bold: true, size: 10.5, gap: 2 });
+      bullet(`Lists: ${a.occupation.lists.join(", ")}`);
+      bullet(`Listed for subclasses: ${a.occupation.visas.join(", ")}`);
+      bullet(`Assessing authority: ${a.occupation.authorities.map((x) => x.name).join(" or ")}`);
+    } else text("Occupation not chosen yet, so the occupation lists were not checked.", { size: 9, gap: 3 });
+    if (a.regulation) {
+      text("Registration and skills assessment are separate steps", { bold: true, size: 9.8, gap: 2 });
+      for (const x of a.regulation.howItWorks) bullet(x, MUTED);
+    }
+    y += 4;
+    text("Estimated points", { bold: true, size: 10.5, gap: 3 });
+    a.points.lines.forEach((l, i) => kvRow(l.factor, String(l.points), { shade: i % 2 === 1, rightWidth: 60 }));
+    text(`Total: ${a.points.base} (189), ${a.points.with190} with state nomination (190), ${a.points.with491} with regional nomination (491). Pass mark ${a.points.passMark}.`, { bold: true, size: 9.5, gap: 6 });
+
+    text("Visa by visa", { bold: true, size: 10.5, gap: 3 });
+    for (const v of a.visas) {
+      ensure(48);
+      subheading(v.name, v.statusLabel, NAVY);
+      for (const x of v.blockers) bullet(x, NAVY, 10);
+      for (const x of v.todo) bullet(x, MUTED, 10);
+      text(`Visa charge: AUD ${v.chargeAud.toLocaleString()} (about ${ngn(v.chargeNgn)}) for you; AUD ${v.householdChargeAud.toLocaleString()} (about ${ngn(v.householdChargeNgn)}) for your household.`, { size: 8.8, indent: 6, gap: 2 });
+      linkLine(v.source.label, v.source.url, { indent: 10, size: 8, gap: 4 });
+    }
+    text(a.rateNote, { size: 8.5, color: MUTED, gap: 6 });
+
+    if (a.missing.length) {
+      text("Missing requirements", { bold: true, size: 10.5, gap: 3 });
+      for (const x of a.missing) bullet(x);
+    }
+    text("Next steps", { bold: true, size: 10.5, gap: 3 });
+    a.nextSteps.forEach((x, i) => bullet(`${i + 1}. ${x.title}`));
+    y += 4;
+    text("State and territory nomination agencies", { bold: true, size: 10.5, gap: 3 });
+    for (const st of a.states) linkLine(`${st.name}${st.preferred ? " (your choice)" : ""}`, st.url, { indent: 6, size: 8.5, gap: 2 });
+    y += 4;
+    text(`Announced changes (not part of the rules above; page updated ${a.announced.pageUpdated})`, { bold: true, size: 10.5, gap: 3 });
+    for (const x of a.announced.points) bullet(x, MUTED);
+    linkLine(a.announced.source.label, a.announced.source.url, { indent: 6, size: 8, gap: 6 });
+  }
+
   // ==================== 6. COST BREAKDOWN ====================
   if (report.budget) {
     const b = report.budget;

@@ -22,6 +22,7 @@ import { officialFeeAmount, pathwayCostSummary } from "@/lib/costs";
 import { CostFigures } from "@/components/site/cost-figures";
 import { stagesFor } from "@/lib/roadmap";
 import { RcipLanding } from "@/components/rcip/rcip-landing";
+import { AuSkilledLiveCheck } from "@/components/au-skilled/au-skilled-live-check";
 
 export function generateStaticParams() {
   return pathways.map((p) => ({ slug: p.country, pathway: p.slug }));
@@ -274,6 +275,12 @@ export default async function PathwayPage({ params }: { params: Promise<{ slug: 
               </p>
             )}
           </Block>
+
+          {p.rules.assessment === "au-skilled" && (
+            <div id="au-check" className="scroll-mt-24">
+              <AuSkilledLiveCheck />
+            </div>
+          )}
 
           <Card id="journey" className="scroll-mt-24">
             <CardHeader>

@@ -38,6 +38,8 @@ import {
   isPostSecondaryEducation,
 } from "@/lib/qualifications";
 import { emptyRcipAnswers } from "@/lib/rcip-assessment";
+import { emptyAuSkilledAnswers } from "@/lib/au-skilled-assessment";
+import { AU_OCCUPATIONS, AU_SKILLED_PATHWAY_SLUG, AU_STATE_AGENCIES, auRegulationFor, getAuOccupation } from "@/data/au-skilled";
 import { RCIP_COMMUNITIES, RCIP_PATHWAY_SLUG } from "@/data/rcip";
 import { SCORE_HINT, SCORE_OPTIONS, TEST_NAME } from "@/lib/language";
 import { countries } from "@/data/countries";
@@ -55,6 +57,7 @@ import type {
   ProfessionalBackground,
   QualificationDetails,
   RcipAnswers,
+  AuSkilledAnswers,
   SponsorshipDetails,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -335,6 +338,19 @@ export function EligibilityForm() {
       },
     }));
 
+  const au: AuSkilledAnswers = { ...emptyAuSkilledAnswers(), ...(profile.auSkilled ?? {}) };
+  const setAu = <K extends keyof AuSkilledAnswers>(key: K, value: AuSkilledAnswers[K]) =>
+    update((s) => ({
+      ...s,
+      profile: {
+        ...s.profile,
+        auSkilled: { ...emptyAuSkilledAnswers(), ...(s.profile.auSkilled ?? {}), [key]: value },
+        updatedAt: new Date().toISOString(),
+      },
+    }));
+  const toggleAuExtra = (x: AuSkilledAnswers["extras"][number]) =>
+    setAu("extras", au.extras.includes(x) ? au.extras.filter((e) => e !== x) : [...au.extras, x]);
+
   const qualDetails: QualificationDetails = {
     exactTitle: "",
     fieldOfStudy: "",
@@ -470,6 +486,8 @@ export function EligibilityForm() {
     set("familyInDestination", nextList);
   };
 
+  const auFocus = params.get("pathway") === AU_SKILLED_PATHWAY_SLUG || state.selectedPathway === AU_SKILLED_PATHWAY_SLUG;
+  const auSelected = auFocus || selectedCountries.includes("australia");
   const rcipFocus = params.get("pathway") === RCIP_PATHWAY_SLUG || state.selectedPathway === RCIP_PATHWAY_SLUG;
   const germanySelected = selectedCountries.length === 0 || selectedCountries.includes("germany");
 
@@ -590,7 +608,7 @@ export function EligibilityForm() {
             interestedCountries: selectedCountries,
             preferredCountry: selectedCountries[0] ?? "",
           },
-          pathwaySlug: rcipFocus ? RCIP_PATHWAY_SLUG : state.selectedPathway,
+          pathwaySlug: rcipFocus ? RCIP_PATHWAY_SLUG : auFocus ? AU_SKILLED_PATHWAY_SLUG : state.selectedPathway,
           calculator: state.calculator,
           existingReportToken: state.latestReportToken || undefined,
         }),
@@ -606,7 +624,7 @@ export function EligibilityForm() {
         return;
       }
 
-      const topPathway = rcipFocus ? RCIP_PATHWAY_SLUG : data.freeReport?.possibleOptions?.[0]?.pathwaySlug || state.selectedPathway;
+      const topPathway = rcipFocus ? RCIP_PATHWAY_SLUG : auFocus ? AU_SKILLED_PATHWAY_SLUG : data.freeReport?.possibleOptions?.[0]?.pathwaySlug || state.selectedPathway;
       const topCountry = getPathway(topPathway)?.country ?? selectedCountries[0] ?? "";
       update((s) => ({
         ...s,
@@ -1617,6 +1635,125 @@ export function EligibilityForm() {
                   )}
                 </div>
               </details>
+
+              {auSelected && (
+                <details className="rounded-xl border bg-surface p-4" open={auFocus}>
+                  <summary className="cursor-pointer text-sm font-semibold text-navy-950">Australia skilled migration details (optional)</summary>
+                  <p className="mt-2 text-xs text-muted">
+                    These answers let us check your occupation against Australia&apos;s official lists and estimate your points for subclasses 189, 190 and 491.
+                  </p>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <Field
+                        label="Your nominated occupation"
+                        htmlFor="au-occ"
+                        hint="Pick the closest match. If yours isn't here, check the official skilled occupation list."
+                      >
+                        <NativeSelect id="au-occ" value={au.anzsco} onChange={(e) => setAu("anzsco", e.target.value)}>
+                          <option value="">Not listed / not sure</option>
+                          {AU_OCCUPATIONS.map((o) => (
+                            <option key={o.anzsco} value={o.anzsco}>
+                              {o.title} ({o.anzsco})
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </Field>
+                    </div>
+                    <Field label="Skills assessment" htmlFor="au-sa">
+                      <NativeSelect id="au-sa" value={au.skillsAssessment} onChange={(e) => setAu("skillsAssessment", e.target.value as AuSkilledAnswers["skillsAssessment"])}>
+                        <option value="">Not sure</option>
+                        <option value="positive">I have a positive assessment</option>
+                        <option value="applied">Applied, waiting for the result</option>
+                        <option value="no">Not started</option>
+                      </NativeSelect>
+                    </Field>
+                    {(() => {
+                      const occ = getAuOccupation(au.anzsco);
+                      const reg = occ ? auRegulationFor(occ) : null;
+                      if (!reg) return null;
+                      return (
+                        <Field label="Registration or licence to work in Australia" htmlFor="au-reg" hint={`Registered by ${reg.registeredBy}.`}>
+                          <NativeSelect id="au-reg" value={au.registration} onChange={(e) => setAu("registration", e.target.value as AuSkilledAnswers["registration"])}>
+                            <option value="">Not sure</option>
+                            <option value="yes">I have it</option>
+                            <option value="applied">Applied</option>
+                            <option value="no">Not started</option>
+                          </NativeSelect>
+                        </Field>
+                      );
+                    })()}
+                    <Field label="Years of skilled work in Australia (last 10 years)" htmlFor="au-exp">
+                      <Input
+                        id="au-exp"
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={50}
+                        value={au.australianExperienceYears ?? ""}
+                        onChange={(e) => setAu("australianExperienceYears", e.target.value === "" ? null : Math.max(0, Math.min(50, Number(e.target.value))))}
+                        placeholder="0"
+                      />
+                    </Field>
+                    {!["single", "divorced", "widowed"].includes(profile.maritalStatus) && (
+                      <Field label="Your partner" htmlFor="au-partner">
+                        <NativeSelect id="au-partner" value={au.partner} onChange={(e) => setAu("partner", e.target.value as AuSkilledAnswers["partner"])}>
+                          <option value="">Not sure / no partner</option>
+                          <option value="skilled">Under 45, competent English and a skills assessment</option>
+                          <option value="competent-english">Has competent English</option>
+                          <option value="citizen-or-pr">Is an Australian citizen or permanent resident</option>
+                          <option value="neither">None of these</option>
+                        </NativeSelect>
+                      </Field>
+                    )}
+                    <Field label="Open to state or regional nomination?" htmlFor="au-nom">
+                      <NativeSelect id="au-nom" value={au.nomination} onChange={(e) => setAu("nomination", e.target.value as AuSkilledAnswers["nomination"])}>
+                        <option value="">Not sure</option>
+                        <option value="either">Yes, state (190) or regional (491)</option>
+                        <option value="190">State nomination (190) only</option>
+                        <option value="491">Regional (491) only</option>
+                        <option value="no">No</option>
+                      </NativeSelect>
+                    </Field>
+                    <Field label="Preferred state or territory (optional)" htmlFor="au-state">
+                      <NativeSelect id="au-state" value={au.state} onChange={(e) => setAu("state", e.target.value)}>
+                        <option value="">No preference</option>
+                        {AU_STATE_AGENCIES.map((st) => (
+                          <option key={st.code} value={st.code}>
+                            {st.name}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </Field>
+                    {profile.hasJobOffer === "yes" && (
+                      <Field label="Is your Australian job offer in regional Australia?" htmlFor="au-regional">
+                        <NativeSelect id="au-regional" value={au.offerRegional} onChange={(e) => setAu("offerRegional", e.target.value as AuSkilledAnswers["offerRegional"])}>
+                          <option value="">Not sure</option>
+                          <option value="yes">Yes</option>
+                          <option value="no">No</option>
+                          <option value="unsure">Don&apos;t know</option>
+                        </NativeSelect>
+                      </Field>
+                    )}
+                    <fieldset className="space-y-2 sm:col-span-2">
+                      <legend className="text-sm font-medium text-navy-950">Extra points you can prove (tick any)</legend>
+                      {(
+                        [
+                          ["australian-study", "Australian degree, diploma or trade qualification (Australian study requirement)"],
+                          ["specialist-education", "Australian master's or doctorate by research in a STEM field"],
+                          ["professional-year", "Professional Year in Australia"],
+                          ["community-language", "NAATI community language credential"],
+                          ["regional-study", "Studied and lived in regional Australia"],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <label key={id} className="flex min-h-11 items-start gap-2 text-sm text-navy-900">
+                          <input type="checkbox" className="mt-1 size-4" checked={au.extras.includes(id)} onChange={() => toggleAuExtra(id)} />
+                          <span>{label}</span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  </div>
+                </details>
+              )}
 
               {rcipFocus && (
                 <div className="space-y-4 rounded-xl border bg-surface p-4">
