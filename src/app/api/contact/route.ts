@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { emailSchema } from "@/lib/validation";
+import { isEmailDisabled, sendEmail } from "@/lib/server/email";
+import { serverSupportInbox } from "@/lib/site-config";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { badRequest, handleError, json, readJson } from "@/lib/server/http";
 import { recordAnalyticsEvent } from "@/lib/server/store";
@@ -30,6 +32,15 @@ const contactSchema = z.object({
   website: z.string().max(100).optional().default(""),
 });
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export async function POST(req: Request) {
   if (!rateLimit(clientKey(req, "contact"), 5)) {
     return json(
@@ -56,6 +67,9 @@ export async function POST(req: Request) {
       });
     }
 
+    const topicLabel = TOPIC_LABELS[topic] ?? "Support enquiry";
+    const supportInbox = serverSupportInbox();
+
     await recordAnalyticsEvent({
       name: "contact_submitted",
       email,
@@ -63,13 +77,57 @@ export async function POST(req: Request) {
       meta: {
         channel: "support_form",
         topic,
-        topicLabel: TOPIC_LABELS[topic] ?? "Support enquiry",
         ticketId,
-        // Email forwarding is switched off, so the message itself is kept with the event for support.
-        name,
-        message,
+        // Kept so support can still read the message while email forwarding is switched off.
+        ...(isEmailDisabled() ? { name, message } : {}),
       },
     }).catch(() => {});
+
+    if (supportInbox && !isEmailDisabled()) {
+      const subject = `[JapaPlan Support ${ticketId}] ${topicLabel}`;
+      const text = [
+        `Ticket ID: ${ticketId}`,
+        `Topic: ${topicLabel}`,
+        `From: ${name} <${email}>`,
+        ...(reference ? [`Payment / report reference: ${reference}`] : []),
+        "",
+        "Message:",
+        message,
+      ].join("\n");
+      const html = `
+        <div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#111827;max-width:600px;">
+          <h2 style="margin:0 0 12px;">JapaPlan Support Request (${escapeHtml(ticketId)})</h2>
+          <p><strong>Topic:</strong> ${escapeHtml(topicLabel)}<br/>
+          <strong>Name:</strong> ${escapeHtml(name)}<br/>
+          <strong>Reply email:</strong> ${escapeHtml(email)}${
+            reference ? `<br/><strong>Reference:</strong> ${escapeHtml(reference)}` : ""
+          }</p>
+          <hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0;"/>
+          <p style="white-space:pre-wrap;">${escapeHtml(message)}</p>
+        </div>
+      `;
+
+      const sendRes = await sendEmail({
+        to: supportInbox,
+        replyTo: email,
+        subject,
+        text,
+        html,
+        idempotencyKey: `support-${ticketId}`,
+      });
+
+      if (!sendRes.ok && sendRes.status !== "simulated") {
+        console.error("[contact] Support email forward failed", { ticketId, status: sendRes.status });
+        return json(
+          {
+            ok: false,
+            error:
+              "We could not forward your message right now. Please try again in a few minutes, or use Restore purchases on the Settings page if this is about an existing payment.",
+          },
+          502,
+        );
+      }
+    }
 
     return json({
       ok: true,

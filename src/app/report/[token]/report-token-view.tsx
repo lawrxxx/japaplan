@@ -42,11 +42,13 @@ import { COUNTRY_MEDIA } from "@/data/country-media";
 import type { FreeReport, PremiumReport } from "@/lib/report-types";
 import { products } from "@/data/products";
 import { downloadFreeReportPdf, downloadTokenReportPdf, tokenReportPdfUrls } from "@/lib/pdf";
+import { suggestEmailCorrection } from "@/lib/email-typo";
 import { cn, formatDate, formatNaira } from "@/lib/utils";
 import { update } from "@/lib/storage/local-store";
 import type { MigrationProfile } from "@/lib/types";
 import { AuSkilledFreeCard } from "@/components/au-skilled/au-skilled-views";
 
+type EmailStatus = "queued" | "accepted" | "delivered" | "bounced" | "failed" | "simulated" | "unconfigured" | null;
 
 interface AccessResponse {
   token: string;
@@ -58,8 +60,54 @@ interface AccessResponse {
   unlocked: boolean;
   unlockedReference: string | null;
   fullReport: PremiumReport | null;
+  emailEnabled?: boolean;
+  emailDeliveryStatus?: EmailStatus;
+  emailDeliveryError?: string | null;
   createdAt: string;
   error?: string;
+}
+
+function emailStatusCopy(status: EmailStatus, email: string, error?: string | null) {
+  switch (status) {
+    case "delivered":
+      return {
+        tone: "success" as const,
+        title: `Report link delivered to ${email}`,
+        detail: "Sent from reports@japaplan.xyz. If you do not see it in your main inbox, check your Spam or Promotions folder.",
+      };
+    case "accepted":
+    case "queued":
+      return {
+        tone: "success" as const,
+        title: `Report link sent to ${email}`,
+        detail: "Sent from reports@japaplan.xyz. Check your Inbox, Spam, or Promotions folder in a moment, or resend below.",
+      };
+    case "simulated":
+      return {
+        tone: "info" as const,
+        title: `Preview mode (no live email sent to ${email})`,
+        detail: "Copy your report link above to keep it handy while running in local preview mode.",
+      };
+    case "unconfigured":
+      return {
+        tone: "warn" as const,
+        title: `Email delivery is temporarily paused`,
+        detail: "Your report is safely loaded here. Copy this page link so you do not lose it.",
+      };
+    case "bounced":
+    case "failed":
+      return {
+        tone: "warn" as const,
+        title: `We could not deliver your report email to ${email}`,
+        detail: error || "Check your email address below to fix a typo, try resending, or copy this link directly.",
+      };
+    default:
+      return {
+        tone: "info" as const,
+        title: `Your report is saved at this secure link`,
+        detail: `Use Resend to send another copy to ${email}, update your email address, or copy this page link directly.`,
+      };
+  }
 }
 
 const ADDITIONAL_PAID_BENEFITS = [
@@ -102,6 +150,11 @@ export function ReportTokenView({ token }: { token: string }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState<string>("");
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [newEmailInput, setNewEmailInput] = useState("");
+  const [updatingEmail, setUpdatingEmail] = useState(false);
   const [freePdfBusy, setFreePdfBusy] = useState(false);
   const [freePdfNotice, setFreePdfNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -194,6 +247,109 @@ export function ReportTokenView({ token }: { token: string }) {
     );
   };
 
+  const resendEmail = async () => {
+    if (!data) return;
+    setResending(true);
+    setResendFeedback("");
+    try {
+      const refParam = new URLSearchParams(window.location.search).get("ref") || data.unlockedReference || undefined;
+      const res = await fetch("/api/reports/resend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: data.token, ref: refParam }),
+      });
+      const body = (await res.json()) as {
+        ok?: boolean;
+        status?: EmailStatus;
+        error?: string;
+      };
+      if (body.status) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                emailDeliveryStatus: body.status ?? prev.emailDeliveryStatus,
+                emailDeliveryError: body.error ?? null,
+              }
+            : prev,
+        );
+      }
+      if (!res.ok) {
+        setResendFeedback(body.error || "Could not resend the email right now.");
+      } else if (body.status === "accepted" || body.status === "delivered") {
+        setResendFeedback(`A fresh copy has been sent to ${data.email}.`);
+      } else if (body.status === "simulated") {
+        setResendFeedback("Email delivery was simulated in this test environment.");
+      } else {
+        setResendFeedback(body.error || "Email delivery is not active right now. Copy your link above instead.");
+      }
+    } catch {
+      setResendFeedback("Network error while resending. Please try again.");
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const updateEmailAndResend = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!data) return;
+    const candidate = newEmailInput.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(candidate)) {
+      setResendFeedback("Please enter a valid email address.");
+      return;
+    }
+    setUpdatingEmail(true);
+    setResendFeedback("");
+    try {
+      const refParam = new URLSearchParams(window.location.search).get("ref") || data.unlockedReference || undefined;
+      const res = await fetch("/api/reports/update-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: data.token, email: candidate, ref: refParam }),
+      });
+      const body = (await res.json()) as {
+        ok?: boolean;
+        email?: string;
+        token?: string;
+        status?: EmailStatus;
+        message?: string;
+        error?: string;
+      };
+      if (body.email) {
+        const nextTok = body.token || data.token;
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                email: body.email!,
+                token: nextTok,
+                emailDeliveryStatus: body.status ?? prev.emailDeliveryStatus,
+                emailDeliveryError: body.ok ? null : body.error ?? null,
+              }
+            : prev,
+        );
+        update((s) => ({
+          ...s,
+          latestReportToken: nextTok,
+          preferences: { ...s.preferences, email: body.email! },
+        }));
+        if (nextTok !== data.token && typeof window !== "undefined") {
+          window.history.replaceState(null, "", `/report/${encodeURIComponent(nextTok)}${window.location.search}`);
+        }
+      }
+      if (!res.ok || !body.ok) {
+        setResendFeedback(body.error || "Could not send to the updated email right now.");
+      } else {
+        setResendFeedback(body.message || `Email updated to ${candidate} and a fresh report link was sent.`);
+        setEditingEmail(false);
+      }
+    } catch {
+      setResendFeedback("Network error while updating your email. Please try again.");
+    } finally {
+      setUpdatingEmail(false);
+    }
+  };
+
   if (loading) {
     return (
       <Card className="mx-auto max-w-2xl text-center" aria-busy="true">
@@ -232,6 +388,7 @@ export function ReportTokenView({ token }: { token: string }) {
   const checkoutHref = `/checkout?product=bundle&report=${encodeURIComponent(data.token)}`;
   const topCountrySlug = r.countriesWorthExploring[0]?.country ?? "canada";
   const topMedia = COUNTRY_MEDIA[topCountrySlug];
+  const emailInfo = emailStatusCopy(data.emailDeliveryStatus ?? null, data.email, data.emailDeliveryError);
 
   // Full Migration Report (server-verified purchase; zero upgrade cards or sticky bars)
   if (data.unlocked && data.fullReport) {
@@ -439,7 +596,7 @@ export function ReportTokenView({ token }: { token: string }) {
               </div>
             </section>
 
-            {/* PDF download: reports are delivered as PDF downloads only (no email). */}
+            {/* PDF download of the free report (always available). */}
             <div className="space-y-3 rounded-2xl border bg-surface p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3 text-sm">
@@ -460,6 +617,98 @@ export function ReportTokenView({ token }: { token: string }) {
                 </Alert>
               )}
             </div>
+
+            {/* Email delivery status, resend and email correction: hidden while email is switched off. */}
+            {data.emailEnabled !== false && (
+              <>
+              {/* Honest Email Delivery Status Bar + Resend + Email Correction */}
+              <div
+                className={cn(
+                  "space-y-3 rounded-2xl border p-4",
+                  emailInfo.tone === "success"
+                    ? "border-brand-200 bg-brand-50/60"
+                    : emailInfo.tone === "warn"
+                      ? "border-warn-200 bg-warn-50"
+                      : "bg-surface",
+                )}
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    {emailInfo.tone === "success" ? (
+                      <CheckCircle2 className="mt-0.5 size-4.5 shrink-0 text-brand-700" />
+                    ) : emailInfo.tone === "warn" ? (
+                      <AlertCircle className="mt-0.5 size-4.5 shrink-0 text-warn-700" />
+                    ) : (
+                      <Mail className="mt-0.5 size-4.5 shrink-0 text-navy-700" />
+                    )}
+                    <div className="text-sm">
+                      <p className="font-medium text-navy-950">{emailInfo.title}</p>
+                      <p className="mt-0.5 text-xs text-muted">{emailInfo.detail}</p>
+                      {resendFeedback && <p className="mt-1 text-xs font-medium text-navy-900">{resendFeedback}</p>}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <Button variant="outline" size="sm" onClick={resendEmail} disabled={resending} className="bg-white">
+                      {resending ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                      {resending ? "Sending..." : "Resend email"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setEditingEmail((v) => !v);
+                        setNewEmailInput(data.email);
+                        setResendFeedback("");
+                      }}
+                    >
+                      {editingEmail ? "Cancel" : "Change email"}
+                    </Button>
+                  </div>
+                </div>
+
+                {editingEmail && (
+                  <form onSubmit={updateEmailAndResend} className="border-t pt-3">
+                    <p className="text-xs font-medium text-navy-900">
+                      Entered the wrong email? Update it below and we will send your saved report link there right away without redoing your assessment.
+                    </p>
+                    <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                      <Input
+                        type="email"
+                        value={newEmailInput}
+                        onChange={(e) => setNewEmailInput(e.target.value)}
+                        placeholder="your-correct-email@example.com"
+                        aria-label="Updated email address"
+                        className="bg-white"
+                        required
+                      />
+                      <Button type="submit" size="sm" variant="brand" disabled={updatingEmail} className="shrink-0">
+                        {updatingEmail ? <Loader2 className="animate-spin" /> : <Mail />}
+                        {updatingEmail ? "Updating..." : "Update & resend"}
+                      </Button>
+                    </div>
+                    {(() => {
+                      const suggestion = suggestEmailCorrection(newEmailInput);
+                      if (!suggestion) return null;
+                      return (
+                        <p className="mt-1.5 text-xs text-warn-700" role="status">
+                          Did you mean{" "}
+                          <button
+                            type="button"
+                            onClick={() => setNewEmailInput(suggestion)}
+                            className="font-semibold text-brand-700 underline"
+                          >
+                            {suggestion}
+                          </button>
+                          ?
+                        </p>
+                      );
+                    })()}
+                  </form>
+                )}
+              </div>
+              </>
+            )}
 
             {/* SECTION 2: Free Migration Report (All 5 sections preserved cleanly) */}
             <div className="space-y-6" aria-label="Free migration report">

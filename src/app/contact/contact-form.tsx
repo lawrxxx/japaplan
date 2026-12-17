@@ -113,7 +113,7 @@ export function ContactForm() {
           <NativeSelect id="contact-topic" value={topic} onChange={(e) => setTopic(e.target.value as Topic)}>
             <option value="payment">Payment or report unlock issue</option>
             <option value="refund">Refund request</option>
-            <option value="report">Report link or PDF download</option>
+            <option value="report">Report link or email delivery</option>
             <option value="data-error">Outdated immigration fee or rule</option>
             <option value="privacy">Privacy or data deletion request</option>
             <option value="other">General question</option>

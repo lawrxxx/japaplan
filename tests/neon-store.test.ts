@@ -26,6 +26,7 @@ vi.mock("@neondatabase/serverless", () => ({
   neon: vi.fn(() => createMockSql()),
 }));
 
+import { verifyResendWebhookSignature } from "@/lib/server/email-webhook";
 import { buildFreeReport } from "@/lib/server/free-report-builder";
 import {
   getDeliveries,
@@ -41,6 +42,7 @@ import {
   updatePurchaseStatus,
   upsertLead,
 } from "@/lib/server/store";
+import { POST as emailWebhookPost } from "@/app/api/email/webhook/route";
 import type { MigrationProfile } from "@/lib/types";
 
 const SAMPLE_PROFILE: MigrationProfile = {
@@ -224,6 +226,105 @@ describe("Purchase lifecycle & Resend webhook verification (local fallback store
     expect(unlocked?.unlockedReference).toBe("chk_pass_002");
   });
 
+  it("verifies Resend Svix webhook signatures and updates email delivery status + deliveredAt", async () => {
+    const rawSecret = crypto.randomBytes(24).toString("base64");
+    const whsec = `whsec_${rawSecret}`;
+    const payload = JSON.stringify({
+      type: "email.delivered",
+      data: { email_id: "re_test_email_999" },
+    });
+    const headers = signSvix(payload, whsec);
+
+    expect(
+      verifyResendWebhookSignature(
+        payload,
+        {
+          svixId: headers["svix-id"],
+          svixTimestamp: headers["svix-timestamp"],
+          svixSignature: headers["svix-signature"],
+        },
+        whsec,
+      ),
+    ).toBe(true);
+
+    // Tampered body fails.
+    expect(
+      verifyResendWebhookSignature(
+        `${payload} `,
+        {
+          svixId: headers["svix-id"],
+          svixTimestamp: headers["svix-timestamp"],
+          svixSignature: headers["svix-signature"],
+        },
+        whsec,
+      ),
+    ).toBe(false);
+
+    // Expired timestamp (>300s old) fails.
+    const staleHeaders = signSvix(payload, whsec, "msg_old", Math.floor(Date.now() / 1000) - 600);
+    expect(
+      verifyResendWebhookSignature(
+        payload,
+        {
+          svixId: staleHeaders["svix-id"],
+          svixTimestamp: staleHeaders["svix-timestamp"],
+          svixSignature: staleHeaders["svix-signature"],
+        },
+        whsec,
+      ),
+    ).toBe(false);
+
+    // Seed a lead + accepted delivery, then hit the real webhook POST route.
+    const lead = await upsertLead({
+      firstName: "Tunde",
+      email: "tunde@example.com",
+      interestedCountries: ["united-kingdom"],
+      profile: SAMPLE_PROFILE,
+      pathwaySlug: "uk-skilled-worker",
+      calculator: null,
+      assessmentCompleted: true,
+      emailMarketingConsent: false,
+      whatsappConsent: false,
+    });
+    await markFollowupSent(lead.id, "immediate", {
+      channel: "email",
+      step: "immediate",
+      leadId: lead.id,
+      to: lead.email,
+      subject: "Your JapaPlan migration report is ready",
+      preview: "Free report link",
+      status: "accepted",
+      providerId: "re_test_email_999",
+    });
+
+    process.env.RESEND_WEBHOOK_SECRET = whsec;
+
+    const badRes = await emailWebhookPost(
+      new Request("https://japaplan.xyz/api/email/webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers, "svix-signature": "v1,invalid" },
+        body: payload,
+      }),
+    );
+    expect(badRes.status).toBe(400);
+
+    const okRes = await emailWebhookPost(
+      new Request("https://japaplan.xyz/api/email/webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: payload,
+      }),
+    );
+    expect(okRes.status).toBe(200);
+    const body = (await okRes.json()) as { received: boolean; updated: boolean; status: string };
+    expect(body).toEqual({ received: true, updated: true, status: "delivered" });
+
+    const deliveries = await getDeliveries(10);
+    expect(deliveries[0]?.status).toBe("delivered");
+    expect(deliveries[0]?.deliveredAt).toBeTruthy();
+    const leads = await listLeads();
+    expect(leads[0]?.emailDeliveryStatus).toBe("delivered");
+  });
 });
 
 describe("Neon PostgreSQL store delegation (mocked @neondatabase/serverless)", () => {

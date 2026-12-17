@@ -1,4 +1,5 @@
 import { isAdminRequest } from "@/lib/server/admin-auth";
+import { isEmailConfigured } from "@/lib/server/email";
 import { isWhatsappConfigured } from "@/lib/server/whatsapp";
 import { getAnalyticsSummary, getDeliveries, listLeads, listPurchases, storeDriver } from "@/lib/server/store";
 import { handleError, json } from "@/lib/server/http";
@@ -55,6 +56,7 @@ export async function GET(req: Request) {
       purchases,
       status: {
         storeDriver: storeDriver(),
+        emailConfigured: isEmailConfigured(),
         whatsappConfigured: isWhatsappConfigured(),
       },
     });
