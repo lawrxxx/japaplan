@@ -11,7 +11,6 @@ import {
   markFreeReportViewed,
   recordAnalyticsEvent,
 } from "@/lib/server/store";
-import { sanitizeEmailErrorForUser } from "@/lib/server/email";
 import { handleError, json } from "@/lib/server/http";
 
 export const runtime = "nodejs";
@@ -19,7 +18,7 @@ export const runtime = "nodejs";
 /**
  * Fetches a user's saved report by secure token so it works across devices and after closing the browser.
  * Supports both store-backed tokens (`rpt_...`) and tamper-proof stateless signed tokens (`rpt_s_...`)
- * so emailed links work permanently on Vercel even with zero database configured.
+ * so saved links work permanently on Vercel even with zero database configured.
  *
  * Free report is always returned. Full report is ONLY unlocked and returned when a Bachs payment
  * reference is verified server-side (and, when supplied via `?ref=`, matches the report owner's email).
@@ -100,9 +99,6 @@ export async function GET(req: Request, context: { params: Promise<{ token: stri
       }
     }
 
-    const deliveryStatus = stored?.emailDeliveryStatus ?? lead?.emailDeliveryStatus ?? null;
-    const rawDeliveryError = stored?.emailDeliveryError ?? lead?.emailDeliveryError ?? null;
-
     return NextResponse.json(
       {
         token,
@@ -114,8 +110,6 @@ export async function GET(req: Request, context: { params: Promise<{ token: stri
         unlocked,
         unlockedReference,
         fullReport,
-        emailDeliveryStatus: deliveryStatus,
-        emailDeliveryError: sanitizeEmailErrorForUser(deliveryStatus, rawDeliveryError),
         createdAt,
       },
       { headers: { "Cache-Control": "no-store" } },

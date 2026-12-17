@@ -737,7 +737,7 @@ export function EligibilityForm() {
                 "These basic details help check age rules and family costs.",
                 "Your qualification and job field decide which visa options are open to you.",
                 "Most countries ask for a language test and proof that you can support yourself.",
-                "Your free report opens straight away on this screen, and we email you a secure link so you never lose it.",
+                "Your free report opens straight away on this screen, and you can download it as a PDF so you never lose it.",
               ][step]
             }
           </CardDescription>
@@ -748,7 +748,7 @@ export function EligibilityForm() {
           {step === 0 && (
             <>
               <div className="rounded-xl border border-brand-200/70 bg-brand-50/45 p-3.5 text-xs leading-relaxed text-navy-800">
-                <strong className="text-navy-950">What to expect (about 3 minutes):</strong> We ask about your target countries, age, education, work experience, English test status and rough naira budget. On the final step we ask for your email so we can save and email your free report link. WhatsApp and marketing tips are completely optional.
+                <strong className="text-navy-950">What to expect (about 3 minutes):</strong> We ask about your target countries, age, education, work experience, English test status and rough naira budget. On the final step we ask for your email so we can save your report and link it to any purchase. We do not send emails. WhatsApp and marketing tips are completely optional.
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 {countries.map((c) => {
@@ -1807,7 +1807,7 @@ export function EligibilityForm() {
                     required
                   />
                 </Field>
-                <Field label="Email address" htmlFor="leadEmail" hint="Needed to send you a copy and saved link to your report.">
+                <Field label="Email address" htmlFor="leadEmail" hint="Used to save your report and link any purchase to you. We do not send emails.">
                   <Input
                     id="leadEmail"
                     type="email"
@@ -1854,18 +1854,6 @@ export function EligibilityForm() {
 
               <div className="space-y-3 rounded-xl border bg-surface p-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted">Optional updates (you can leave both unticked)</p>
-                <label className="flex cursor-pointer items-start gap-3 text-sm text-navy-900">
-                  <Checkbox
-                    id="consent-email"
-                    checked={emailConsent}
-                    onCheckedChange={(v) => setEmailConsent(v === true)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    Email me useful migration tips and updates.
-                    <span className="block text-xs text-muted">Short tips matched to your chosen countries. Unsubscribe in one click any time.</span>
-                  </span>
-                </label>
                 <label className="flex cursor-pointer items-start gap-3 text-sm text-navy-900">
                   <Checkbox
                     id="consent-whatsapp"

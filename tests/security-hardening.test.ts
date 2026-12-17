@@ -4,7 +4,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { POST as whatsappWebhookPost } from "@/app/api/whatsapp/webhook/route";
-import { POST as emailWebhookPost } from "@/app/api/email/webhook/route";
 import { createStatelessReportToken, verifyStatelessReportToken } from "@/lib/server/report-token";
 import { createUnsubscribeToken, verifyUnsubscribeToken } from "@/lib/server/email";
 import { getLeadByEmail, unsubscribeLead, upsertLead } from "@/lib/server/store";
@@ -104,19 +103,6 @@ describe("Phase 1 security hardening", () => {
     const body = (await okRes.json()) as Record<string, unknown>;
     expect(body).toEqual({ received: true });
     expect("optedOut" in body).toBe(false);
-  });
-
-  it("fails closed on Resend webhook in production when RESEND_WEBHOOK_SECRET is unset", async () => {
-    delete process.env.RESEND_WEBHOOK_SECRET;
-    process.env.VERCEL_ENV = "production";
-    const res = await emailWebhookPost(
-      new Request("https://japaplan.xyz/api/email/webhook", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "email.delivered", data: { email_id: "re_123" } }),
-      }),
-    );
-    expect(res.status).toBe(503);
   });
 
   it("prevents unauthenticated re-opt-in after unsubscribe and preserves original contact name for mismatched clientId", async () => {

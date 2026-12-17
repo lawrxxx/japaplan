@@ -22,7 +22,6 @@ import { LATE_PAYMENT_GRACE_SEC, UNMATCHED_PAYMENT_REASON, scanRecentEvmTransfer
 import { findSolanaSignaturesByReference, verifySolanaTransactionOnChain } from "./crypto-solana";
 import { CryptoRpcUnavailableError } from "./crypto-rpc";
 import { recordVerifiedPurchase } from "./store";
-import { sendFullReportDeliveryEmail } from "./followups";
 
 export function publicCryptoOrderPayload(order: CryptoPaymentOrderRecord) {
   const net = CRYPTO_NETWORKS[order.network];
@@ -144,15 +143,6 @@ async function finaliseVerifiedCryptoOrder(
     console.error("[crypto-verifier] Failed to persist shared verified purchase", err);
     return { duplicate: false, reportToken: updated.reportToken ?? undefined };
   });
-
-  if (!recorded.duplicate && opts.origin) {
-    await sendFullReportDeliveryEmail({
-      email: updated.buyerEmail,
-      reportToken: recorded.reportToken ?? updated.reportToken ?? undefined,
-      reference: updated.uniqueReference,
-      origin: opts.origin,
-    }).catch((err) => console.error("[crypto-verifier] Full report email error", err));
-  }
 
   return updated;
 }

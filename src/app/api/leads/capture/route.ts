@@ -2,7 +2,6 @@ import { z } from "zod";
 import { calculatorSchema, countrySlugSchema, emailSchema, profileSchema, whatsappSchema } from "@/lib/validation";
 import { isNeonConfigured } from "@/lib/server/db";
 import { buildFreeReport } from "@/lib/server/free-report-builder";
-import { sendFreeReportDeliveryEmail } from "@/lib/server/followups";
 import { createStatelessReportToken, REPORT_TOKEN_RE } from "@/lib/server/report-token";
 import { recordAnalyticsEvent, saveStoredReport, upsertLead } from "@/lib/server/store";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
@@ -28,8 +27,8 @@ const captureBody = z.object({
 /**
  * Captures contact details and explicit optional marketing consent, generates the
  * Free Migration Report, saves a short secure token (`rpt_<hex>`) in Neon PostgreSQL
- * (or falls back to a stateless `rpt_s_...` token when no DB is attached), and emails
- * the report link immediately.
+ * (or falls back to a stateless `rpt_s_...` token when no DB is attached). No email is sent:
+ * the report is shown on screen and can be downloaded as a PDF.
  */
 export async function POST(req: Request) {
   if (!rateLimit(clientKey(req, "lead-capture"), 20)) {
@@ -116,24 +115,11 @@ export async function POST(req: Request) {
       country: countries[0] || "",
     }).catch(() => {});
 
-    const updatedLead = { ...lead, freeReportToken: stored.token };
-    let emailStatus = "failed";
-    let emailError: string | undefined;
-    try {
-      const emailRes = await sendFreeReportDeliveryEmail(updatedLead, origin, { freeReport });
-      emailStatus = emailRes?.status ?? "failed";
-      emailError = emailRes?.error;
-    } catch (err) {
-      emailError = err instanceof Error ? err.message : "Email delivery error";
-      console.error("[leads/capture] Free report email delivery threw", err);
-    }
-
+    // Reports are delivered as PDF downloads only; no email is sent.
     return json({
       token: stored.token,
       reportUrl,
       freeReport,
-      emailStatus,
-      emailError: emailError ?? null,
     });
   } catch (err) {
     return handleError(err);

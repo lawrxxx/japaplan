@@ -7,7 +7,6 @@ import {
 import { evictVerifiedReferenceFromCache, verifyReference } from "@/lib/server/entitlements";
 import { json } from "@/lib/server/http";
 import { recordVerifiedPurchase, updatePurchaseStatus } from "@/lib/server/store";
-import { sendFullReportDeliveryEmail } from "@/lib/server/followups";
 
 export const runtime = "nodejs";
 
@@ -104,15 +103,6 @@ export async function POST(req: Request) {
           return { duplicate: false, reportToken: result.reportToken };
         });
 
-        const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || new URL(req.url).origin;
-        if (!recorded.duplicate) {
-          await sendFullReportDeliveryEmail({
-            email: result.receipt.email,
-            reportToken: recorded.reportToken ?? result.reportToken ?? undefined,
-            reference: result.receipt.reference,
-            origin,
-          }).catch((err) => console.error("[paystack-webhook] Full report email error", err));
-        }
         markSeen(dedupeKey);
         return json({ received: true, verified: true, duplicate: recorded.duplicate });
       }

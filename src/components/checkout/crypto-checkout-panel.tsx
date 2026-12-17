@@ -547,7 +547,7 @@ export function CryptoCheckoutPanel(props: {
         </Button>
       </div>
       <p className="text-[11px] text-muted">
-        You can also close this page. We keep checking in the background and email your report link once the payment is confirmed.
+        You can also close this page. We keep checking in the background and unlock your report once the payment is confirmed. Open your saved report link to download the PDF.
       </p>
     </div>
   );
@@ -642,7 +642,7 @@ export function CryptoCheckoutPanel(props: {
         <div className="space-y-3 rounded-xl border border-warn-200 bg-warn-50 p-4 text-sm">
           <p className="font-medium text-navy-950">This 15-minute payment quote has expired.</p>
           <p className="text-xs text-navy-800">
-            Do not send funds to an expired quote. If you already sent the exact amount, paste your transaction below, or do nothing: we keep checking for a day and email your report link.
+            Do not send funds to an expired quote. If you already sent the exact amount, paste your transaction below, or do nothing: we keep checking for a day and unlock your report.
           </p>
           {order.statusReason && <p className="text-xs text-navy-800">{order.statusReason}</p>}
           {txPasteBox}
@@ -677,7 +677,7 @@ export function CryptoCheckoutPanel(props: {
           <div>
             <p className="font-medium text-navy-950">Checking your payment on {order.networkName}</p>
             <p className="mt-0.5 text-xs text-navy-800">
-              This usually takes under a minute. You can keep this page open or close it: your report unlocks automatically and we email you the link.
+              This usually takes under a minute. You can keep this page open or close it: your report unlocks automatically and you can download it as a PDF.
             </p>
           </div>
         </div>

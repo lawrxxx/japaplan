@@ -99,7 +99,6 @@ interface AdminPayload {
   purchases?: PurchaseRow[];
   status: {
     storeDriver: "neon" | "redis" | "local-file" | "memory";
-    emailConfigured: boolean;
     whatsappConfigured: boolean;
   };
 }
@@ -205,7 +204,7 @@ export function AdminView() {
       const res = await fetch("/api/admin/followups/run", { method: "POST" });
       const body = (await res.json()) as { ok?: boolean; checkedLeads?: number; emailsSent?: number; whatsappSent?: number; error?: string };
       if (res.ok && body.ok) {
-        setRunMsg(`Checked ${body.checkedLeads ?? 0} lead(s). Sent ${body.emailsSent ?? 0} email(s) and ${body.whatsappSent ?? 0} WhatsApp message(s).`);
+        setRunMsg(`Checked ${body.checkedLeads ?? 0} lead(s). Sent ${body.whatsappSent ?? 0} WhatsApp message(s).`);
         await loadData();
       } else {
         setRunMsg(body.error || "Could not run follow-ups.");
@@ -273,9 +272,6 @@ export function AdminView() {
                 : data?.status.storeDriver === "memory"
                   ? "Memory (ephemeral)"
                   : "Local file"}
-          </Badge>
-          <Badge variant={data?.status.emailConfigured ? "brand" : "danger"}>
-            Email: {data?.status.emailConfigured ? "Resend live" : "Not configured"}
           </Badge>
           <Badge variant={data?.status.whatsappConfigured ? "brand" : "outline"}>
             WhatsApp: {data?.status.whatsappConfigured ? "Meta Cloud API live" : "Simulated mode"}

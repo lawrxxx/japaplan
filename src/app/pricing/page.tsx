@@ -120,7 +120,7 @@ const freeFeatures = [
   "Initial visa pathway suggestions matched to your background",
   "Broad eligibility indication",
   "General relocation cost range in naira",
-  "Basic recommended next steps and saved link by email",
+  "Basic recommended next steps and a downloadable PDF",
 ];
 
 export default function PricingPage() {

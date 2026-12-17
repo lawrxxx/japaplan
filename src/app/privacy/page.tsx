@@ -14,7 +14,7 @@ export default function PrivacyPage() {
       <Section>
         <Prose>
           <p>
-            JapaPlan collects only the information needed to generate your migration report, email you your saved report link and verify optional purchases. This page explains what we collect, which services process it and how you stay in control.
+            JapaPlan collects only the information needed to generate your migration report, link your report to you and verify optional purchases. JapaPlan does not send emails; reports are delivered as PDF downloads. This page explains what we collect, which services process it and how you stay in control.
           </p>
 
           <h2>Information stored on your device</h2>
@@ -31,10 +31,10 @@ export default function PrivacyPage() {
               <strong>When you request your Free Migration Report:</strong> we save your first name, email address, optional WhatsApp number, assessment answers, marketing consent choices and generated report link in our PostgreSQL database (hosted on Neon) so you can open your saved report again on any device.
             </li>
             <li>
-              <strong>Transactional report emails (Resend):</strong> we send a service email via Resend with your saved report link right after you complete the assessment, when you update your email on a report, or when your paid Full Migration Report unlocks. We record email delivery status (such as accepted, delivered or bounced) so we can show honest delivery status and troubleshoot failed deliveries.
+              <strong>Report delivery:</strong> your reports are delivered as PDF downloads on the site. We no longer send report emails. Records of emails sent before this change (such as delivery status) are kept with your report.
             </li>
             <li>
-              <strong>Optional marketing tips (only if you opt in):</strong> we only send follow-up migration tips by email or WhatsApp if you explicitly tick the separate consent box for that channel. You can unsubscribe from emails in one click at any time, or reply STOP on WhatsApp. Promotional follow-ups stop automatically once you purchase the Full Migration Report.
+              <strong>Optional marketing tips (only if you opt in):</strong> we only send follow-up migration tips by WhatsApp if you explicitly tick the consent box. Reply STOP on WhatsApp at any time. Unsubscribe links in emails sent before we stopped sending email still work. Promotional follow-ups stop automatically once you purchase the Full Migration Report.
             </li>
             <li>
               <strong>Support enquiries:</strong> messages submitted through our <Link href="/contact">Contact page</Link> are used solely to respond to your support, payment, refund or data request.

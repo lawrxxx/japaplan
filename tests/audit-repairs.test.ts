@@ -9,11 +9,11 @@ import { getPathway } from "@/data/pathways";
 import { countryCode, countryInSentence } from "@/data/countries";
 import { emptyProfile } from "@/lib/storage/schema";
 import { profileSchema } from "@/lib/validation";
-import { sanitizeEmailErrorForUser } from "@/lib/server/email";
 import { preparePurchase } from "@/lib/server/checkout";
 import { POST as contactPost } from "@/app/api/contact/route";
 import { POST as cryptoOrdersPost } from "@/app/api/payments/crypto/orders/route";
-import { POST as updateEmailPost } from "@/app/api/reports/update-email/route";
+import { GET as freePdfGet } from "@/app/api/reports/access/[token]/free-pdf/route";
+import { GET as paidPdfGet } from "@/app/api/reports/access/[token]/pdf/route";
 import { createStatelessReportToken } from "@/lib/server/report-token";
 import type { MigrationProfile } from "@/lib/types";
 
@@ -270,10 +270,7 @@ describe("Priority 2, 6, 7 & 8: Support API, email sanitization & correction, ch
     expect(contactSrc).not.toContain("A support email has not been configured");
   });
 
-  it("sanitizes raw Resend/provider errors and supports post-report email updates without redoing assessment", async () => {
-    const sanitized = sanitizeEmailErrorForUser("failed", "RESEND_API_KEY is missing in Vercel Production (HTTP 403)");
-    expect(sanitized).not.toMatch(/RESEND_API_KEY|HTTP 403/i);
-
+  it("delivers the free report as a PDF download and keeps the full report PDF behind payment", async () => {
     const profile = makeProfile({
       age: 28,
       education: "bachelors",
@@ -286,30 +283,62 @@ describe("Priority 2, 6, 7 & 8: Support API, email sanitization & correction, ch
     });
     const token = createStatelessReportToken({
       firstName: "Tunde",
-      email: "typo@example.com",
+      email: "tunde@example.com",
       pathwaySlug: "canada-express-entry-fsw",
       createdAt: new Date().toISOString(),
       profile,
     });
-    const prevEmailMode = process.env.EMAIL_MODE;
-    process.env.EMAIL_MODE = "log";
-    try {
-      const res = await updateEmailPost(
-        new Request("https://japaplan.xyz/api/reports/update-email", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-forwarded-for": "10.0.0.3" },
-          body: JSON.stringify({ token, email: "corrected@example.com" }),
-        }),
+    const params = { params: Promise.resolve({ token }) };
+
+    const freeRes = await freePdfGet(
+      new Request(`https://japaplan.xyz/api/reports/access/${token}/free-pdf`, { headers: { "x-forwarded-for": "10.0.0.31" } }),
+      params,
+    );
+    expect(freeRes.status).toBe(200);
+    expect(freeRes.headers.get("content-type")).toBe("application/pdf");
+    expect(freeRes.headers.get("content-disposition")).toMatch(/japaplan-free-migration-report-/);
+    const bytes = Buffer.from(await freeRes.arrayBuffer());
+    expect(bytes.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    expect(bytes.length).toBeGreaterThan(500);
+
+    // No payment: the full report PDF is refused, even with a made-up reference in the URL.
+    for (const qs of ["", "?ref=chk_fake_reference_123"]) {
+      const paidRes = await paidPdfGet(
+        new Request(`https://japaplan.xyz/api/reports/access/${token}/pdf${qs}`, { headers: { "x-forwarded-for": "10.0.0.32" } }),
+        { params: Promise.resolve({ token }) },
       );
-      expect(res.status).toBe(200);
-      const data = (await res.json()) as { ok: boolean; email: string; token: string };
-      expect(data.ok).toBe(true);
-      expect(data.email).toBe("corrected@example.com");
-      expect(data.token).toBeTruthy();
-    } finally {
-      if (prevEmailMode === undefined) delete process.env.EMAIL_MODE;
-      else process.env.EMAIL_MODE = prevEmailMode;
+      // 402 when no reference; with an unverifiable reference the payment provider check refuses it.
+      expect([402, 503]).toContain(paidRes.status);
+      expect(paidRes.headers.get("content-type")).not.toBe("application/pdf");
     }
+
+    const badRes = await freePdfGet(new Request("https://japaplan.xyz/api/reports/access/nope/free-pdf"), {
+      params: Promise.resolve({ token: "nope" }),
+    });
+    expect(badRes.status).toBe(400);
+  });
+
+  it("no longer has any email-sending code paths", () => {
+    const root = process.cwd();
+    for (const gone of [
+      "src/app/api/reports/resend",
+      "src/app/api/reports/update-email",
+      "src/app/api/email/webhook",
+      "src/lib/server/email-webhook.ts",
+    ]) {
+      expect(fs.existsSync(path.join(root, gone))).toBe(false);
+    }
+    const walk = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+        const full = path.join(dir, e.name);
+        return e.isDirectory() ? walk(full) : /\.(ts|tsx)$/.test(e.name) ? [full] : [];
+      });
+    for (const file of walk(path.join(root, "src"))) {
+      const src = fs.readFileSync(file, "utf8");
+      expect(src, file).not.toMatch(/api\.resend\.com|sendEmail\(|sendFreeReportDeliveryEmail|sendFullReportDeliveryEmail/);
+    }
+    const vercel = fs.readFileSync(path.join(root, "vercel.json"), "utf8");
+    expect(vercel).toContain("crypto-reconcile");
   });
 
   it("blocks checkout initialization (Paystack, Bachs and Crypto) when no report or assessment exists", async () => {

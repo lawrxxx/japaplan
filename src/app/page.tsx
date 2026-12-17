@@ -51,7 +51,7 @@ const threeSteps = [
     step: "02",
     icon: FileCheck,
     title: "Get your free report",
-    body: "See your starting point straight away, with matching countries, initial visa suggestions and a general cost range, plus a saved link emailed to you.",
+    body: "See your starting point straight away, with matching countries, initial visa suggestions and a general cost range, plus a PDF copy to download.",
   },
   {
     step: "03",
@@ -67,7 +67,7 @@ const freeIncludes = [
   "One or two initial visa pathway suggestions",
   "Broad eligibility indication based on your answers",
   "General relocation cost range in naira",
-  "Basic recommended next steps and saved link by email",
+  "Basic recommended next steps and a downloadable PDF",
 ];
 
 const featuredPathwaySlugs = [
@@ -610,7 +610,7 @@ export default function HomePage() {
                 Get a clear starting point in three minutes.
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-white/75 sm:text-[15px]">
-                Answer a few simple questions, compare all five countries and receive your free report straight away with a saved link emailed to you.
+                Answer a few simple questions, compare all five countries and receive your free report straight away with a PDF copy to download.
               </p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row">

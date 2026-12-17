@@ -13,7 +13,7 @@ export default function EligibilityPage() {
         eyebrowAccent="eligibility"
         eyebrowTone="brand"
         title="See which countries and visa options may suit you"
-        description="Answer a few short questions in plain English. We will build your free migration report and email you a saved link so you can return to it any time."
+        description="Answer a few short questions in plain English. We will build your free migration report, which you can download as a PDF any time."
       />
       <Section>
         <Suspense fallback={<div className="mx-auto h-96 max-w-2xl animate-pulse rounded-2xl bg-surface" />}>

@@ -119,6 +119,30 @@ export async function downloadTokenReportPdf(
   }
 }
 
+/** Downloads the Free Migration Report PDF for a token-backed report. No payment is needed. */
+export async function downloadFreeReportPdf(token: string, generatedAt?: string): Promise<PdfDownloadResult> {
+  const url = `/api/reports/access/${encodeURIComponent(token)}/free-pdf`;
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { Accept: "application/pdf" },
+    });
+    const verified = await verifyPdfResponse(res, generatedAt);
+    if (!verified) {
+      return { ok: false, message: "We couldn't prepare your PDF right now. Please try again shortly." };
+    }
+    if (isIosOrInAppBrowser()) {
+      window.location.assign(url);
+      return { ok: true, filename: verified.filename, mode: "download" };
+    }
+    return { ok: true, filename: verified.filename, mode: triggerBlobDownload(verified.blob, verified.filename) };
+  } catch {
+    return { ok: false, message: "We couldn't prepare your PDF right now. Please try again shortly." };
+  }
+}
+
 /**
  * Downloads the verified Full Migration Report PDF for local-device reports (/reports/[id])
  * via the server-verified POST /api/reports/pdf endpoint.

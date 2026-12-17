@@ -10,8 +10,8 @@ import { emptyProfile } from "@/lib/storage/schema";
 import { buildFreeReport } from "@/lib/server/free-report-builder";
 import { preparePurchase } from "@/lib/server/checkout";
 import { createAdminSessionToken, verifyAdminPassword, verifyAdminSessionToken } from "@/lib/server/admin-auth";
-import { createUnsubscribeToken, sendEmail, verifyUnsubscribeToken } from "@/lib/server/email";
-import { processDueFollowups, sendFreeReportDeliveryEmail, sendFullReportDeliveryEmail } from "@/lib/server/followups";
+import { createUnsubscribeToken, verifyUnsubscribeToken } from "@/lib/server/email";
+import { processDueFollowups } from "@/lib/server/followups";
 import {
   getAnalyticsSummary,
   getDeliveries,
@@ -240,9 +240,6 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
       freeReport: freeAmina,
     });
     expect(await getStoredReport(savedAmina.token)).not.toBeNull();
-    // Immediate transactional delivery works without marketing consent
-    const delivery = await sendFreeReportDeliveryEmail({ ...noConsentLead, freeReportToken: savedAmina.token });
-    expect(delivery?.status).toBe("simulated");
 
     // 2. Lead WITH explicit email + WhatsApp consent
     const optedInLead = await upsertLead({
@@ -267,10 +264,10 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
       freeReport: buildFreeReport({ firstName: "Tunde", profile }),
     });
 
-    // Advance time by 2 days -> Tunde gets Day 1 email + Day 2 WhatsApp; Amina gets NOTHING!
+    // Advance time by 2 days -> Tunde gets the Day 2 WhatsApp (no email is ever sent); Amina gets NOTHING!
     const day2Ms = Date.now() + 2 * 24 * 60 * 60 * 1000 + 60_000;
     const run1 = await processDueFollowups({ nowMs: day2Ms });
-    expect(run1.emailsSent).toBe(1);
+    expect(run1.emailsSent).toBe(0);
     expect(run1.whatsappSent).toBe(1);
     expect(run1.skippedNoConsent).toBe(1);
 
@@ -294,20 +291,6 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
     expect(p1.duplicate).toBe(false);
     expect(p2.duplicate).toBe(true);
 
-    // Full report email sends once and deduplicates on repeated webhook/verify calls
-    const fullMail1 = await sendFullReportDeliveryEmail({
-      email: "tunde@example.com",
-      reportToken: savedTunde.token,
-      reference: "chk_test_verified_001",
-    });
-    const fullMail2 = await sendFullReportDeliveryEmail({
-      email: "tunde@example.com",
-      reportToken: savedTunde.token,
-      reference: "chk_test_verified_001",
-    });
-    expect(fullMail1?.status).toBe("simulated");
-    expect(fullMail2).toBeNull();
-
     // Advance time to Day 6 -> Tunde gets NO more promotional messages because he purchased!
     const day6Ms = Date.now() + 6 * 24 * 60 * 60 * 1000 + 60_000;
     const run2 = await processDueFollowups({ nowMs: day6Ms });
@@ -324,19 +307,8 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
     expect(summary.totalLeads).toBe(2);
     expect(summary.verifiedPurchases).toBe(1);
     expect(summary.revenueNgn).toBe(3000);
-    expect(summary.emailToPurchaseCount).toBe(1);
+    expect(summary.emailToPurchaseCount).toBe(0);
     expect(await listLeads()).toHaveLength(2);
-
-    // Webhook provider status updates reflect delivered / bounced accurately
-    const deliveries = await getDeliveries(10);
-    const firstWithId = deliveries.find((d) => Boolean(d.providerId));
-    expect(firstWithId?.providerId).toBeTruthy();
-    if (firstWithId?.providerId) {
-      const updated = await updateDeliveryStatusByProviderId(firstWithId.providerId, "delivered");
-      expect(updated).toBe(true);
-      const afterDeliveries = await getDeliveries(10);
-      expect(afterDeliveries.find((d) => d.id === firstWithId.id)?.status).toBe("delivered");
-    }
 
     // Signed unsubscribe token works & prevents future messages
     const token = createUnsubscribeToken("amina@example.com", "email");
@@ -348,36 +320,6 @@ describe("Lead capture, Free Report, follow-ups, unsubscribe, analytics and admi
     const updatedAmina = await getLeadByEmail("amina@example.com");
     expect(updatedAmina?.unsubscribedEmailAt).not.toBeNull();
     expect(updatedAmina?.unsubscribedWhatsappAt).not.toBeNull();
-  });
-
-  it("refuses silent email simulation in production when RESEND_API_KEY is missing and validates recipient format", async () => {
-    const prevVercelEnv = process.env.VERCEL_ENV;
-    const prevEmailMode = process.env.EMAIL_MODE;
-    const prevKey = process.env.RESEND_API_KEY;
-    try {
-      const bad = await sendEmail({ to: "not-an-email", subject: "Test", html: "<p>Hi</p>", text: "Hi" });
-      expect(bad.ok).toBe(false);
-      expect(bad.status).toBe("failed");
-
-      process.env.VERCEL_ENV = "production";
-      delete process.env.EMAIL_MODE;
-      delete process.env.RESEND_API_KEY;
-      const prodMissing = await sendEmail({
-        to: "user@example.com",
-        subject: "Your JapaPlan report is ready",
-        html: "<p>Hi</p>",
-        text: "Hi",
-      });
-      expect(prodMissing.ok).toBe(false);
-      expect(prodMissing.status).toBe("unconfigured");
-    } finally {
-      if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
-      else process.env.VERCEL_ENV = prevVercelEnv;
-      if (prevEmailMode === undefined) delete process.env.EMAIL_MODE;
-      else process.env.EMAIL_MODE = prevEmailMode;
-      if (prevKey === undefined) delete process.env.RESEND_API_KEY;
-      else process.env.RESEND_API_KEY = prevKey;
-    }
   });
 
   it("verifies admin password and signed admin session cookies securely", () => {

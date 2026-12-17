@@ -3,7 +3,6 @@ import { verifyReference } from "@/lib/server/entitlements";
 import { clientKey, rateLimit } from "@/lib/server/rate-limit";
 import { handleError, json, readJson } from "@/lib/server/http";
 import { recordVerifiedPurchase, updatePurchaseStatus, type PurchaseStatus } from "@/lib/server/store";
-import { sendFullReportDeliveryEmail } from "@/lib/server/followups";
 
 export const runtime = "nodejs";
 
@@ -37,13 +36,6 @@ export async function POST(req: Request) {
         return { duplicate: false, reportToken: result.reportToken };
       });
       const reportToken = recorded.reportToken ?? result.reportToken ?? undefined;
-      const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || new URL(req.url).origin;
-      await sendFullReportDeliveryEmail({
-        email: result.receipt.email,
-        reportToken,
-        reference: result.receipt.reference,
-        origin,
-      }).catch((err) => console.error("[verify] Full report email error", err));
       return json({
         status: "success",
         provider: result.receipt.provider ?? "bachs",
